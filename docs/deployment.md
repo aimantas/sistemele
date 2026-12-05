@@ -4,6 +4,13 @@ Sistemėlė deploys as one Cloudflare Worker with static assets and one D1
 database. The Workers free plan is enough to start; check
 [Cloudflare's pricing](https://developers.cloudflare.com/workers/platform/pricing/) for limits.
 
+`wrangler.jsonc` adds a Cron Trigger that runs every 5 minutes to retry event
+reactions that failed (stock for an issued invoice, CRM timeline entries; see
+[architecture](architecture.md#deliveries-and-retries)). Cron Triggers count
+toward an account-wide limit, which is small on the free plan: if a deploy is
+refused for that, free one up or move to Workers Paid. Without the trigger,
+failed reactions wait until an admin retries them in Settings → Events.
+
 ## One click: Deploy to Cloudflare
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/aimantas/sistemele)
@@ -88,7 +95,7 @@ A demo is an installation anyone can open without an account. Set `DEMO_MODE` to
 - refuses email sign-in and never sends email, even with `RESEND_API_KEY` set (every email is only logged);
 - shows a banner in the dashboard and a bar on public pages that say it is sample data;
 - sends `X-Robots-Tag: noindex, nofollow` (every non-production `APP_ENV` does) and a disallow-all `robots.txt`;
-- on each Cron Trigger, empties every table (users and sessions included) and reloads `seed/*.sql` (`src/worker/demo.ts`).
+- on the hourly Cron Trigger (`DEMO_RESET_CRON`), empties every table (users and sessions included) and reloads `seed/*.sql` (`src/worker/demo.ts`). The 5-minute trigger retries event deliveries, as in production.
 
 A demo is kept out of search engines unless you set `ALLOW_INDEXING` to `"1"`. The public demo at sistemele.aimantas.com is also the package's landing page, so it sets it; the dashboard, API and private quote/invoice links stay `noindex` either way.
 

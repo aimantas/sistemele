@@ -31,7 +31,7 @@ module's shape. `docs/extending.md` maps needs to existing pieces.
 - Money = integer cents; VAT/discount = integer basis points (2100 = 21%). Use `src/shared/money.ts`.
 - Server-authoritative totals, stock, numbering, statuses and permissions.
 - Services take `ctx: ModuleContext`, validate with Zod, call `ctx.requireRole`, `ctx.audit` every write. Routes and MCP tools stay thin wrappers.
-- Modules never import each other's server code; use typed events in `src/modules/events.ts`; handlers idempotent.
+- Modules never import each other's server code; use typed events in `src/modules/events.ts`; handlers idempotent (failed deliveries are retried by the Cron Trigger).
 - Issued invoices are immutable; numbering gap-free via `gapFreeNumberStatements` in one `db.batch`.
 - Migrations append-only (`migrations/NNNN_<id>.sql`). Never edit an applied one.
 - No invented business facts (reviews, prices, stock, certifications) in copy, seeds or structured data.

@@ -5,6 +5,7 @@ import { newId } from "@/shared/ids";
 import type { EventName, SistemeleEvents } from "@/modules/events";
 import type { AuditEntry, ModuleContext, ServerModule } from "@/modules/types.server";
 import { sendEmail } from "./email/send";
+import { recordDeliveries, runDelivery } from "./events/deliveries";
 import type { AppEnv, Env } from "./env";
 import { Db } from "./lib/db";
 import { forbidden, tooManyRequests, unauthorized } from "./lib/errors";
@@ -54,17 +55,16 @@ export function createModuleContext(input: ContextInput): ModuleContext {
     },
 
     async emit<E extends EventName>(event: E, payload: SistemeleEvents[E]): Promise<void> {
-      for (const module of input.modules) {
-        const handler = module.events?.[event];
-        if (!handler) continue;
-        try {
-          await handler(payload, ctx);
-        } catch (error) {
-          console.error(`[events] ${module.id} failed on ${event}`, error);
-          await ctx
-            .audit({ action: "event.failed", entityType: "event", entityId: event, summary: `${module.id} could not process ${event}`, data: { message: error instanceof Error ? error.message : String(error) } })
-            .catch(() => undefined);
-        }
+      // Recorded first, so a handler that fails (or a Worker that dies) is
+      // retried by the Cron Trigger instead of lost. See ./events/deliveries.ts.
+      // If the record cannot be written, the handlers still run once, as before the outbox.
+      const deliveries = await recordDeliveries(db, { event, payload, modules: input.modules, actor: input.user }).catch((error: unknown) => {
+        console.error(`[events] could not record ${event}; delivering without retries`, error);
+        return input.modules.filter((module) => module.events?.[event]).map((module) => ({ id: "", module, deferred: false }));
+      });
+      for (const delivery of deliveries) {
+        if (delivery.deferred) continue;
+        await runDelivery(ctx, { id: delivery.id, event, module: delivery.module, payload, attempts: 0 });
       }
     },
 

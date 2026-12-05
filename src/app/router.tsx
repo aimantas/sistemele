@@ -3,7 +3,7 @@ import { clientModules } from "@/modules/client";
 import { AppShell } from "./shell/AppShell";
 import { BrandSettingsPage } from "./pages/BrandSettingsPage";
 import { LoginPage, VerifyPage } from "./pages/LoginPage";
-import { ApiSettingsPage, AuditSettingsPage, BusinessSettingsPage, EmailSettingsPage, ModulesSettingsPage, SettingsLayout, TeamSettingsPage } from "./pages/SettingsPages";
+import { ApiSettingsPage, AuditSettingsPage, EventsSettingsPage, BusinessSettingsPage, EmailSettingsPage, ModulesSettingsPage, SettingsLayout, TeamSettingsPage } from "./pages/SettingsPages";
 import { buttonVariants } from "./ui";
 
 function NotFound() {
@@ -38,6 +38,7 @@ export const router = createBrowserRouter([
           { path: "team", element: <TeamSettingsPage /> },
           { path: "api", element: <ApiSettingsPage /> },
           { path: "email", element: <EmailSettingsPage /> },
+          { path: "events", element: <EventsSettingsPage /> },
           { path: "audit", element: <AuditSettingsPage /> },
           { path: "modules", element: <ModulesSettingsPage /> },
         ],

@@ -67,6 +67,9 @@ export async function resetDemoData(db: D1Database): Promise<{ tables: number; s
   return { tables: tables.results.length, statements: seed.length };
 }
 
+/** The demo's hourly reset trigger; must match a cron in wrangler.jsonc's `env.demo.triggers`. */
+export const DEMO_RESET_CRON = "0 * * * *";
+
 /** Cron Trigger handler: resets the demo; does nothing outside demo mode. */
 export async function scheduledDemoReset(env: Env): Promise<void> {
   if (!isDemo(env)) return;

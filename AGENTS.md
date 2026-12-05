@@ -33,6 +33,7 @@ UI kit) and extend it. `docs/extending.md` maps common needs to existing pieces.
 | `src/worker/auth/` | Magic-link sign-in, sessions, API tokens. |
 | `src/worker/core/routes.ts` | Core API: me, team, settings, API tokens, audit, dashboard layout, metrics, search, email log. |
 | `src/worker/mcp/` | MCP server (`POST /mcp`) and core tools. |
+| `src/worker/events/` | Event deliveries behind `ctx.emit`: recorded per module, retried by the Cron Trigger, listed in Settings → Events. |
 | `src/worker/site/` | Public SSR pages, SEO helpers, sitemap/robots/llms.txt, `DocumentView` for quotes/invoices, inline CSS. |
 | `src/worker/site/docs/` | `/docs`: renders this file, the agent skill, `DESIGN.md` and `docs/` with diagrams and a tools chart. `site.docs` in the config turns it off. |
 | `src/worker/email/` | `renderEmail` layout and `sendEmail` (Resend, logged to `email_log`). |
@@ -86,7 +87,7 @@ Each recipe lists the files to touch. Follow the CRM module as the reference.
 
 **Assign records to people** — `ownerId` columns plus `assertTeamMember` (`src/worker/lib/team.ts`); the dashboard reads `GET /api/team`, agents `core_list_team`.
 
-**React to another module** — add the event to `src/modules/events.ts` if new, `ctx.emit` it after the write, handle it in the other module's `events`. Handlers must be idempotent.
+**React to another module** — add the event to `src/modules/events.ts` if new, `ctx.emit` it after the write, handle it in the other module's `events`. Handlers must be idempotent: a failed delivery is retried by the Cron Trigger (`src/worker/events/`), and admins see what gave up in Settings → Events.
 
 **Add a text page or blog post** — no code: create it in the content module (dashboard Website → Pages/Posts, or the `content_*` MCP tools). Members and member tokens draft; an owner or admin publishes.
 
@@ -100,7 +101,7 @@ Each recipe lists the files to touch. Follow the CRM module as the reference.
 
 ## Conventions
 
-- IDs: `newId("<prefix>")` → `ct_01jd…`. Prefixes: usr, ses, tok, ct, ld, dl, act, prd, mv, qt, ql, inv, il, pay, aud, eml, cnt. Pipeline stages use readable slugs (`qualified`).
+- IDs: `newId("<prefix>")` → `ct_01jd…`. Prefixes: usr, ses, tok, ct, ld, dl, act, prd, mv, qt, ql, inv, il, pay, aud, eml, cnt, evd. Pipeline stages use readable slugs (`qualified`).
 - API JSON is camelCase (alias columns in SQL: `company_name AS companyName`). Errors are `{ error: { code, message, issues? } }` via `AppError` helpers.
 - PATCH schemas use `patchSchema(createSchema)` from `src/shared/zod.ts` — Zod 4 keeps `.default()` inside `.partial()`, which would reset unsent fields.
 - Brand colours and logo come from Settings → Brand (`src/shared/branding.ts`); never hard-code colours in components.
