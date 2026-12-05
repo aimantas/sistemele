@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Durable events: `ctx.emit` records one delivery per handling module in `event_deliveries` (migration `0008_core_event_deliveries.sql`) before running it. A reaction that fails (stock for an issued invoice, a CRM timeline entry …) no longer disappears into the audit log: a new 5-minute Cron Trigger retries it with backoff (1 to 60 minutes, 8 attempts), in order per module and as the person who caused it. What gave up shows in Settings → Events (admins) with Retry now, and to agents through `core_list_event_deliveries` and `core_retry_event_delivery`. Delivered rows are pruned after 30 days. The demo keeps its hourly reset (`DEMO_RESET_CRON`). Details in `docs/architecture.md`; tests in `tests/events.test.ts`.
+
 - Starter home: every screenshot opens full size in a lightbox (the browser's popover; no JavaScript, Esc or a click outside closes it), and a "More screens" gallery adds quotes, products, the website editor, brand settings, developer mode and the docs. The "Works with" strip sits in the first viewport. Settings → Brand shows a square logo at a sensible size.
 
 - Security review fixes (details and accepted limits in `docs/security.md`, regression tests in `tests/security.test.ts`):

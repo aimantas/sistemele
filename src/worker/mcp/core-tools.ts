@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { SearchResult } from "@/shared/api";
 import { roleAtLeast } from "@/shared/auth";
 import { defineTool, type ServerModule, type ToolDefinition } from "@/modules/types.server";
+import { listDeliveries, retryDelivery } from "../events/process";
 import { listTeam } from "../lib/team";
 
 /** Tools every installation has, whatever modules are enabled. */
@@ -62,6 +63,29 @@ export function coreTools(modules: readonly ServerModule[]): ToolDefinition[] {
           .filter((metric) => roleAtLeast(user.role, metric.minRole ?? "member"))
           .filter((metric) => !keys?.length || keys.includes(metric.key));
         return { items: await Promise.all(metrics.map(async (metric) => ({ key: metric.key, label: metric.label, format: metric.format, ...(await metric.compute(ctx)) }))) };
+      },
+    }),
+    defineTool({
+      name: "core_list_event_deliveries",
+      title: "List event deliveries",
+      description:
+        "Lists cross-module reactions (e.g. stock deducted when an invoice is issued, a timeline entry when a quote is sent) that failed or are waiting for a retry. Default status \"attention\" returns failed ones and ones retrying after an error; counts give the totals. Admins only.",
+      input: z.object({ status: z.enum(["attention", "pending", "done", "failed"]).default("attention"), limit: z.number().int().min(1).max(200).default(50) }),
+      readOnly: true,
+      minRole: "admin",
+      async run(input, ctx) {
+        return listDeliveries(ctx, input);
+      },
+    }),
+    defineTool({
+      name: "core_retry_event_delivery",
+      title: "Retry an event delivery",
+      description:
+        "Retries one failed or retrying event delivery now, by id from core_list_event_deliveries. Fix the cause first (read lastError). Admins only.",
+      input: z.object({ id: z.string().min(1).max(80) }),
+      minRole: "admin",
+      async run({ id }, ctx) {
+        return { delivery: await retryDelivery(ctx, modules, id) };
       },
     }),
   ];

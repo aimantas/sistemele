@@ -10,6 +10,7 @@ import type { ServerModule } from "@/modules/types.server";
 import { getContext } from "../context";
 import { renderEmail } from "../email/layout";
 import { emailConfigured } from "../email/send";
+import { listDeliveries, retryDelivery } from "../events/process";
 import { appOrigin, isDemo, type AppEnv } from "../env";
 import { randomToken, sha256Hex } from "../lib/crypto";
 import { badRequest, conflict, forbidden, notFound } from "../lib/errors";
@@ -45,7 +46,7 @@ const layoutSchema = z.object({
     .max(40),
 });
 
-/** Authenticated core API: profile, team, settings, tokens, audit, dashboard, metrics, search. */
+/** Authenticated core API: profile, team, settings, tokens, audit, event deliveries, dashboard, metrics, search. */
 export function coreRoutes(modules: readonly ServerModule[]) {
   return new Hono<AppEnv>()
     .get("/app", (c) =>
@@ -230,6 +231,13 @@ export function coreRoutes(modules: readonly ServerModule[]) {
       );
       return c.json({ items });
     })
+
+    // Event deliveries (retries of cross-module reactions)
+    .get("/events", async (c) => {
+      const query = readQuery(c, z.object({ status: z.enum(["attention", "pending", "done", "failed"]).default("attention"), limit: z.coerce.number().int().min(1).max(200).default(50) }));
+      return c.json(await listDeliveries(getContext(c), query));
+    })
+    .post("/events/:id/retry", async (c) => c.json({ delivery: await retryDelivery(getContext(c), modules, c.req.param("id")) }))
 
     // Dashboard layout per user
     .get("/dashboard/layout", async (c) => {

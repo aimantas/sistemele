@@ -33,7 +33,7 @@ route, the MCP tool, event handlers and tests:
 | `user` | `SessionUser` or `null` on public routes. |
 | `requireRole(min)` | Throws 401/403; returns the user. |
 | `audit(entry)` | Appends to `audit_log`. |
-| `emit(event, payload)` | Calls every enabled module's handler for the event, in module order. Errors are logged and audited, never thrown back. |
+| `emit(event, payload)` | Records a delivery per handling module, then calls each handler in module order. Errors are logged, audited and retried by the Cron Trigger, never thrown back. |
 | `business()` | Seller profile from Settings (cached per request). |
 | `sendEmail(email)` | Resend, or console in development; always logged. |
 | `waitUntil(promise)` | Work after the response (emails). |
@@ -60,6 +60,22 @@ catalog ──stock.low──────► (yours: notify purchasing, create a
 Events are typed in `src/modules/events.ts`. Handlers run in the same request,
 after the emitting write has committed, and must be idempotent (catalog uses a
 unique index on `(product, reference)`).
+
+### Deliveries and retries
+
+`ctx.emit` first writes one row per handling module to `event_deliveries`
+(`src/worker/events/deliveries.ts`), then runs the handlers. A handler that
+throws does not fail the request: its row stays `pending` and the Cron Trigger
+(every 5 minutes, `src/worker/events/process.ts`) retries it after 1, 2, 4 …
+up to 60 minutes. After 8 attempts it is `failed` and appears in
+Settings → Events, where an admin retries it once the cause is fixed (or an
+agent with `core_list_event_deliveries` and `core_retry_event_delivery`).
+
+- **At least once.** A handler may run again after a retry, so it must be idempotent.
+- **In order per module.** While a module has a delivery waiting for a retry, its newer deliveries wait behind it, so a void is never applied before the issue it reverses. A delivery that gave up no longer holds the queue.
+- **Same person.** Retries run as the person who caused the event (with no more access than they had then or have now), or nobody if they were disabled since.
+- **Kept 30 days.** Delivered rows are pruned after 30 days; failed ones stay until retried.
+- **Known gap.** The delivery is written right after the emitting write, not in the same transaction: a Worker that dies between the two loses the event. If recording itself fails, handlers still run once, without retries.
 
 ## Data
 
