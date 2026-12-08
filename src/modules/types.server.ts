@@ -116,7 +116,10 @@ export interface ServerModule {
   tools?: ToolDefinition[];
   /** Numbers the dashboard can show as KPI cards. */
   metrics?: MetricDefinition[];
-  /** Reactions to other modules' events. Errors are logged, never thrown to the emitter. */
+  /**
+   * Reactions to other modules' events. Errors are logged and audited, never thrown to the emitter;
+   * a failed delivery is retried by the Cron Trigger (at least once, in order per module), so handlers must be idempotent.
+   */
   events?: EventHandlers;
   /** Global search (Cmd/Ctrl+K in the dashboard). */
   search?(term: string, ctx: ModuleContext): Promise<SearchResult[]>;

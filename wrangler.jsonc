@@ -34,6 +34,8 @@
     // Resend's test sender delivers only to the email of your Resend account. Verify your domain in Resend, then use an address on it.
     "EMAIL_FROM": "Sistemėlė <onboarding@resend.dev>"
   },
+  // Every 5 minutes: retries event reactions that failed (stock, CRM timeline …). See docs/architecture.md.
+  "triggers": { "crons": ["*/5 * * * *"] },
   // Secrets (never commit; listed in .dev.vars.example, which the Deploy button asks for):
   //   npx wrangler secret put ADMIN_EMAILS     your email; it becomes the owner on first sign-in
   //   npx wrangler secret put RESEND_API_KEY   sends sign-in links and other email
@@ -67,8 +69,9 @@
         // The demo is also the package's landing page: let search engines index its public pages.
         "ALLOW_INDEXING": "1"
       },
-      // Empties every table and reloads seed/*.sql at the top of each hour.
-      "triggers": { "crons": ["0 * * * *"] }
+      // Hourly: empties every table and reloads seed/*.sql (DEMO_RESET_CRON in src/worker/demo.ts).
+      // Every 5 minutes: retries failed event reactions, as in production.
+      "triggers": { "crons": ["0 * * * *", "*/5 * * * *"] }
     }
   }
 }

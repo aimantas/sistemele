@@ -97,6 +97,22 @@ export const coreDevPages: DevPage[] = [
     ],
   },
   {
+    path: "settings/events",
+    title: "Settings: events",
+    summary: "Cross-module reactions that failed: retried every 5 minutes by the Cron Trigger, or now with Retry.",
+    files: [
+      { path: "src/app/pages/SettingsPages.tsx", note: "Events list and retry" },
+      { path: "src/worker/events/deliveries.ts", note: "Recording and running deliveries (ctx.emit)" },
+      { path: "src/worker/events/process.ts", note: "Cron retries, list and retry services" },
+      { path: "src/modules/events.ts", note: "Event names and payloads" },
+    ],
+    tools: ["core_list_event_deliveries", "core_retry_event_delivery"],
+    prompts: [
+      "Email the owners a daily summary of event deliveries that gave up, with a link to Settings → Events.",
+      "Add outgoing webhooks: an admin registers a URL for chosen events, delivered through the same event_deliveries retries with a signed body.",
+    ],
+  },
+  {
     path: "settings/audit",
     title: "Settings: audit log",
     summary: "Who changed what and when, for every write in every module.",

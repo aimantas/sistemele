@@ -44,3 +44,8 @@ What to test for a module: validation messages (422 with field paths), role
 checks (401/403), state rules (409), money totals computed on the server,
 events and their side effects, public endpoints (rate limits, unknown tokens),
 MCP `tools/list` includes the module's tools.
+
+Event retries: `processDeliveries(t.env, modules)` from
+`@/worker/events/process` runs what the Cron Trigger runs; set
+`event_deliveries.next_attempt_at` to the past to make a delivery due
+(`tests/events.test.ts`).

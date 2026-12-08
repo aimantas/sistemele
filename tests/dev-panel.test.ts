@@ -34,7 +34,7 @@ describe("developer panel notes", () => {
 
   it("covers the dashboard and every settings page", () => {
     const paths = coreDevPages.map((page) => page.path);
-    expect(paths).toEqual(expect.arrayContaining(["", "settings", "settings/brand", "settings/team", "settings/api", "settings/email", "settings/audit", "settings/modules"]));
+    expect(paths).toEqual(expect.arrayContaining(["", "settings", "settings/brand", "settings/team", "settings/api", "settings/email", "settings/events", "settings/audit", "settings/modules"]));
   });
 
   it("names files that exist and tools that exist", () => {

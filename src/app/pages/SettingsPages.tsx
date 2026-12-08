@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { Copy, KeyRound, Plus } from "lucide-react";
+import { CircleCheck, Copy, KeyRound, Plus, RotateCw } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { ROLES, type Role } from "@/shared/auth";
@@ -16,6 +16,7 @@ const tabs = [
   { to: "/app/settings/team", label: "Team", admin: true },
   { to: "/app/settings/api", label: "API & agents" },
   { to: "/app/settings/email", label: "Email", admin: true },
+  { to: "/app/settings/events", label: "Events", admin: true },
   { to: "/app/settings/audit", label: "Audit log", admin: true },
   { to: "/app/settings/modules", label: "Modules" },
 ];
@@ -431,6 +432,80 @@ export function EmailSettingsPage() {
         <EmptyState title="No emails yet" />
       ) : null}
     </div>
+  );
+}
+
+interface EventDelivery {
+  id: string;
+  event: string;
+  moduleId: string;
+  status: "pending" | "done" | "failed";
+  attempts: number;
+  lastError: string | null;
+  nextAttemptAt: string;
+  createdAt: string;
+}
+
+export function EventsSettingsPage() {
+  const format = useFormat();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const deliveries = useQuery({ queryKey: ["events"], queryFn: () => api.get<{ items: EventDelivery[]; counts: { failed: number; retrying: number } }>("/api/events") });
+  const retry = useMutation({
+    mutationFn: (id: string) => api.post<{ delivery: EventDelivery }>(`/api/events/${id}/retry`),
+    onSuccess: ({ delivery }) => {
+      if (delivery.status === "done") toast("Delivered");
+      else toast("Still failing. The error is in the list.", "danger");
+      void queryClient.invalidateQueries({ queryKey: ["events"] });
+      void queryClient.invalidateQueries({ queryKey: ["metrics"] });
+    },
+    onError: (error) => toast(error.message, "danger"),
+  });
+  if (deliveries.isLoading) return <Spinner />;
+  if (deliveries.error) return <ErrorState error={deliveries.error} />;
+  const items = deliveries.data?.items ?? [];
+  if (!items.length) return <EmptyState icon={<CircleCheck />} title="Every event was delivered" />;
+  return (
+    <Table>
+      <thead>
+        <tr>
+          <Th>Event</Th>
+          <Th className="hidden sm:table-cell">Problem</Th>
+          <Th />
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((item) => {
+          const attempts = `${item.attempts} attempt${item.attempts === 1 ? "" : "s"}${item.status === "pending" ? ` · next ${format.dateTime(item.nextAttemptAt)}` : ""}`;
+          return (
+            <Tr key={item.id}>
+              <Td>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-sm">{item.event}</span>
+                  <Badge tone={item.status === "failed" ? "danger" : "warning"}>{item.status === "failed" ? "Gave up" : "Retrying"}</Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {item.moduleId} · {format.dateTime(item.createdAt)}
+                </p>
+                <div className="mt-1 sm:hidden">
+                  <p className="text-sm text-destructive">{item.lastError}</p>
+                  <p className="text-xs text-muted-foreground">{attempts}</p>
+                </div>
+              </Td>
+              <Td className="hidden sm:table-cell">
+                <p className="text-sm text-destructive">{item.lastError}</p>
+                <p className="text-xs text-muted-foreground">{attempts}</p>
+              </Td>
+              <Td className="text-right">
+                <Button size="sm" variant="outline" icon={<RotateCw />} loading={retry.isPending && retry.variables === item.id} onClick={() => retry.mutate(item.id)}>
+                  Retry
+                </Button>
+              </Td>
+            </Tr>
+          );
+        })}
+      </tbody>
+    </Table>
   );
 }
 
