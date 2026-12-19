@@ -437,8 +437,8 @@ code { font-family: var(--font-mono); font-size: 0.875em; }
 .docs-prose ul, .docs-prose ol { padding-left: 1.3em; margin: 0 0 1em; }
 .docs-prose li + li, .docs-prose li > ul, .docs-prose li > ol { margin-top: 0.35em; }
 .docs-prose li > p { margin: 0 0 0.5em; }
-.docs-prose li.task { list-style: none; margin-left: -1.3em; }
-.docs-prose li.task input { margin: 0 6px 0 0; accent-color: var(--primary); }
+.docs-prose li.task { position: relative; list-style: none; }
+.docs-prose li.task > input { position: absolute; left: -1.4em; top: 0.4em; margin: 0; accent-color: var(--primary); }
 .docs-prose a { color: var(--primary); }
 .docs-prose strong { color: var(--foreground); font-weight: 600; }
 .docs-prose code { font-size: 0.85em; background: var(--muted); padding: 0.12em 0.36em; border-radius: 5px; overflow-wrap: anywhere; }

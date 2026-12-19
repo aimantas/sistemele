@@ -59,7 +59,7 @@ const LISTINGS: Listing[] = [
   { slug: "deployment", path: "docs/deployment.md", title: "Deployment", summary: "Cloudflare, D1, secrets, domains and previews.", group: "Run" },
   { slug: "security", path: "docs/security.md", title: "Security", summary: "Sign-in, roles, tokens, CSRF and rate limits.", group: "Run" },
   { slug: "testing", path: "docs/testing.md", title: "Testing", summary: "The test harness and conventions.", group: "Run" },
-  { slug: "roadmap", path: "docs/roadmap.md", title: "Roadmap", summary: "What is planned next.", group: "Run" },
+  { slug: "roadmap", path: "docs/roadmap.md", title: "Roadmap", summary: "Every planned feature by priority: must, should, could, won't.", group: "Run" },
 ];
 
 function sourceFor(path: string): string | undefined {

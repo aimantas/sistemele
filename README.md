@@ -132,7 +132,7 @@ A running copy serves all of this, with diagrams, at `/docs` (live: [sistemele.a
 | [SEO](docs/seo.md) | Public pages, structured data, sitemap, llms.txt. |
 | [Security](docs/security.md) | Auth, roles, tokens, CSRF, rate limits. |
 | [Testing](docs/testing.md) | Test harness and conventions. |
-| [Roadmap](docs/roadmap.md) | What is planned next. |
+| [Roadmap](docs/roadmap.md) | Every planned feature by priority, and what is already done. |
 
 ## License
 
