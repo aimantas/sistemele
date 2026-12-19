@@ -66,9 +66,19 @@ function useStoreQuote() {
   };
 }
 
-export function useSendQuote(id: string) {
+/**
+ * The customer link comes back once, so it must not get lost. `onSent` belongs to the hook because callbacks
+ * passed to `mutate` are dropped when the component that called it unmounts, and it runs before the refetches.
+ */
+export function useSendQuote(id: string, onSent: (result: QuoteSendResult) => void) {
   const store = useStoreQuote();
-  return useMutation({ mutationFn: (input: QuoteSendInput) => api.post<QuoteSendResult>(`/api/quotes/${id}/send`, input), onSuccess: (result) => store(result.quote) });
+  return useMutation({
+    mutationFn: (input: QuoteSendInput) => api.post<QuoteSendResult>(`/api/quotes/${id}/send`, input),
+    onSuccess: (result) => {
+      onSent(result);
+      void store(result.quote);
+    },
+  });
 }
 
 export function useReviseQuote(id: string) {

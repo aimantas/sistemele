@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import { createElement, type ComponentType, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { addDays } from "@/shared/dates";
 import { documentTotals } from "@/shared/money";
 import type { Contact, ContactDetail, Deal } from "@/modules/crm/shared/schema";
@@ -166,6 +170,23 @@ describe("sending and the customer link", () => {
     expect((await t.request(pathOf(again.publicUrl))).status).toBe(200);
   });
 
+  it("still returns a working link when the email cannot be sent", async () => {
+    const quote = await createQuote();
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.stubGlobal("fetch", async () => Response.json({ message: "The domain is not verified." }, { status: 403 }));
+    t.env.RESEND_API_KEY = "re_test";
+    try {
+      const sent = await send(quote.id, "Hello");
+      expect(sent.emailStatus).toBe("failed");
+      expect(sent.quote.status).toBe("sent");
+      expect((await t.request(pathOf(sent.publicUrl))).status).toBe(200);
+    } finally {
+      delete t.env.RESEND_API_KEY;
+      vi.unstubAllGlobals();
+      error.mockRestore();
+    }
+  });
+
   it("refuses to send without a customer email", async () => {
     const noEmail = await json<Contact>(await t.request("/api/crm/contacts", { method: "POST", cookie: owner, json: { name: "Walk-in customer" } }));
     const quote = await createQuote({ contactId: noEmail.id });
@@ -181,6 +202,64 @@ describe("sending and the customer link", () => {
     expect(page.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect((await t.request("/q/short")).status).toBe(404);
     expect((await t.request(`/api/public/quotes/${unknown}/accept`, { method: "POST", json: {} })).status).toBe(404);
+  });
+});
+
+// Loaded through a glob: browser code is not part of the tests' TypeScript project.
+const { quoteKeys, useQuote, useSendQuote } = Object.values(
+  import.meta.glob<{
+    quoteKeys: { detail: (id: string) => readonly string[] };
+    useQuote: (id: string) => { refetch: () => Promise<unknown> };
+    useSendQuote: (id: string, onSent: (result: QuoteSendResult) => void) => { mutateAsync: (input: { message?: string }) => Promise<QuoteSendResult> };
+  }>("/src/modules/quotes/client/api.ts", { eager: true }),
+)[0]!;
+const { default: QuoteDetailPage } = Object.values(import.meta.glob<{ default: ComponentType }>("/src/modules/quotes/client/QuoteDetailPage.tsx", { eager: true }))[0]!;
+
+describe("sending from the dashboard", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // Nothing is mounted here, as when a refetch replaced the Send dialog and the one-time link was lost with it.
+  it("hands over the customer link with no component left listening, before any refetch", async () => {
+    vi.stubGlobal("fetch", (path: string, init?: RequestInit) => t.request(path, { ...init, cookie: owner }));
+    const draft = await createQuote();
+    const client = new QueryClient();
+    client.setQueryData(quoteKeys.detail(draft.id), draft);
+    const stopWatching = new QueryObserver(client, { queryKey: ["crm"], queryFn: () => new Promise<never>(() => undefined) }).subscribe(() => undefined);
+
+    const onSent = vi.fn<(result: QuoteSendResult) => void>();
+    let send: ReturnType<typeof useSendQuote> | undefined;
+    const Page = ({ onReady }: { onReady: (value: typeof send) => void }) => (onReady(useSendQuote(draft.id, onSent)), null);
+    renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(Page, { onReady: (value) => (send = value) })));
+    await send!.mutateAsync({ message: "Hello" });
+    stopWatching();
+
+    expect(onSent).toHaveBeenCalledTimes(1);
+    const [{ publicUrl, emailStatus }] = onSent.mock.calls[0];
+    expect(emailStatus).toBe("logged");
+    expect((await t.request(pathOf(publicUrl))).status).toBe(200);
+    expect(client.getQueryData<QuoteDetail>(quoteKeys.detail(draft.id))?.status).toBe("sent");
+  });
+
+  it("keeps the page when a refresh fails, but not when the quote was deleted", async () => {
+    const draft = await createQuote();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(quoteKeys.detail(draft.id), draft);
+    const render = (element: ReactElement) => renderToStaticMarkup(createElement(QueryClientProvider, { client }, element));
+    const route = createElement(Route, { path: "/app/quotes/:id", element: createElement(QuoteDetailPage) });
+    const page = () => render(createElement(MemoryRouter, { initialEntries: [`/app/quotes/${draft.id}`] }, createElement(Routes, null, route)));
+    let quote: ReturnType<typeof useQuote> | undefined;
+    const Page = ({ onReady }: { onReady: (value: typeof quote) => void }) => (onReady(useQuote(draft.id)), null);
+    render(createElement(Page, { onReady: (value) => (quote = value) }));
+
+    vi.stubGlobal("fetch", async () => Response.json({ error: { code: "internal", message: "Something went wrong." } }, { status: 500 }));
+    await quote!.refetch();
+    expect(page()).toContain(`Quote ${draft.number}`);
+
+    vi.stubGlobal("fetch", (path: string, init?: RequestInit) => t.request(path, { ...init, cookie: owner }));
+    expect((await t.request(`/api/quotes/${draft.id}`, { method: "DELETE", cookie: owner })).status).toBe(200);
+    await quote!.refetch();
+    expect(page()).not.toContain(draft.number);
+    expect(page()).toContain("Quote was not found.");
   });
 });
 
