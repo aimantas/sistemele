@@ -1,8 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Dark mode is a class (shadcn convention): light by default, `.dark` on <html> from the theme switch. */
-@custom-variant dark (&:is(.dark *));
+/* Dark mode is a class (shadcn convention): light by default, `.dark` on <html> from the theme switch.
+   `.light` on an element turns everything inside it back to light (the preview in Settings → Brand). */
+@custom-variant dark (&:is(.dark *):not(.light *));
 
 /*
  * Design tokens, shadcn/ui naming. Light is the default; `.dark` holds the
@@ -31,7 +32,8 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-:root {
+:root,
+.light {
   --radius: 0.625rem;
 
   --background: oklch(0.985 0.002 264);
@@ -50,6 +52,7 @@
   --accent: oklch(0.955 0.004 264);
   --accent-foreground: oklch(0.205 0.006 264);
   --destructive: oklch(0.545 0.2 27);
+  --destructive-foreground: oklch(0.99 0 0);
   --border: oklch(0.915 0.004 264);
   --input: oklch(0.88 0.006 264);
   --ring: color-mix(in oklab, var(--primary) 55%, transparent);
@@ -90,7 +93,9 @@
   --muted-foreground: oklch(0.71 0.012 264);
   --accent: oklch(0.255 0.007 264);
   --accent-foreground: oklch(0.97 0.002 264);
+  /* Light enough to read as text on a card, so text on a fill of it has to be dark. */
   --destructive: oklch(0.7 0.18 24);
+  --destructive-foreground: oklch(0.16 0.01 24);
   --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 15%);
   --success: oklch(0.74 0.14 155);
@@ -124,6 +129,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

@@ -6,6 +6,7 @@
  * Rules: DESIGN.md and docs/design-system.md.
  */
 export { Button, ButtonLink, IconButton, buttonVariants, type ButtonProps } from "./button";
+export { CodeBlock, CopyButton } from "./code-block";
 export { Badge, badgeVariants } from "./badge";
 export { Alert, AlertDescription, AlertTitle } from "./alert";
 export { CheckboxField, Field, Input, Select, Textarea } from "./field";

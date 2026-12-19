@@ -14,7 +14,7 @@ src/app/ui/                the component kit (shadcn/ui, owned code)
 src/lib/utils.ts           cn() = clsx + tailwind-merge
 components.json            shadcn CLI config (aliases point at src/app/ui)
 src/app/pages/DesignSystemPage.tsx   the /app/design reference page
-tests/tokens.test.ts       keeps the site token copy equal to the panel tokens
+tests/tokens.test.ts       keeps the site token copy equal to the panel tokens, and text readable on them
 ```
 
 ## Tokens
@@ -33,7 +33,7 @@ Use the token, never a raw colour or a Tailwind palette colour (`bg-zinc-100`,
 | `muted-foreground` | Secondary text, labels, meta |
 | `border`, `input` | Dividers and card edges; control borders |
 | `ring` | Focus ring (primary at 55%) |
-| `destructive` | Delete, void, overdue, errors |
+| `destructive` / `destructive-foreground` | Delete, void, overdue, errors; the text on a destructive fill |
 | `success`, `warning`, `info` | Status: paid/won, due soon/sent, neutral notices. Use as text or `bg-x/10` fills |
 | `sidebar-*` | Admin sidebar |
 | `chart-1…5` | Charts, `chart-1` is the brand |
@@ -53,12 +53,17 @@ browser (`src/app/lib/theme.ts`). The public site is always light.
 
 - Light tokens live in `:root`, dark ones in `.dark` (`src/app/styles.css`, the
   shadcn convention). `dark:` utilities follow the class.
+- `.light` on an element brings the default light tokens back inside it on a
+  dark page. The preview in Settings → Brand uses it, with
+  `bg-background text-foreground` for its own ground and text, and
+  `lightVariables()` for the brand being edited.
 - Dark mode keeps its own neutral surfaces and uses the brand at the same hue
   and saturation, lightened to 5:1 contrast.
 - When you add a token, add it to both blocks in `src/app/styles.css` and, if
   the public site uses it, to the marked block in `src/worker/site/styles.css`.
-  `npm test` fails when the copies differ or when anything switches on
-  `prefers-color-scheme` again.
+  `npm test` fails when the copies differ, when text on `primary`,
+  `destructive` or `muted` drops below 4.5:1 in either mode, or when anything
+  switches on `prefers-color-scheme` again.
 
 ### Logo
 
@@ -88,9 +93,9 @@ Import everything from `@/app/ui`:
 
 | Need | Component |
 | --- | --- |
-| Actions | `Button` (`variant`: default, outline, secondary, ghost, destructive, link; `size`: sm, default, lg, icon, icon-sm; `loading`, `icon`, `asChild`), `ButtonLink`, `IconButton` (needs a `label`) |
+| Actions | `Button` (`variant`: default, outline, secondary, ghost, destructive, link; `size`: sm, default, lg, icon, icon-sm; `loading`, `icon`, `asChild`), `ButtonLink`, `IconButton` (needs a `label`), `CopyButton` (`text`, `label`) |
 | Forms | `Field` (label, hint, error; render prop gives the input id), `Input`, `Textarea`, `Select` (native), `CheckboxField`, `NumberInput` (`min`, `max`), `MoneyInput` (cents), `FormError` |
-| Layout | `PageHeader` (title, description, actions), `Card` + `CardHeader` (title, description, actions) + `CardContent` + `CardFooter`, `DetailList` |
+| Layout | `PageHeader` (title, description, actions), `Card` + `CardHeader` (title, description, actions) + `CardContent` + `CardFooter`, `DetailList`, `CodeBlock` (title, code; wraps, with a Copy button) |
 | Data | `Table` + `TableHeader`/`TableBody`/`TableRow`/`TableHead`/`TableCell` (or the short `Th`, `Td`, `Tr`), `Badge` (`tone`: neutral, brand, success, warning, danger, info, outline) |
 | Overlays | `Dialog` (open, onClose, title, description, footer, size), `ConfirmDialog`; Radix primitives `DialogRoot`, `DialogContent` … for custom cases; `Sheet` + `SheetTrigger` + `SheetContent` (`side`: right, left, top, bottom) with `SheetHeader`, `SheetTitle`, `SheetFooter` for a panel that slides in from an edge (the phone menu) |
 | Feedback | `Spinner`, `Skeleton`, `EmptyState`, `ErrorState`, `Alert`, `useToast` |
@@ -116,7 +121,7 @@ npx shadcn@latest add tooltip
 
 It lands in `src/app/ui/` (see `components.json`). Then:
 
-1. Check it only uses token classes (the shadcn defaults do).
+1. Check it only uses token classes. Some shadcn components put `text-white` on a destructive fill: make that `text-destructive-foreground`.
 2. Export it from `src/app/ui/index.ts`.
 3. Show it on `/app/design` (`src/app/pages/DesignSystemPage.tsx`) with a real example from the product, not lorem ipsum.
 
@@ -136,7 +141,7 @@ Keep new site classes in `src/worker/site/styles.css` and reuse the tokens.
 ## Rules
 
 1. **Use the kit.** No one-off buttons, inputs or cards.
-2. **Tokens only.** No hex, no Tailwind palette colours, no inline colour styles. The brand comes from Settings.
+2. **Tokens only.** No hex, no `white`, no Tailwind palette colours, no inline colour styles. The brand comes from Settings.
 3. **One primary action per screen**, top right in the page header. Everything else is outline, secondary or ghost.
 4. **Lines before shadows.** Borders structure the page; shadows lift cards slightly and float dialogs and menus.
 5. **Numbers are tabular** (`tabular` class) and right-aligned in tables.
@@ -147,7 +152,7 @@ Keep new site classes in `src/worker/site/styles.css` and reuse the tokens.
 
 ## Checklist for a new screen
 
-- [ ] Built from `@/app/ui`, no raw colours (`npm test` checks for the retired palette names)
+- [ ] Built from `@/app/ui`, no raw colours (`npm test` checks for `white` and the retired palette names)
 - [ ] Page header with one primary action
 - [ ] Loading, empty, error states
 - [ ] Checked at 375 px and desktop (and in the panel's dark mode if it is an admin screen)

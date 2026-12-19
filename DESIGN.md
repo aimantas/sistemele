@@ -13,6 +13,7 @@ colors:
   primary: "#1f5f4a"
   primary-foreground: "oklch(0.99 0 0)"
   destructive: "oklch(0.545 0.2 27)"
+  destructive-foreground: "oklch(0.99 0 0)"
   success: "oklch(0.5 0.12 155)"
   warning: "oklch(0.55 0.13 62)"
   info: "oklch(0.5 0.15 258)"
@@ -23,6 +24,8 @@ colors:
   dark-muted-foreground: "oklch(0.71 0.012 264)"
   dark-primary: "#319574"
   dark-primary-foreground: "oklch(0.16 0.01 165)"
+  dark-destructive: "oklch(0.7 0.18 24)"
+  dark-destructive-foreground: "oklch(0.16 0.01 24)"
 typography:
   display:
     fontFamily: "Inter Variable, ui-sans-serif, system-ui, sans-serif"
@@ -163,7 +166,7 @@ A near-monochrome cool-grey system with one brand accent and four status hues.
 
 - **Success** (`oklch(0.5 0.12 155)`): paid, won, accepted, in stock.
 - **Warning** (`oklch(0.55 0.13 62)`): sent, due soon, low stock.
-- **Destructive** (`oklch(0.545 0.2 27)`): overdue, void, delete, errors.
+- **Destructive** (`oklch(0.545 0.2 27)`; dark `oklch(0.7 0.18 24)`): overdue, void, delete, errors. Text on a fill of it is `destructive-foreground`: white in light mode, near-black in dark mode, where the red is light enough to read as text.
 - **Info** (`oklch(0.5 0.15 258)`): new, neutral notices.
 
 Status colours appear as text or as `/10` tints behind text (badges, alerts),
@@ -175,8 +178,9 @@ never as large fills.
 and focus. If two things on a screen are green buttons, one of them is wrong.
 
 **The Token Rule.** Components use token classes (`bg-card`,
-`text-muted-foreground`), never hex values or Tailwind palette colours.
-`tests/tokens.test.ts` enforces the shared token copy and the retired names.
+`text-muted-foreground`), never hex values, `white` or Tailwind palette colours.
+`tests/tokens.test.ts` enforces the shared token copy, no `white`, no retired
+names, and 4.5:1 for text on `primary`, `destructive` and `muted`.
 
 ## Typography
 
@@ -248,11 +252,13 @@ edge is a 1px hairline.
 - **Buttons** (`Button`): default (primary fill), outline (card fill, control edge, xs shadow), secondary (mist fill), ghost, destructive, link. Sizes sm 32px, default 36px, lg 40px, icon. `loading` swaps the icon for a spinner and disables the button. Icon-only buttons are `IconButton` with a label.
 - **Inputs** (`Input`, `Textarea`, `Select`, `NumberInput`, `MoneyInput`): card fill, control edge, 36px, focus shows a 3px ring at the brand colour. Labels above, hints and server messages below. Numbers keep the text as typed and are tidied when the field is left.
 - **Cards** (`Card`): card fill, hairline edge, xl radius, xs shadow; `CardHeader` is a ruled row with title, description and actions.
-- **Tables**: inside a card; header row on mist with 12px muted labels; 1px row rules; hover tints rows with muted at 50%.
+- **Code blocks** (`CodeBlock`): mist fill, hairline edge, lg radius; a ruled row with a 12px title and a Copy button over 12px mono text. Long lines wrap.
+- **Tables**: inside a card; header row on mist with 12px muted labels; 1px row rules; hover tints rows with muted at 50%. On phones the details of the hidden columns go under the name, and the row's action stays in view.
 - **Badges**: md radius, 12px 500, tone tints (`bg-success/10 text-success`); `outline` for archived.
 - **Dialogs** (Radix): popover fill, lg shadow, black/50 overlay, focus trap, Escape closes, footer actions right-aligned.
 - **Sheets** (`Sheet`, Radix): a dialog docked to an edge, hairline on the open side, 40px close button. The phone menu is one.
 - **Sidebar nav**: 32px items (40px in the phone menu), muted text, active item on `sidebar-accent` with the icon in primary.
+- **Section tabs** (`ScrollTabs` in `src/app/components`): links in one row on a hairline, the open one with a 2px primary underline. Where they do not fit, the row scrolls, the open tab moves to the middle and the edge fades while more tabs wait there.
 - **Brand lockup** (`BrandLockup`): a square logo is a mark, 28–30px, with the business name beside it in Inter 650 at a gap of a third of the mark; a wide logo shows alone. Clear space is a quarter of the mark; smallest sizes are 16px (favicon) and 24px (interface).
 - **Edit this page** (public site, demo and local development only): a dashed brand-tinted card at the end of the page naming the admin screen and the repository files behind it.
 - **Empty states**: dashed hairline box, icon in a mist tile, one sentence on what to do, one action.

@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { AlertTriangle, Check, FileUp, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
-import { BRAND_PRESETS, brandTokens, CORNERS, SURFACES, type Branding } from "@/shared/branding";
+import { useRef, useState, type CSSProperties } from "react";
+import { BRAND_PRESETS, brandingSchema, brandTokens, CORNERS, lightVariables, SURFACES, type Branding } from "@/shared/branding";
 import { api, fieldError } from "../lib/api";
 import { useRefreshBrand } from "../lib/brand";
 import { useCan } from "../lib/session";
@@ -170,37 +170,39 @@ export function BrandSettingsPage() {
 
       <aside className="lg:sticky lg:top-8 lg:self-start" aria-label="Preview">
         <p className="mb-2 text-sm font-medium text-muted-foreground">Preview (light mode)</p>
-        <div className="overflow-hidden border" style={{ background: tokens.background, borderColor: tokens.border, borderRadius: `calc(${tokens.radius} + 4px)` }}>
-          <div className="flex items-center gap-2 border-b px-4 py-3" style={{ background: "#fff", borderColor: tokens.border }}>
-            {logoPreview ? <img src={logoPreview} alt="" className="h-6 w-auto max-w-32" /> : <span className="size-6 rounded" style={{ background: tokens.brand }} />}
-          </div>
-          <div className="grid gap-3 p-4">
-            <div className="px-2 py-1.5 text-sm font-medium" style={{ background: tokens.brandSoft, color: tokens.brand, borderRadius: `calc(${tokens.radius} - 2px)` }}>
-              Dashboard
-            </div>
-            <div className="border bg-white p-3" style={{ borderColor: tokens.border, borderRadius: `calc(${tokens.radius} + 4px)` }}>
-              <p className="text-xs text-muted-foreground">Open pipeline</p>
-              <p className="tabular text-xl font-semibold">€28,850.00</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3 py-2 text-sm font-medium" style={{ background: tokens.brand, color: tokens.brandInk, borderRadius: `calc(${tokens.radius} - 2px)` }}>
-                Create invoice
-              </span>
-              <span className="border bg-white px-3 py-2 text-sm font-medium" style={{ borderColor: tokens.input, borderRadius: `calc(${tokens.radius} - 2px)` }}>
-                Cancel
-              </span>
-            </div>
-            <p className="text-sm">
-              <span style={{ color: tokens.brand }} className="font-medium underline">
-                A link in your colour
-              </span>
-            </p>
-            <Badge tone="success" className="w-fit">
-              Paid
-            </Badge>
-          </div>
-        </div>
+        <BrandPreview branding={value} logo={logoPreview} />
       </aside>
     </form>
+  );
+}
+
+/** The brand being edited, always in the light tokens: the public site and documents have no dark mode. */
+function BrandPreview({ branding, logo }: { branding: Branding; logo: string | null }) {
+  // A colour code is not a colour until it is complete: while it is typed, show the last one that was.
+  const [brandColor, setBrandColor] = useState(branding.brandColor);
+  if (brandColor !== branding.brandColor && brandingSchema.shape.brandColor.safeParse(branding.brandColor).success) setBrandColor(branding.brandColor);
+  const variables = { ...lightVariables({ ...branding, brandColor }), "--radius": CORNERS[branding.corners].radius };
+
+  return (
+    <div className="light overflow-hidden rounded-xl border bg-background text-foreground" style={variables as CSSProperties}>
+      <div className="flex items-center gap-2 border-b bg-card px-4 py-3">
+        {logo ? <img src={logo} alt="" className="h-6 w-auto max-w-32" /> : <span className="size-6 rounded bg-primary" />}
+      </div>
+      <div className="grid gap-3 p-4">
+        <div className="rounded-md bg-primary/10 px-2 py-1.5 text-sm font-medium text-primary">Dashboard</div>
+        <div className="rounded-xl border bg-card p-3">
+          <p className="text-xs text-muted-foreground">Open pipeline</p>
+          <p className="tabular text-xl font-semibold">€28,850.00</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">Create invoice</span>
+          <span className="rounded-md border border-input bg-card px-3 py-2 text-sm font-medium">Cancel</span>
+        </div>
+        <p className="text-sm">
+          <span className="font-medium text-primary underline">A link in your colour</span>
+        </p>
+        <Badge tone="success">Paid</Badge>
+      </div>
+    </div>
   );
 }

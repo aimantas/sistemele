@@ -82,7 +82,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={item.id}
             className={cn(
               "pointer-events-auto animate-in rounded-lg border px-4 py-2.5 text-sm font-medium shadow-lg fade-in-0 slide-in-from-bottom-2",
-              item.tone === "success" ? "border-transparent bg-foreground text-background" : "border-transparent bg-destructive text-white",
+              item.tone === "success" ? "border-transparent bg-foreground text-background" : "border-transparent bg-destructive text-destructive-foreground",
             )}
           >
             {item.message}

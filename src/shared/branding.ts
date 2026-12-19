@@ -2,8 +2,8 @@ import { z } from "zod";
 
 /**
  * Brand settings (Settings → Brand), stored under settings key "branding".
- * One brand colour drives every accent; hover, soft tint and text-on-brand
- * colours are derived so the palette stays consistent and readable.
+ * One brand colour drives every accent; hover and text-on-brand colours are
+ * derived so the palette stays consistent and readable.
  */
 
 /** Light-mode surfaces. Dark mode keeps its own neutral surfaces (src/app/styles.css). */
@@ -136,7 +136,6 @@ export interface BrandTokens {
   /** Light mode: the brand colour and the text colour on it. */
   brand: string;
   brandHover: string;
-  brandSoft: string;
   brandInk: string;
   /** Dark mode: the brand lightened for dark surfaces, and the text on it. */
   brandDark: string;
@@ -168,7 +167,6 @@ export function brandTokens(branding: Branding): BrandTokens {
   return {
     brand,
     brandHover: mix(brand, "#000000", 0.18),
-    brandSoft: mix(brand, "#ffffff", 0.9),
     brandInk,
     brandDark,
     brandDarkInk: inkOn(brandDark),
@@ -182,6 +180,24 @@ export function brandTokens(branding: Branding): BrandTokens {
   };
 }
 
+/** The brand in light mode as CSS variables: themeCss() sets them on the page, the preview in Settings → Brand on itself. */
+export function lightVariables(branding: Branding): Record<string, string> {
+  const t = brandTokens(branding);
+  return {
+    "--primary": t.brand,
+    "--primary-foreground": t.brandInk,
+    "--background": t.background,
+    "--muted": t.muted,
+    "--secondary": t.muted,
+    "--accent": t.muted,
+    "--sidebar": t.sidebar,
+    "--sidebar-accent": t.border,
+    "--border": t.border,
+    "--sidebar-border": t.border,
+    "--input": t.input,
+  };
+}
+
 /**
  * Theme overrides for the admin panel and the public site (same shadcn token
  * names). Light is the default everywhere; the admin panel switches to dark
@@ -190,7 +206,7 @@ export function brandTokens(branding: Branding): BrandTokens {
  */
 export function themeCss(branding: Branding): string {
   const t = brandTokens(branding);
-  const light = `--primary:${t.brand};--primary-foreground:${t.brandInk};--background:${t.background};--muted:${t.muted};--secondary:${t.muted};--accent:${t.muted};--sidebar:${t.sidebar};--sidebar-accent:${t.border};--border:${t.border};--sidebar-border:${t.border};--input:${t.input};`;
+  const light = Object.entries(lightVariables(branding)).map(([name, value]) => `${name}:${value};`).join("");
   const dark = `--primary:${t.brandDark};--primary-foreground:${t.brandDarkInk};`;
   return `:root:root{--radius:${t.radius};}:root:root:not(.dark){${light}}:root:root.dark{${dark}}`;
 }
