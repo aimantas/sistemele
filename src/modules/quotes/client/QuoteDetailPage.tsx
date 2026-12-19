@@ -2,7 +2,7 @@ import { ArrowLeft, Check, Copy, CopyPlus, FilePlus2, Pencil, Printer, ReceiptTe
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { formatMoney } from "@/shared/money";
-import { errorMessage } from "@/app/lib/api";
+import { ApiError, errorMessage } from "@/app/lib/api";
 import { useFormat } from "@/app/lib/format";
 import { Button, ButtonLink, Card, CardHeader, ConfirmDialog, Dialog, ErrorState, Field, FormError, Input, PageHeader, Spinner, Textarea, useToast } from "@/app/ui";
 import { clientModules } from "@/modules/client";
@@ -22,8 +22,10 @@ export default function QuoteDetailPage() {
   const { id = "" } = useParams();
   const quote = useQuote(id);
   if (quote.isLoading) return <Spinner />;
-  if (quote.error || !quote.data) return <ErrorState error={quote.error} retry={() => quote.refetch()} />;
-  return <QuoteView quote={quote.data} />;
+  // The page holds a customer link that is shown once: a failed background refresh must not drop it, and another quote must not show it.
+  const deleted = quote.error instanceof ApiError && quote.error.status === 404;
+  if (!quote.data || deleted) return <ErrorState error={quote.error} retry={() => quote.refetch()} />;
+  return <QuoteView key={quote.data.id} quote={quote.data} />;
 }
 
 type DialogName = "send" | "revise" | "accepted" | "declined" | "delete" | null;
@@ -33,7 +35,7 @@ function QuoteView({ quote }: { quote: QuoteDetail }) {
   const toast = useToast();
   const format = useFormat();
   const [dialog, setDialog] = useState<DialogName>(null);
-  const [sent, setSent] = useState<Pick<QuoteSendResult, "publicUrl" | "emailStatus"> | null>(null);
+  const [sent, setSent] = useState<QuoteSendResult | null>(null);
   const revise = useReviseQuote(quote.id);
   const mark = useMarkQuote(quote.id);
   const remove = useDeleteQuote();
@@ -41,8 +43,17 @@ function QuoteView({ quote }: { quote: QuoteDetail }) {
   const createInvoice = useCreateInvoiceFromQuote(quote.id);
   const invoicesEnabled = clientModules.some((module) => module.id === "invoices");
   const close = () => setDialog(null);
+  const send = useSendQuote(quote.id, (result) => {
+    setSent(result);
+    close();
+    if (result.emailStatus === "sent") toast(`Quote sent to ${result.quote.contact.email}`);
+    else if (result.emailStatus === "failed") toast("The email could not be sent. Share the customer link yourself.", "danger");
+    else toast("Quote marked sent. Email is not set up, so share the customer link yourself.");
+  });
   const { status } = quote;
   const open = status === "sent" || status === "expired";
+  // Another tab, a colleague or an agent can send the quote again, and then this link no longer works.
+  const linkWorks = status === "sent" && sent?.quote.sentAt === quote.sentAt;
 
   const duplicateButton = (
     <Button variant="outline"
@@ -140,7 +151,7 @@ function QuoteView({ quote }: { quote: QuoteDetail }) {
         }
       />
 
-      {sent && status === "sent" ? <CustomerLink url={sent.publicUrl} emailStatus={sent.emailStatus} email={quote.contact.email} onDismiss={() => setSent(null)} /> : null}
+      {sent && linkWorks ? <CustomerLink sent={sent} onDismiss={() => setSent(null)} /> : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <QuoteDocument quote={quote} />
@@ -190,17 +201,7 @@ function QuoteView({ quote }: { quote: QuoteDetail }) {
         </div>
       </div>
 
-      <SendDialog
-        key={`${quote.id}:${quote.updatedAt}`}
-        quote={quote}
-        open={dialog === "send"}
-        onClose={close}
-        onSent={(result) => {
-          setSent(result);
-          close();
-          toast(result.emailStatus === "sent" ? `Quote sent to ${quote.contact.email}` : "Quote marked sent. Share the customer link.", result.emailStatus === "failed" ? "danger" : "success");
-        }}
-      />
+      <SendDialog quote={quote} send={send} open={dialog === "send"} onClose={close} />
       <Dialog
         open={dialog === "revise"}
         onClose={close}
@@ -294,8 +295,10 @@ function Fact({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function CustomerLink({ url, emailStatus, email, onDismiss }: { url: string; emailStatus: QuoteSendResult["emailStatus"]; email: string; onDismiss: () => void }) {
+function CustomerLink({ sent, onDismiss }: { sent: QuoteSendResult; onDismiss: () => void }) {
   const toast = useToast();
+  const { publicUrl: url, emailStatus } = sent;
+  const { email } = sent.quote.contact;
   const lead =
     emailStatus === "sent"
       ? `Emailed to ${email}.`
@@ -316,7 +319,7 @@ function CustomerLink({ url, emailStatus, email, onDismiss }: { url: string; ema
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="font-medium">Customer link</p>
-            <p className="text-sm text-foreground/80">{lead} Copy it now: it is shown only once. Send again creates a new link and the old one stops working.</p>
+            <p className="text-sm wrap-anywhere text-foreground/80">{lead} Copy it now: it is shown only once. Send again creates a new link and the old one stops working.</p>
           </div>
           <Button size="sm" variant="ghost" onClick={onDismiss}>
             Hide
@@ -333,11 +336,15 @@ function CustomerLink({ url, emailStatus, email, onDismiss }: { url: string; ema
   );
 }
 
-function SendDialog({ quote, open, onClose, onSent }: { quote: QuoteDetail; open: boolean; onClose: () => void; onSent: (result: QuoteSendResult) => void }) {
-  const send = useSendQuote(quote.id);
+function SendDialog({ quote, send, open, onClose }: { quote: QuoteDetail; send: ReturnType<typeof useSendQuote>; open: boolean; onClose: () => void }) {
   const [message, setMessage] = useState("");
-  const resend = quote.status === "sent";
+  // Follows the status only while open: sending changes it, and the text should not change while the dialog closes.
+  const alreadySent = quote.status === "sent";
+  const [resend, setResend] = useState(alreadySent);
+  if (open && resend !== alreadySent) setResend(alreadySent);
   const email = quote.contact.email;
+  // Nobody got the message if the email failed, so it stays for the next try.
+  const submit = () => send.mutate({ message }, { onSuccess: ({ emailStatus }) => setMessage((typed) => (emailStatus === "failed" ? typed : "")) });
   return (
     <Dialog
       open={open}
@@ -348,7 +355,8 @@ function SendDialog({ quote, open, onClose, onSent }: { quote: QuoteDetail; open
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="default" icon={<Send />} disabled={!email} loading={send.isPending} onClick={() => send.mutate({ message }, { onSuccess: (result) => (setMessage(""), onSent(result)) })}>
+          {/* Off while the dialog fades out too: a double click would send twice and end the first link. */}
+          <Button variant="default" icon={<Send />} disabled={!email || !open} loading={send.isPending} onClick={submit}>
             {resend ? "Send new link" : "Send quote"}
           </Button>
         </>
@@ -356,7 +364,7 @@ function SendDialog({ quote, open, onClose, onSent }: { quote: QuoteDetail; open
     >
       <div className="grid gap-4">
         {email ? (
-          <p>
+          <p className="wrap-anywhere">
             To <span className="font-medium">{quote.contactName}</span> &lt;{email}&gt;
           </p>
         ) : (

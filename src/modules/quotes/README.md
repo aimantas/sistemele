@@ -74,8 +74,13 @@ visible everywhere while the row stays `sent`.
 Validation errors are `422` with `error.issues` keyed by path, e.g.
 `lines.0.quantity`, `contactId`, `validUntil`.
 
-`publicUrl` is returned only by `send`, because only its hash is stored. Staff
-copy it right after sending; "Send again" makes a new one.
+`publicUrl` is returned only by `send`, because only its hash is stored. The
+quote page shows it in the Customer link card until staff hide the card, leave
+or reload. "Send again" makes a new one and ends the old one, so the card also
+goes away when the quote was sent again elsewhere. The link works whatever
+`emailStatus` says: `sent`, `logged` (email is not set up, so nothing went out)
+or `failed`. After `failed` the typed message stays in the Send dialog for
+another try.
 
 ## Customer side (no sign-in)
 
