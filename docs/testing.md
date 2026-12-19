@@ -48,7 +48,8 @@ await ctx.emit("invoice.issued", { … });
 What to test for a module: validation messages (422 with field paths), role
 checks (401/403), state rules (409), money totals computed on the server,
 events and their side effects, public endpoints (rate limits, unknown tokens),
-MCP `tools/list` includes the module's tools.
+MCP `tools/list` includes the module's tools. `tests/mcp.test.ts` checks the
+hints and the input schema of every tool, new ones included.
 
 Event retries: `processDeliveries(t.env, modules)` from
 `@/worker/events/process` runs what the Cron Trigger runs; set

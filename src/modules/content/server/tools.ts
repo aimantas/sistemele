@@ -37,6 +37,7 @@ export const contentTools = [
     title: "Draft page or post",
     description: `Creates a page (served at /<slug>) or a blog post (served at /blog/<slug>) as a draft. Drafts are never public; an owner or admin publishes them (content_publish_entry). Check content_list_entries first to avoid duplicates. \`slug\` defaults to one made from the title. \`summary\` (up to 300 characters) is shown in post lists and search results. \`menuOrder\` (pages only, 1–99) places the page in the site menu. Write only facts you were given: no invented prices, reviews, delivery times or claims. ${MARKDOWN_NOTE}`,
     input: entryInputSchema,
+    destructive: false,
     run: (input, ctx) => content.createEntry(ctx, input),
   }),
   defineTool({
@@ -44,6 +45,9 @@ export const contentTools = [
     title: "Edit page or post",
     description: `Changes only the given fields of a page or post. Members may edit drafts; changing a published or scheduled entry needs an owner or admin. The address (slug) can change only while it is a draft. ${MARKDOWN_NOTE}`,
     input: z.object({ entry: REF, changes: entryPatchSchema }),
+    destructive: false,
+    idempotent: true,
+    openWorld: true,
     run: async ({ entry, changes }, ctx) => content.updateEntry(ctx, (await content.getEntryByRef(ctx, entry)).id, changes),
   }),
   defineTool({
@@ -53,6 +57,8 @@ export const contentTools = [
       "Puts a page or post on the website now, or at `publishAt` (ISO date-time; a future time schedules it, a past one backdates a post). Owners and admins only. The text must not be empty. Returns the entry; its `path` is the live address.",
     input: z.object({ entry: REF, ...publishInputSchema.shape }),
     minRole: "admin",
+    destructive: false,
+    openWorld: true,
     run: async ({ entry, publishAt }, ctx) => content.publishEntry(ctx, (await content.getEntryByRef(ctx, entry)).id, { publishAt }),
   }),
   defineTool({
@@ -61,6 +67,9 @@ export const contentTools = [
     description: "Takes a published or scheduled page or post off the website. It becomes a draft again; its address stops working until it is published again. Owners and admins only.",
     input: z.object({ entry: REF }),
     minRole: "admin",
+    destructive: true,
+    idempotent: true,
+    openWorld: true,
     run: async ({ entry }, ctx) => content.unpublishEntry(ctx, (await content.getEntryByRef(ctx, entry)).id),
   }),
 ];

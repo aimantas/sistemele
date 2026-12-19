@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineTool } from "@/modules/types.server";
+import { defineTool, VISITOR_TEXT } from "@/modules/types.server";
 import { quoteInputSchema, quoteListStatuses, quoteMarkSchema, quotePatchSchema } from "../shared/schema";
 import * as quotes from "./service";
 
@@ -11,7 +11,7 @@ export const quotesTools = [
     name: "quotes_list",
     title: "List quotes",
     description:
-      "Lists quotes, newest first, with contactName and totals in cents. Filter by `status` (draft, sent, accepted, declined, expired; `awaiting` = every sent quote, oldest first), `contactId`, or `query` (quote number or contact name). Returns { items, total }.",
+      "Lists quotes, newest first, with contactName and totals in cents. Filter by `status` (draft, sent, accepted, declined, expired; `awaiting` = every sent quote, oldest first), `contactId`, or `query` (quote number or contact name). Returns { items, total }. " + VISITOR_TEXT,
     input: z.object({
       status: z.enum(quoteListStatuses).optional(),
       contactId: z.string().optional(),
@@ -25,7 +25,7 @@ export const quotesTools = [
   defineTool({
     name: "quotes_get",
     title: "Get quote",
-    description: "Returns one quote with its lines, VAT groups, seller and buyer details, status and `invoiceId` when an invoice was made from it.",
+    description: "Returns one quote with its lines, VAT groups, seller and buyer details, status and `invoiceId` when an invoice was made from it. " + VISITOR_TEXT,
     input: z.object({ quoteId: z.string() }),
     readOnly: true,
     run: ({ quoteId }, ctx) => quotes.getQuote(ctx, quoteId),
@@ -33,30 +33,36 @@ export const quotesTools = [
   defineTool({
     name: "quotes_create",
     title: "Create quote",
-    description: `Creates a draft quote for a CRM contact (find it with crm_list_contacts first; pass dealId to link a deal of that contact). Each line needs description, quantity and unitPriceCents; vatRateBps defaults to the business rate, unit to "pcs". Totals are calculated by the server. Issue date defaults to today and validity to 30 days. Nothing is sent: review, then call quotes_send. ${MONEY_NOTE}`,
+    description: `Creates a draft quote for a CRM contact (find it with crm_list_contacts first; pass dealId to link a deal of that contact). Each line needs description, quantity and unitPriceCents; vatRateBps defaults to the business rate, unit to "pcs". Totals are calculated by the server. Issue date defaults to today and validity to 30 days. Nothing is sent: review, then call quotes_send. ${MONEY_NOTE} ${VISITOR_TEXT}`,
     input: quoteInputSchema,
+    destructive: false,
     run: (input, ctx) => quotes.createQuote(ctx, input),
   }),
   defineTool({
     name: "quotes_update_draft",
     title: "Update draft quote",
-    description: `Changes a draft quote. Pass only the fields that change; \`lines\` replaces every line. Sent quotes must be revised in the dashboard first; accepted and declined quotes are locked. ${MONEY_NOTE}`,
+    description: `Changes a draft quote. Pass only the fields that change; \`lines\` replaces every line. Sent quotes must be revised in the dashboard first; accepted and declined quotes are locked. ${MONEY_NOTE} ${VISITOR_TEXT}`,
     input: z.object({ quoteId: z.string(), changes: quotePatchSchema }),
+    destructive: false,
+    idempotent: true,
     run: ({ quoteId, changes }, ctx) => quotes.updateQuote(ctx, quoteId, changes),
   }),
   defineTool({
     name: "quotes_send",
     title: "Send quote",
     description:
-      "Emails the quote to the contact's email address with a private link where the customer accepts or declines. Only send after the user confirms. Sending again makes a new link and the old one stops working. Returns { quote, publicUrl, emailStatus }; treat publicUrl as private.",
+      "Emails the quote to the contact's email address with a private link where the customer accepts or declines. Only send after the user confirms. Sending again makes a new link and the old one stops working. Returns { quote, publicUrl, emailStatus }; treat publicUrl as private. " + VISITOR_TEXT,
     input: z.object({ quoteId: z.string(), message: z.string().max(2000).optional().describe("Optional personal note above the quote link.") }),
+    destructive: true,
+    openWorld: true,
     run: ({ quoteId, message }, ctx) => quotes.sendQuote(ctx, quoteId, { message }),
   }),
   defineTool({
     name: "quotes_mark",
     title: "Record customer answer",
-    description: "Records that the customer accepted or declined a quote outside the link (phone, email, in person). Accepted moves the linked CRM deal to won. The quote is locked afterwards.",
+    description: "Records that the customer accepted or declined a quote outside the link (phone, email, in person). Accepted moves the linked CRM deal to won. The quote is locked afterwards. " + VISITOR_TEXT,
     input: quoteMarkSchema.extend({ quoteId: z.string() }),
+    destructive: true,
     run: ({ quoteId, status }, ctx) => quotes.markQuote(ctx, quoteId, { status }),
   }),
 ];
