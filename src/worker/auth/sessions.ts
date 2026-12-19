@@ -43,6 +43,11 @@ export async function createSession(c: Context<AppEnv>, db: Db, userId: string):
   });
 }
 
+/** True when the request carries the session cookie, valid or not. */
+export function hasSessionCookie(c: Context<AppEnv>): boolean {
+  return Boolean(getCookie(c, sessionCookieName(c.env)));
+}
+
 export async function userFromSession(c: Context<AppEnv>, db: Db): Promise<SessionUser | null> {
   const token = getCookie(c, sessionCookieName(c.env));
   if (!token) return null;
@@ -65,14 +70,25 @@ export async function userFromSession(c: Context<AppEnv>, db: Db): Promise<Sessi
   return { id: row.id, email: row.email, name: row.name, role: row.role, via: "session" };
 }
 
-export async function userFromApiToken(db: Db, header: string | undefined): Promise<SessionUser | null> {
-  const match = header?.match(/^Bearer\s+(sk_[A-Za-z0-9_-]{20,})$/u);
-  if (!match) return null;
+/** WWW-Authenticate on a 401 about API tokens (RFC 6750). */
+export const TOKEN_CHALLENGE = 'Bearer realm="sistemele", error="invalid_token"';
+
+/**
+ * The token in `Authorization: Bearer …` ("Bearer" in any case), "" when it is
+ * missing. Null without the header or with another scheme.
+ */
+export function bearerToken(header: string | undefined): string | null {
+  const match = header?.match(/^bearer(?:\s+(.*))?$/iu);
+  return match ? (match[1] ?? "") : null;
+}
+
+export async function userFromApiToken(db: Db, token: string): Promise<SessionUser | null> {
+  if (!/^sk_[A-Za-z0-9_-]{20,}$/u.test(token)) return null;
   const row = await db.first<UserRow & { token_id: string; token_role: Role }>(
     `SELECT u.id, u.email, u.name, u.role, u.status, t.id AS token_id, t.role AS token_role
      FROM api_tokens t JOIN users u ON u.id = t.user_id
      WHERE t.token_hash = ? AND t.revoked_at IS NULL`,
-    [await sha256Hex(match[1])],
+    [await sha256Hex(token)],
   );
   if (!row || row.status !== "active") return null;
   await db.run("UPDATE api_tokens SET last_used_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?", [row.token_id]);

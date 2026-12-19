@@ -13,16 +13,16 @@ describe("demo mode", () => {
 
   it("signs visitors in with one click as the demo owner, never by email", async () => {
     expect(await json(await t.request("/api/auth/session"))).toEqual({ user: null, demo: true });
-    expect((await t.request("/api/auth/link", { method: "POST", json: { email: "owner@example.com" } })).status).toBe(400);
+    expect((await t.request("/api/auth/link", { method: "POST", browser: true, json: { email: "owner@example.com" } })).status).toBe(400);
 
-    const open = await t.request("/api/auth/demo", { method: "POST", json: {} });
+    const open = await t.request("/api/auth/demo", { method: "POST", browser: true, json: {} });
     expect(open.status).toBe(200);
     const cookie = open.headers.get("set-cookie")?.split(";")[0] ?? "";
     const session = await json<{ user: { email: string; role: string } }>(await t.request("/api/auth/session", { cookie }));
     expect(session.user).toMatchObject({ email: DEMO_EMAIL, role: "owner" });
 
     // A second visitor shares the same account.
-    await t.request("/api/auth/demo", { method: "POST", json: {} });
+    await t.request("/api/auth/demo", { method: "POST", browser: true, json: {} });
     const users = await t.db.prepare("SELECT COUNT(*) AS n FROM users").first<{ n: number }>();
     expect(users?.n).toBe(1);
 
@@ -31,7 +31,7 @@ describe("demo mode", () => {
   });
 
   it("logs emails instead of sending them", async () => {
-    const cookie = (await t.request("/api/auth/demo", { method: "POST", json: {} })).headers.get("set-cookie")?.split(";")[0] ?? "";
+    const cookie = (await t.request("/api/auth/demo", { method: "POST", browser: true, json: {} })).headers.get("set-cookie")?.split(";")[0] ?? "";
     const invite = await t.request("/api/users", { method: "POST", cookie, json: { email: "colleague@example.com", role: "member" } });
     expect(invite.status).toBeLessThan(300);
     await t.settle();
@@ -51,7 +51,7 @@ describe("demo mode", () => {
   });
 
   it("resets every table to the demo data", async () => {
-    const cookie = (await t.request("/api/auth/demo", { method: "POST", json: {} })).headers.get("set-cookie")?.split(";")[0] ?? "";
+    const cookie = (await t.request("/api/auth/demo", { method: "POST", browser: true, json: {} })).headers.get("set-cookie")?.split(";")[0] ?? "";
     await t.request("/api/crm/contacts", { method: "POST", cookie, json: { name: "Visitor scribble" } });
 
     const result = await resetDemoData(t.db);
@@ -102,7 +102,7 @@ describe("outside demo mode", () => {
   afterAll(() => t.dispose());
 
   it("has no demo sign-in", async () => {
-    expect((await t.request("/api/auth/demo", { method: "POST", json: {} })).status).toBe(404);
+    expect((await t.request("/api/auth/demo", { method: "POST", browser: true, json: {} })).status).toBe(404);
     expect(await json(await t.request("/api/auth/session"))).toEqual({ user: null, demo: false });
     const html = await (await t.request("/")).text();
     expect(html).not.toContain("demo-bar");

@@ -2,13 +2,13 @@ import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { config } from "../../sistemele.config";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
 import { authRoutes } from "./auth/routes";
-import { userFromApiToken, userFromSession } from "./auth/sessions";
+import { bearerToken, hasSessionCookie, TOKEN_CHALLENGE, userFromApiToken, userFromSession } from "./auth/sessions";
 import { createModuleContext } from "./context";
 import { coreRoutes } from "./core/routes";
 import { appOrigin, isDevelopment, isIndexable, type AppEnv } from "./env";
 import { Db } from "./lib/db";
 import { forbidden, handleError, unauthorized } from "./lib/errors";
-import { mcpRoutes } from "./mcp/routes";
+import { mcpRoutes, mcpUnauthorized } from "./mcp/routes";
 import { brandRoutes } from "./site/brand";
 import { discoveryRoutes } from "./site/discovery";
 import { docsRoutes } from "./site/docs/routes";
@@ -16,7 +16,8 @@ import { renderNotFound, sitePages } from "./site/pages";
 import { setSiteNavigation } from "./site/render";
 
 const isApi = (path: string) => path === "/api" || path.startsWith("/api/");
-const isPublicApi = (path: string) => path.startsWith("/api/auth/") || path.startsWith("/api/public/");
+const isSignInApi = (path: string) => path.startsWith("/api/auth/");
+const isPublicApi = (path: string) => isSignInApi(path) || path.startsWith("/api/public/");
 
 function waitUntilFor(c: Context<AppEnv>): ((promise: Promise<unknown>) => void) | undefined {
   try {
@@ -27,16 +28,27 @@ function waitUntilFor(c: Context<AppEnv>): ((promise: Promise<unknown>) => void)
   }
 }
 
+/** 401 for a mistyped, revoked or malformed API token, in the error format of the endpoint. */
+function refuseToken(c: Context<AppEnv>): Response {
+  const message = "This API token is not valid. Check it, or create a new one in Settings → API & agents.";
+  if (c.req.path === "/mcp") return mcpUnauthorized(c, message);
+  c.header("WWW-Authenticate", TOKEN_CHALLENGE);
+  throw unauthorized(message);
+}
+
 /** Resolves the user (API token first, then session cookie) and builds the module context. */
 function contextMiddleware(modules: readonly ServerModule[]): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     let user = null;
     if (isApi(c.req.path) || c.req.path === "/mcp") {
       const db = new Db(c.env.DB);
-      // A request that sends an Authorization header is judged by it alone: an
-      // invalid token never falls back to the session cookie.
-      const authorization = c.req.header("authorization");
-      user = authorization ? await userFromApiToken(db, authorization) : await userFromSession(c, db);
+      // A request that sends a bearer token is judged by it alone: a bad token
+      // is refused here, on public routes too, and never falls back to the
+      // session cookie. Other schemes, such as HTTP basic auth in front of a
+      // staging copy, are not for this app, so the cookie counts.
+      const token = bearerToken(c.req.header("authorization"));
+      user = token === null ? await userFromSession(c, db) : await userFromApiToken(db, token);
+      if (token !== null && !user) return refuseToken(c);
     }
     c.set("user", user);
     c.set("moduleContext", createModuleContext({ env: c.env, user, modules, waitUntil: waitUntilFor(c) }));
@@ -44,18 +56,31 @@ function contextMiddleware(modules: readonly ServerModule[]): MiddlewareHandler<
   };
 }
 
+/** Where the request comes from, by the headers only browsers send. Agents, scripts and servers send neither: "unknown". */
+function requestSource(c: Context<AppEnv>): "own-site" | "other-site" | "unknown" {
+  const origin = c.req.header("origin");
+  if (origin) return origin === appOrigin(c.env) || origin === new URL(c.req.url).origin ? "own-site" : "other-site";
+  const site = c.req.header("sec-fetch-site");
+  if (!site || site === "none") return "unknown";
+  return site === "same-origin" ? "own-site" : "other-site";
+}
+
 /**
- * Cookie-authenticated writes must come from our own origin. Bearer-token
- * requests carry no ambient credentials, so they are exempt.
+ * Stops other websites from writing through a visitor's browser. A write from
+ * another site is always refused. One that does not say where it comes from is
+ * refused only if it carries the session cookie or calls a sign-in route (a
+ * foreign page must not sign anyone in to another account); otherwise
+ * requireSignedIn or the public route judges it. No browser sends an API token
+ * on its own, so a request with a valid one skips the check, except on the
+ * sign-in routes, which are about the cookie.
  */
 const csrfGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
   const method = c.req.method;
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return next();
-  if (c.get("user")?.via === "token") return next();
-  const origin = c.req.header("origin");
-  const allowed = new Set([appOrigin(c.env), new URL(c.req.url).origin]);
-  const sameSite = c.req.header("sec-fetch-site");
-  if ((origin && allowed.has(origin)) || (!origin && sameSite === "same-origin")) return next();
+  const signIn = isSignInApi(c.req.path);
+  if (c.get("user")?.via === "token" && !signIn) return next();
+  const source = requestSource(c);
+  if (source === "own-site" || (source === "unknown" && !signIn && !hasSessionCookie(c))) return next();
   throw forbidden("Cross-site request blocked.");
 };
 

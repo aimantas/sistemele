@@ -13,8 +13,13 @@ import type { Env } from "@/worker/env";
 export interface TestApp {
   env: Env;
   db: D1Database;
-  /** Fetch against the app. Paths are relative to http://localhost. */
-  request(path: string, init?: RequestInit & { json?: unknown; cookie?: string; token?: string }): Promise<Response>;
+  /**
+   * Fetch against the app. Paths are relative to http://localhost. A request
+   * without a cookie is a script's and sends no Origin; `browser: true` makes
+   * it one from a page of the site (the contact form, the sign-in page).
+   * A cookie means a browser unless the test says `browser: false`.
+   */
+  request(path: string, init?: RequestInit & { json?: unknown; cookie?: string; token?: string; browser?: boolean }): Promise<Response>;
   /** Signs in through the real magic-link flow and returns the session cookie. */
   signIn(email?: string): Promise<string>;
   /** Creates an API token for a signed-in cookie. */
@@ -77,16 +82,18 @@ export async function createTestApp(options: { modules?: ServerModule[]; env?: P
     if (init.cookie) headers.set("cookie", init.cookie);
     if (init.token) headers.set("authorization", `Bearer ${init.token}`);
     const method = (init.method ?? "GET").toUpperCase();
-    if (!["GET", "HEAD"].includes(method) && !headers.has("origin") && !init.token) headers.set("origin", ORIGIN);
+    // Browsers send Origin with every write; scripts and agents do not.
+    const browser = init.browser ?? Boolean(init.cookie);
+    if (browser && !["GET", "HEAD"].includes(method) && !headers.has("origin")) headers.set("origin", ORIGIN);
     return app.fetch(new Request(`${ORIGIN}${path}`, { ...init, method, headers, body }), env, executionCtx);
   };
 
   const signIn: TestApp["signIn"] = async (email = "owner@example.com") => {
-    const link = await request("/api/auth/link", { method: "POST", json: { email } });
+    const link = await request("/api/auth/link", { method: "POST", browser: true, json: { email } });
     const { devLink } = (await link.json()) as { devLink?: string };
     if (!devLink) throw new Error(`No sign-in link for ${email}; add the user first.`);
     const token = new URL(devLink).searchParams.get("token");
-    const verified = await request("/api/auth/verify", { method: "POST", json: { token } });
+    const verified = await request("/api/auth/verify", { method: "POST", browser: true, json: { token } });
     if (verified.status !== 200) throw new Error(`Verify failed: ${verified.status} ${await verified.text()}`);
     const cookie = verified.headers.get("set-cookie")?.split(";")[0];
     if (!cookie) throw new Error("No session cookie");

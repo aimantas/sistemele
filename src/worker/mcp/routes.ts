@@ -1,7 +1,8 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { roleAtLeast } from "@/shared/auth";
 import type { ModuleContext, ServerModule, ToolDefinition } from "@/modules/types.server";
+import { TOKEN_CHALLENGE } from "../auth/sessions";
 import { getContext } from "../context";
 import type { AppEnv } from "../env";
 import { toErrorBody } from "../lib/errors";
@@ -89,15 +90,18 @@ async function handle(message: JsonRpcRequest, ctx: ModuleContext, tools: ToolDe
   }
 }
 
+/** 401 as MCP clients expect it: the challenge header and a JSON-RPC error. */
+export function mcpUnauthorized(c: Context<AppEnv>, message: string): Response {
+  c.header("WWW-Authenticate", TOKEN_CHALLENGE);
+  return c.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message } }, 401);
+}
+
 export function mcpRoutes(modules: readonly ServerModule[]) {
   const tools = allTools(modules);
   return new Hono<AppEnv>()
     .post("/", async (c) => {
       const ctx = getContext(c);
-      if (!ctx.user) {
-        c.header("WWW-Authenticate", 'Bearer realm="sistemele", error="invalid_token"');
-        return c.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Send Authorization: Bearer <API token>. Create one in Settings → API tokens." } }, 401);
-      }
+      if (!ctx.user) return mcpUnauthorized(c, "Send Authorization: Bearer <API token>. Create one in Settings → API & agents.");
       let payload: unknown;
       try {
         payload = await c.req.json();

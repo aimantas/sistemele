@@ -17,14 +17,42 @@
 ## API tokens
 
 - `sk_…` tokens, shown once, stored hashed, revocable, with `last_used_at`.
-- A request that sends an `Authorization` header is judged by that token alone; an invalid token never falls back to the session cookie.
+- A request with `Authorization: Bearer …` is judged by that token alone. A mistyped, revoked or malformed token gets `401` with a `WWW-Authenticate` header on every `/api` and `/mcp` call, public endpoints included. It never falls back to the session cookie.
+- Other `Authorization` schemes are ignored, so the dashboard works behind HTTP basic auth (a staging copy, for example).
 - MCP batches are capped at 20 calls per request.
 - A token's role is capped at creation and re-capped on every request to its owner's current role.
 - Tokens cannot create other tokens.
 
+## Cross-site requests (CSRF)
+
+A browser sends the session cookie on its own, so a write must not count just
+because the cookie is there. Every write to `/api` and `/mcp` (any method but
+`GET`, `HEAD` and `OPTIONS`) is checked. The first row that fits decides:
+
+| The write | Result |
+| --- | --- |
+| Carries a mistyped, revoked or malformed API token | `401` |
+| Carries a valid API token, outside `/api/auth/*` | Goes through |
+| Comes from the app's own pages (its `Origin`, or `Sec-Fetch-Site: same-origin`) | Goes through |
+| Comes from another website (any other `Origin`, or `Sec-Fetch-Site: cross-site` or `same-site`) | `403` |
+| Carries the session cookie, or calls `/api/auth/*` | `403` |
+| Anything else: curl, agents and servers, which say nothing about where they are | Goes through. A signed-in route then answers `401`; a public route validates and rate-limits it |
+
+The sign-in routes (`/api/auth/*`) are always checked, so another website cannot
+sign a visitor in to a different account. No CORS is enabled: another website
+calls the API from its server, not from the visitor's browser.
+
+A script needs no cookie and no `Origin` for a public endpoint:
+
+```bash
+curl -X POST https://your-domain/api/public/crm/inquiries \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Rasa","email":"rasa@example.com","message":"Do you deliver?"}'
+# {"ok":true}
+```
+
 ## Request protection
 
-- **CSRF**: cookie-authenticated writes must carry an `Origin` of the app (or `Sec-Fetch-Site: same-origin`). Only requests that authenticated with a valid API token are exempt (no ambient credentials). No CORS is enabled.
 - **Headers**: `nosniff`, `Referrer-Policy`, `Permissions-Policy`; in non-development environments HSTS and a strict CSP on HTML (`script-src 'self'`, `frame-ancestors 'none'`, `form-action 'self'`).
 - **Public endpoints** validate with Zod, rate-limit per IP, use a honeypot field, and optionally Cloudflare Turnstile (`TURNSTILE_SECRET_KEY`). The contact form answers the same for new and known addresses, so it never reveals who is in the CRM.
 - **Email caps**: 100 emails an hour per signed-in person, 300 an hour for automatic emails (such as website-form notifications); sign-in links have their own limits. Line breaks never reach a subject.

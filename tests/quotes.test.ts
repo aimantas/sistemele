@@ -12,7 +12,7 @@ let owner: string;
 let contact: Contact;
 
 const line = { description: "Steel mesh 6 mm", quantity: 2.5, unitPriceCents: 1999, vatRateBps: 2100, discountBps: 1000 };
-const form = (path: string) => t.request(path, { method: "POST", body: new URLSearchParams(), headers: { "content-type": "application/x-www-form-urlencoded" } });
+const form = (path: string) => t.request(path, { method: "POST", browser: true, body: new URLSearchParams(), headers: { "content-type": "application/x-www-form-urlencoded" } });
 
 async function newDeal(title: string): Promise<Deal> {
   return json<Deal>(await t.request("/api/crm/deals", { method: "POST", cookie: owner, json: { contactId: contact.id, title, valueCents: 0 } }));

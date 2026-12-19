@@ -49,7 +49,8 @@ or a tool was renamed, so the panel stays true.
 `POST /mcp` speaks the Model Context Protocol (Streamable HTTP, stateless,
 JSON responses). Authenticate with an API token from **Settings → API & agents**.
 The token's role (member/admin/owner) caps what the agent can do; it can never
-exceed its owner's role. Revoke tokens there at any time.
+exceed its owner's role. Revoke tokens there at any time. A mistyped, revoked
+or malformed token gets `401` with a `WWW-Authenticate` header.
 
 **Claude Code**
 
@@ -88,6 +89,29 @@ Writes are audited under the token owner's name, with the token's role.
 - `GET /llms.txt` — what the business offers and how to send a request.
 - Any public page with `Accept: text/markdown` returns Markdown.
 - `POST /api/public/crm/inquiries` (JSON: name, email, phone, company, message) sends a message that arrives as a lead — the same as the contact form.
+
+```bash
+curl -X POST https://your-domain/api/public/crm/inquiries \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Rasa","email":"rasa@example.com","message":"Do you deliver?"}'
+# {"ok":true}
+```
+
+It answers `201`. `422` lists the fields to fix in `error.issues`; `429` means
+more than 5 messages in an hour from one address. With Turnstile on
+(`TURNSTILE_SECRET_KEY`), a message also needs a Turnstile token, so a script
+gets `400`.
+
+A customer's agent answers a quote the same way:
+`POST /api/public/quotes/<token>/accept` or `/decline`, with the token from
+the `/q/<token>` link.
+
+Public endpoints need no token, cookie or `Origin` header. The rest of the API
+(`/api/crm`, `/api/quotes` …) takes an API token, as `/mcp` does. A script
+sends a token or nothing, never the dashboard's session cookie: a write that
+carries the cookie gets `403` unless it comes from the app's own pages, and so
+does any write a browser sends from another website. The full rule is in
+[Security](security.md#cross-site-requests-csrf).
 
 ## Writing tools well
 
