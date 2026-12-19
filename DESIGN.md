@@ -246,7 +246,7 @@ edge is a 1px hairline.
 ## Components
 
 - **Buttons** (`Button`): default (primary fill), outline (card fill, control edge, xs shadow), secondary (mist fill), ghost, destructive, link. Sizes sm 32px, default 36px, lg 40px, icon. `loading` swaps the icon for a spinner and disables the button. Icon-only buttons are `IconButton` with a label.
-- **Inputs** (`Input`, `Textarea`, `Select`): card fill, control edge, 36px, focus shows a 3px ring at the brand colour. Labels above, hints and server messages below.
+- **Inputs** (`Input`, `Textarea`, `Select`, `NumberInput`, `MoneyInput`): card fill, control edge, 36px, focus shows a 3px ring at the brand colour. Labels above, hints and server messages below. Numbers keep the text as typed and are tidied when the field is left.
 - **Cards** (`Card`): card fill, hairline edge, xl radius, xs shadow; `CardHeader` is a ruled row with title, description and actions.
 - **Tables**: inside a card; header row on mist with 12px muted labels; 1px row rules; hover tints rows with muted at 50%.
 - **Badges**: md radius, 12px 500, tone tints (`bg-success/10 text-success`); `outline` for archived.

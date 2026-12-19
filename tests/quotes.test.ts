@@ -86,6 +86,28 @@ describe("drafts", () => {
     expect((await json<{ error: { issues: Record<string, string> } }>(dates)).error.issues.validUntil).toBeDefined();
   });
 
+  it("says in plain words which number of a line is out of range", async () => {
+    const issuesFor = async (patch: Record<string, unknown>) => {
+      const response = await t.request("/api/quotes", { method: "POST", cookie: owner, json: { contactId: contact.id, lines: [{ ...line, ...patch }] } });
+      expect(response.status).toBe(422);
+      return (await json<{ error: { issues: Record<string, string> } }>(response)).error.issues;
+    };
+    expect(await issuesFor({ quantity: -1, unitPriceCents: -1, vatRateBps: -1, discountBps: -1, unit: "" })).toEqual({
+      "lines.0.quantity": "Quantity must be more than 0.",
+      "lines.0.unitPriceCents": "Price cannot be negative.",
+      "lines.0.vatRateBps": "VAT cannot be negative.",
+      "lines.0.discountBps": "Discount cannot be negative.",
+      "lines.0.unit": "Enter a unit.",
+    });
+    expect(await issuesFor({ quantity: 1_000_001 })).toEqual({ "lines.0.quantity": "Quantity cannot exceed 1,000,000." });
+    expect(await issuesFor({ unitPriceCents: 1_000_000_001, vatRateBps: 10_001, discountBps: 10_001, unit: "x".repeat(21) })).toEqual({
+      "lines.0.unitPriceCents": "Price cannot exceed 10,000,000.00.",
+      "lines.0.vatRateBps": "VAT cannot exceed 100%.",
+      "lines.0.discountBps": "Discount cannot exceed 100%.",
+      "lines.0.unit": "Keep the unit to 20 characters.",
+    });
+  });
+
   it("edits and deletes drafts only", async () => {
     const quote = await createQuote();
     const edited = await t.request(`/api/quotes/${quote.id}`, { method: "PATCH", cookie: owner, json: { notes: "Delivery in 2 weeks", lines: [{ ...line, quantity: 10, discountBps: 0 }], totalCents: 1 } });

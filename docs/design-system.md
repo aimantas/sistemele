@@ -89,7 +89,7 @@ Import everything from `@/app/ui`:
 | Need | Component |
 | --- | --- |
 | Actions | `Button` (`variant`: default, outline, secondary, ghost, destructive, link; `size`: sm, default, lg, icon, icon-sm; `loading`, `icon`, `asChild`), `ButtonLink`, `IconButton` (needs a `label`) |
-| Forms | `Field` (label, hint, error; render prop gives the input id), `Input`, `Textarea`, `Select` (native), `CheckboxField`, `MoneyInput`, `FormError` |
+| Forms | `Field` (label, hint, error; render prop gives the input id), `Input`, `Textarea`, `Select` (native), `CheckboxField`, `NumberInput` (`min`, `max`), `MoneyInput` (cents), `FormError` |
 | Layout | `PageHeader` (title, description, actions), `Card` + `CardHeader` (title, description, actions) + `CardContent` + `CardFooter`, `DetailList` |
 | Data | `Table` + `TableHeader`/`TableBody`/`TableRow`/`TableHead`/`TableCell` (or the short `Th`, `Td`, `Tr`), `Badge` (`tone`: neutral, brand, success, warning, danger, info, outline) |
 | Overlays | `Dialog` (open, onClose, title, description, footer, size), `ConfirmDialog`; Radix primitives `DialogRoot`, `DialogContent` … for custom cases; `Sheet` + `SheetTrigger` + `SheetContent` (`side`: right, left, top, bottom) with `SheetHeader`, `SheetTitle`, `SheetFooter` for a panel that slides in from an edge (the phone menu) |
@@ -100,6 +100,12 @@ add nothing for alignment. `Field` keeps its label and control at the top of
 its cell, so a hint or an error under one field does not move the field beside
 it. It also shrinks with its column, so a long value can truncate instead of
 widening the page on a phone.
+
+Type numbers into `NumberInput` or `MoneyInput`, not an `Input` with
+`Number(event.target.value)`, which drops the dot of "2." and turns 2.5 into 25.
+Both keep the text as typed, read `2.5`, `2,5` and `1,500.40`, tidy it when the
+field is left and mark what they cannot read. The value is then `null`, never 0,
+so check for `null` before saving.
 
 The kit is owned code: shadcn/ui copies components into the repository. To
 add one:

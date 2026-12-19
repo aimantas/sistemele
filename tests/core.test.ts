@@ -138,6 +138,16 @@ describe("dashboard layout and settings", () => {
     expect(stored.business).toMatchObject({ name: "Acme UAB", currency: "EUR" });
   });
 
+  it("asks for a VAT rate it can use instead of storing 0", async () => {
+    const issuesFor = async (defaultVatRateBps: number | null) => {
+      const response = await t.request("/api/settings/business", { method: "PUT", cookie: owner, json: { name: "Acme UAB", defaultVatRateBps } });
+      expect(response.status).toBe(422);
+      return (await json<{ error: { issues: Record<string, string> } }>(response)).error.issues;
+    };
+    expect(await issuesFor(null)).toEqual({ defaultVatRateBps: "Enter a VAT rate from 0 to 100%." });
+    expect(await issuesFor(95_000)).toEqual({ defaultVatRateBps: "VAT cannot exceed 100%." });
+  });
+
   it("computes module metrics", async () => {
     const metrics = await json<{ items: Array<{ key: string; value: number }> }>(await t.request("/api/metrics", { cookie: owner }));
     expect(metrics.items.map((m) => m.key)).toContain("crm.open_pipeline_value");

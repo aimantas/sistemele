@@ -21,6 +21,7 @@ import {
   IconButton,
   Input,
   MoneyInput,
+  NumberInput,
   PageHeader,
   Select,
   Sheet,
@@ -97,6 +98,8 @@ export default function DesignSystemPage() {
   const [confirm, setConfirm] = useState(false);
   const [checked, setChecked] = useState(true);
   const [amount, setAmount] = useState<number | null>(125000);
+  const [quantity, setQuantity] = useState<number | null>(2.5);
+  const [vat, setVat] = useState<number | null>(210);
   const [theme, setTheme] = useTheme();
 
   return (
@@ -312,6 +315,16 @@ export default function DesignSystemPage() {
               <Button variant="outline">Cancel</Button>
               <Button>Create lead</Button>
             </CardFooter>
+          </Card>
+          <Card className="mt-4">
+            <CardHeader title="Numbers" description="Type 2.5 or 2,5 and 1,500.40 or 1 500,40. The text stays as typed and is tidied when the field is left." />
+            <CardContent className="grid items-start gap-4 sm:grid-cols-3">
+              <Field label="Quantity">{(props) => <NumberInput {...props} value={quantity} onValueChange={setQuantity} />}</Field>
+              <Field label="Unit price">{(props) => <MoneyInput {...props} value={amount} onValueChange={setAmount} />}</Field>
+              <Field label="VAT (%)" error="VAT cannot exceed 100%.">
+                {(props) => <NumberInput {...props} min={0} max={100} value={vat} onValueChange={setVat} />}
+              </Field>
+            </CardContent>
           </Card>
         </Section>
 

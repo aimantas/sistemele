@@ -5,10 +5,11 @@ import { useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { ROLES, type Role } from "@/shared/auth";
 import type { BusinessProfile } from "@/shared/business";
+import { bpsToPercent, percentToBps } from "@/shared/money";
 import { api, fieldError } from "../lib/api";
 import { useFormat } from "../lib/format";
 import { useAppInfo, useCan, useUser } from "../lib/session";
-import { Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, ErrorState, Field, FormError, Input, PageHeader, Select, Spinner, Table, Td, Textarea, Th, Tr, useToast } from "../ui";
+import { Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, ErrorState, Field, FormError, Input, NumberInput, PageHeader, Select, Spinner, Table, Td, Textarea, Th, Tr, useToast } from "../ui";
 
 const tabs = [
   { to: "/app/settings", label: "Company", end: true },
@@ -40,14 +41,17 @@ export function SettingsLayout() {
   );
 }
 
+/** The VAT rate is null while its field is empty or cannot be read; the server then asks for one. */
+type BusinessDraft = Omit<BusinessProfile, "defaultVatRateBps"> & { defaultVatRateBps: number | null };
+
 export function BusinessSettingsPage() {
   const isAdmin = useCan("admin");
   const toast = useToast();
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["settings", "business"], queryFn: () => api.get<{ business: BusinessProfile }>("/api/settings/business") });
-  const [form, setForm] = useState<BusinessProfile | null>(null);
+  const [form, setForm] = useState<BusinessDraft | null>(null);
   const save = useMutation({
-    mutationFn: (business: BusinessProfile) => api.put<{ business: BusinessProfile }>("/api/settings/business", business),
+    mutationFn: (business: BusinessDraft) => api.put<{ business: BusinessProfile }>("/api/settings/business", business),
     onSuccess: (data) => {
       queryClient.setQueryData(["settings", "business"], data);
       setForm(null);
@@ -57,7 +61,7 @@ export function BusinessSettingsPage() {
   if (query.isLoading) return <Spinner />;
   if (query.error || !query.data) return <ErrorState error={query.error} retry={() => query.refetch()} />;
   const value = form ?? query.data.business;
-  const set = <K extends keyof BusinessProfile>(key: K, next: BusinessProfile[K]) => setForm({ ...value, [key]: next });
+  const set = <K extends keyof BusinessDraft>(key: K, next: BusinessDraft[K]) => setForm({ ...value, [key]: next });
   const text = (key: keyof BusinessProfile, label: string, hint?: string) => (
     <Field label={label} hint={hint} error={fieldError(save.error, key)}>
       {(props) => <Input {...props} disabled={!isAdmin} value={String(value[key] ?? "")} onChange={(event) => set(key, event.target.value as never)} />}
@@ -90,7 +94,7 @@ export function BusinessSettingsPage() {
         {text("invoicePrefix", "Invoice number prefix", "INV gives INV-2026-0001.")}
         {text("quotePrefix", "Quote number prefix")}
         <Field label="Default VAT rate (%)" error={fieldError(save.error, "defaultVatRateBps")}>
-          {(props) => <Input {...props} disabled={!isAdmin} inputMode="decimal" value={value.defaultVatRateBps / 100} onChange={(event) => set("defaultVatRateBps", Math.round(Number(event.target.value.replace(",", ".")) * 100) || 0)} />}
+          {(props) => <NumberInput {...props} className="text-left" disabled={!isAdmin} min={0} max={100} value={bpsToPercent(value.defaultVatRateBps)} onValueChange={(percent) => set("defaultVatRateBps", percentToBps(percent))} />}
         </Field>
         <Field label="Payment terms (days)" error={fieldError(save.error, "paymentTermsDays")}>
           {(props) => <Input {...props} disabled={!isAdmin} inputMode="numeric" value={value.paymentTermsDays} onChange={(event) => set("paymentTermsDays", Number(event.target.value) || 0)} />}

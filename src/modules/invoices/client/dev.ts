@@ -6,6 +6,7 @@ const editor: Omit<DevPage, "path"> = {
   files: [
     { path: "src/modules/invoices/client/InvoiceEditorPage.tsx", note: "The editor" },
     { path: "src/app/components/LineItemsEditor.tsx", note: "Shared line items editor" },
+    { path: "src/app/components/ProductCombobox.tsx", note: "Product suggestions in Description" },
     { path: "src/shared/money.ts", note: "Money in cents, VAT in basis points" },
     { path: "src/modules/invoices/server/service.ts", note: "Totals, issue and numbering" },
   ],

@@ -12,7 +12,7 @@ through events. Optional public pages list products on the website.
 
 ## Rules
 
-- **Money is integer cents, net of VAT.** `price_cents` is the selling price per unit (NULL = price on request); `cost_cents` is what you pay. VAT is `vat_rate_bps` (2100 = 21%) and defaults to the business rate.
+- **Money is integer cents, net of VAT.** `price_cents` is the selling price per unit (NULL = price on request; the line editor then leaves the unit price empty to fill in); `cost_cents` is what you pay. VAT is `vat_rate_bps` (2100 = 21%) and defaults to the business rate.
 - **Stock is a ledger.** Every change is a row in `stock_movements` with a signed `quantity`. `products.stock_on_hand` is a cache, recomputed from `SUM(quantity)` in the same `db.batch` that writes the movement. Never update it any other way.
 - **Quantities may be fractional** (2.5 m) and are rounded to 3 decimals.
 - Only products with `track_stock = 1` get movements. Services default to untracked.
