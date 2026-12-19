@@ -3,9 +3,11 @@ import { Fragment } from "react";
 import type { HomeContribution, ServerModule } from "@/modules/types.server";
 import { getContext } from "../context";
 import { appOrigin, isDemo, type AppEnv } from "../env";
+import { turnstileKeys } from "../lib/turnstile";
+import { renderContactForm, renderContactSent } from "./contact";
 import { siteContent } from "./content";
 import { renderPage } from "./render";
-import { breadcrumbJsonLd, organizationJsonLd } from "./seo";
+import { organizationJsonLd } from "./seo";
 import { starterHome } from "./starter-home";
 
 /**
@@ -107,81 +109,9 @@ export function sitePages(modules: readonly ServerModule[]) {
       });
     })
 
-    .get("/contact", async (c) => {
+    .get("/contact", (c) => {
       if (!hasCrm) return c.notFound();
-      const origin = appOrigin(c.env);
-      const sent = c.req.query("sent") === "1";
-      const error = c.req.query("error");
-      const content = siteContent.contact;
-      return renderPage(c, {
-        edit: {
-          summary: "The words are in the site content file; the form posts to the CRM, where each message becomes a lead.",
-          admin: { label: "See the leads", href: "/app/crm/leads" },
-          files: [
-            { path: "src/worker/site/content.ts", note: "siteContent.contact: title, lead and the thank-you message" },
-            { path: "src/worker/site/pages.tsx", note: "The /contact route and the form fields" },
-            { path: "src/modules/crm/server/routes.ts", note: "publicApi: POST /api/public/crm/inquiries" },
-          ],
-        },
-        meta: { title: content.title, description: content.description, path: "/contact", jsonLd: [breadcrumbJsonLd(origin, [{ name: "Home", path: "/" }, { name: content.title, path: "/contact" }])] },
-        markdown: `# ${content.title}\n\n${content.lead}\n\nSend a POST request to ${origin}/api/public/crm/inquiries with JSON fields: name, email, phone (optional), company (optional), message.\n`,
-        body: (
-          <section className="section">
-            <div className="wrap narrow">
-              <h1>{content.title}</h1>
-              <p className="lead">{content.lead}</p>
-              {isDemo(c.env) ? (
-                <p className="notice" role="note">
-                  This is a public demo: anyone who opens the demo can read what you send here, until the hourly reset. Use made-up details.
-                </p>
-              ) : null}
-              {sent ? (
-                <p className="notice success" role="status">
-                  {content.success}
-                </p>
-              ) : null}
-              {error ? (
-                <p className="notice error" role="alert">
-                  {error === "rate_limited" ? "Too many requests from your connection. Try again in a few minutes." : "Check your name, email and message, then send again."}
-                </p>
-              ) : null}
-              <form className="form" method="post" action="/api/public/crm/inquiries">
-                <label>
-                  <span>Your name</span>
-                  <input name="name" autoComplete="name" required maxLength={120} />
-                </label>
-                <label>
-                  <span>Email</span>
-                  <input name="email" type="email" autoComplete="email" required maxLength={254} />
-                </label>
-                <label>
-                  <span>
-                    Phone <span className="muted">(optional)</span>
-                  </span>
-                  <input name="phone" type="tel" autoComplete="tel" maxLength={50} />
-                </label>
-                <label>
-                  <span>
-                    Company <span className="muted">(optional)</span>
-                  </span>
-                  <input name="company" autoComplete="organization" maxLength={200} />
-                </label>
-                <label>
-                  <span>What do you need?</span>
-                  <textarea name="message" rows={6} required maxLength={5000} placeholder="What you need, how many, by when" />
-                </label>
-                <input className="trap" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
-                <button className="button primary" type="submit">
-                  Send message
-                </button>
-                <p className="muted small">
-                  We use these details only to reply to your message. See the <a href="/privacy">privacy policy</a>.
-                </p>
-              </form>
-            </div>
-          </section>
-        ),
-      });
+      return c.req.query("sent") === "1" ? renderContactSent(c) : renderContactForm(c, { turnstile: turnstileKeys(c.env) });
     })
 
     .get("/privacy", async (c) => {

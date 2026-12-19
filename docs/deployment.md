@@ -37,6 +37,7 @@ npx wrangler login
    - `vars.APP_URL` — empty uses the address the Worker is served from; set the public origin, e.g. `https://office.example.com`, once you add a custom domain.
    - `vars.EMAIL_FROM` — sender on your verified Resend domain (the default test sender reaches only your Resend account's email).
    - `vars.APP_ENV` — `production` (robots.txt allows indexing only here).
+   - `vars.TURNSTILE_SITE_KEY`: empty, or the public key of the [anti-spam check](#anti-spam-check-on-the-contact-form).
 2. **Database**: `npm run setup:cloudflare` creates the D1 database, writes its id into `wrangler.jsonc` and applies migrations remotely. Manual equivalent:
 
    ```bash
@@ -49,11 +50,31 @@ npx wrangler login
    ```bash
    npx wrangler secret put ADMIN_EMAILS           # your email; it becomes the owner on first sign-in
    npx wrangler secret put RESEND_API_KEY
-   npx wrangler secret put TURNSTILE_SECRET_KEY   # optional, protects the contact form
+   npx wrangler secret put TURNSTILE_SECRET_KEY   # optional, only with vars.TURNSTILE_SITE_KEY (anti-spam check)
    ```
 
 4. **Deploy**: `npm run deploy` (builds the client and Worker, applies D1 migrations, then `wrangler deploy`).
 5. **Sign in** at `<your Worker URL>/app/login` with an `ADMIN_EMAILS` address. Fill in Settings → Business (legal name, VAT code, IBAN) before issuing invoices.
+
+## Anti-spam check on the contact form
+
+Optional. The form already has a hidden trap field and takes 5 tries an hour
+from one address. If spam still gets through, turn on Cloudflare Turnstile:
+
+1. In the Cloudflare dashboard, open Turnstile and add a widget for your domain (mode: Managed).
+2. Put its site key in `vars.TURNSTILE_SITE_KEY` in `wrangler.jsonc`. It is public: the page shows it.
+3. Store its secret key: `npx wrangler secret put TURNSTILE_SECRET_KEY`.
+4. Deploy, then send a message from `/contact`.
+
+The check needs both keys. With one of them the form works without the check;
+if only the secret is set, the Worker logs a warning on every request for the
+form. `npm run doctor` warns about a missing key. While the check is on, a
+script cannot send messages through the JSON API: it gets `400`, and the
+Markdown version of `/contact` tells agents to ask a person.
+
+To try it locally, put Cloudflare's
+[test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)
+in `.dev.vars`.
 
 ## Custom domain
 
@@ -143,6 +164,6 @@ npx wrangler d1 export sistemele --remote --output backup.sql   # store it somew
 - [ ] Resend domain verified (SPF, DKIM) and `RESEND_API_KEY` set; test a sign-in email.
 - [ ] Settings → Business complete (legal name, codes, address, IBAN).
 - [ ] `src/worker/site/content.ts` rewritten for the business; privacy page checked.
-- [ ] Turnstile secret set if the contact form gets spam.
+- [ ] A test message sent from `/contact` and seen in Leads. If the form gets spam, both Turnstile keys set.
 - [ ] Custom domain attached and `APP_URL` updated.
 - [ ] `https://<domain>/sitemap.xml` submitted in Google Search Console.

@@ -13,6 +13,8 @@ export interface Env {
   /** Comma-separated; these addresses become owners on first sign-in. A secret in production (`wrangler secret put ADMIN_EMAILS`). */
   ADMIN_EMAILS?: string;
   RESEND_API_KEY?: string;
+  /** Public key of the Turnstile widget on the contact form. The check runs only when the secret is set too. */
+  TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   /** "1" turns the installation into a public demo: one-click sign-in, no email, hourly reset. See docs/deployment.md. */
   DEMO_MODE?: string;

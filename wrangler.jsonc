@@ -32,14 +32,17 @@
     "APP_URL": "",
     "APP_ENV": "production",
     // Resend's test sender delivers only to the email of your Resend account. Verify your domain in Resend, then use an address on it.
-    "EMAIL_FROM": "Sistemėlė <onboarding@resend.dev>"
+    "EMAIL_FROM": "Sistemėlė <onboarding@resend.dev>",
+    // Optional: the site key of a Cloudflare Turnstile widget (public). With the TURNSTILE_SECRET_KEY secret it turns on the anti-spam check on the contact form.
+    "TURNSTILE_SITE_KEY": ""
   },
   // Every 5 minutes: retries event reactions that failed (stock, CRM timeline …). See docs/architecture.md.
   "triggers": { "crons": ["*/5 * * * *"] },
   // Secrets (never commit; listed in .dev.vars.example, which the Deploy button asks for):
   //   npx wrangler secret put ADMIN_EMAILS     your email; it becomes the owner on first sign-in
   //   npx wrangler secret put RESEND_API_KEY   sends sign-in links and other email
-  // Optional: TURNSTILE_SECRET_KEY for the public contact form.
+  // Optional, together with vars.TURNSTILE_SITE_KEY:
+  //   npx wrangler secret put TURNSTILE_SECRET_KEY   checks the contact form's anti-spam widget
 
   // The public demo at https://sistemele.aimantas.com (fictional data, reset every hour).
   // Deploy: `npm run deploy:demo` with CLOUDFLARE_ACCOUNT_ID set to the account that owns aimantas.com.
@@ -64,6 +67,7 @@
         "APP_URL": "https://sistemele.aimantas.com",
         "APP_ENV": "demo",
         "EMAIL_FROM": "Sistemėlė demo <demo@sistemele.invalid>",
+        "TURNSTILE_SITE_KEY": "",
         "ADMIN_EMAILS": "",
         "DEMO_MODE": "1",
         // The demo is also the package's landing page: let search engines index its public pages.
