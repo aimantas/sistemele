@@ -35,6 +35,8 @@ export const catalogTools = [
     title: "Create product",
     description: `Creates a product or service. Search first with catalog_list_products to avoid duplicates; SKUs must be unique. \`priceCents\` is the net selling price per unit (null = price on request); \`costCents\` is the purchase cost. VAT defaults to the business rate. Stock tracking defaults to on for products and off for services; stock starts at 0 — record a receipt with catalog_adjust_stock. Set \`isPublic\` to list it on the public website. ${UNITS_NOTE}`,
     input: productInputSchema,
+    destructive: false,
+    openWorld: true,
     run: (input, ctx) => catalog.createProduct(ctx, input),
   }),
   defineTool({
@@ -42,6 +44,9 @@ export const catalogTools = [
     title: "Update product",
     description: `Changes only the given fields of a product (by id or SKU). Stock cannot be set here; use catalog_adjust_stock. The public URL (slug) stays the same after a rename. ${UNITS_NOTE}`,
     input: z.object({ productId: z.string().min(1).describe("Product id (prd_…) or SKU"), changes: productPatchSchema }),
+    destructive: false,
+    idempotent: true,
+    openWorld: true,
     run: async ({ productId, changes }, ctx) => catalog.updateProduct(ctx, (await catalog.getProductByIdOrSku(ctx, productId)).id, changes),
   }),
   defineTool({
@@ -56,6 +61,7 @@ export const catalogTools = [
       countedQuantity: z.number().min(0).optional().describe("For count: the quantity physically on hand."),
       note: z.string().max(500).default(""),
     }),
+    destructive: false,
     run: async ({ productId, reason, quantity, countedQuantity, note }, ctx) => {
       const product = await catalog.getProductByIdOrSku(ctx, productId);
       return catalog.recordMovement(ctx, product.id, reason === "count" ? { reason, countedQuantity: countedQuantity as number, note } : { reason, quantity: quantity as number, note });

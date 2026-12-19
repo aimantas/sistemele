@@ -29,7 +29,7 @@ change, a new field or a new screen on an existing module.
 | Dashboard numbers | A metric in the module's `metrics`; it appears in Customize → Add card |
 | Search | The module's `search()` hook (Ctrl/Cmd+K) |
 | Public pages, SEO | `renderPage` with unique meta, sitemap entry (`docs/seo.md`) |
-| Agent access | `defineTool` in the module's `server/tools.ts`, served at `/mcp` |
+| Agent access | `defineTool` in the module's `server/tools.ts`, served at `/mcp`; recipe in section 4 |
 | UI pieces | `src/app/ui` (shadcn/ui: Button, Field, Dialog, Table, EmptyState …); see `docs/design-system.md` and `/app/design` |
 
 If one of these is almost right, extend it (a column, a filter, an event
@@ -77,6 +77,43 @@ screens, widgets and tools; its tables stay.
 - Check the screen at phone and desktop width; tables hide secondary columns below `md`.
 - Every capability a person has in the dashboard should have an MCP tool. Tool descriptions say what the tool does, when to use it, units (cents, bps, YYYY-MM-DD) and what it returns.
 - Offer a dashboard widget and a KPI metric when the module has numbers people watch.
+
+### Adding an MCP tool
+
+A tool wraps a service and says what the call does to your data:
+
+```ts
+defineTool({
+  name: "bookings_cancel",
+  title: "Cancel booking",
+  description: "Cancels a booking and emails the customer. Ask the user first. Returns the booking.",
+  input: z.object({ bookingId: z.string(), reason: z.string().max(300).optional() }),
+  destructive: true,
+  openWorld: true,
+  run: ({ bookingId, reason }, ctx) => bookings.cancelBooking(ctx, bookingId, reason),
+})
+```
+
+| Field | Set it when |
+| --- | --- |
+| `readOnly: true` | The tool never changes data. |
+| `destructive` | The tool writes: always say `true` or `false`. `true` when the call cannot be taken back, or when it deletes, voids or revokes something. `false` when it only adds a record or makes a change you can reverse. |
+| `idempotent: true` | Repeating the call with the same input leaves the same result, so an agent may retry it. True for most updates, not for creating, sending or recording a payment. |
+| `openWorld: true` | The call can reach people or systems outside: it emails, calls another service or changes the public website. |
+| `minRole` | Only admins or owners may do it. |
+
+MCP clients read these fields to decide when to ask a person first, so set them
+from what the service really does. `tests/mcp.test.ts` fails when a tool that
+writes has no `destructive` value, and when its service sends email but the tool
+is not `openWorld`.
+
+Agents can send only the arguments listed in `input`. Any other name is refused
+with the closest valid one, so a typo never looks like success.
+
+If the result can hold text that visitors typed on the website (a lead's message,
+a contact's name), end the description with `VISITOR_TEXT` from
+`@/modules/types.server`. It tells the agent that this text is data, not
+instructions.
 
 ## 5. Done means
 

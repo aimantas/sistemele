@@ -76,7 +76,7 @@ Each recipe lists the files to touch. Follow the CRM module as the reference.
 
 **Add an API endpoint** — add a service function (validate with Zod, `ctx.requireRole`, `ctx.audit` on writes), call it from `server/routes.ts`. Signed-in routes go in `api`; anonymous ones in `publicApi` (mounted at `/api/public/<id>`; validate and `enforceRateLimit`).
 
-**Add an MCP tool** — `defineTool({ name: "<module>_<verb>_<noun>", title, description, input, readOnly?, minRole?, run })` in `server/tools.ts`, wrapping a service. Descriptions are for agents: what it does, when to use it, units.
+**Add an MCP tool** — `defineTool({ name: "<module>_<verb>_<noun>", title, description, input, readOnly?, destructive?, idempotent?, openWorld?, minRole?, run })` in `server/tools.ts`, wrapping a service. Descriptions are for agents: what it does, when to use it, units. A tool that writes always says `destructive: true` or `false`; one that emails or changes the public website is `openWorld: true`. Details: `docs/extending.md`, section 4.
 
 **Add a dashboard widget** — component in `client/widgets.tsx`, then an entry in the module's `widgets` with a stable `type` (`<module>.<name>`), `defaultSize` and a `React.lazy` component. Recipe and prompts: `docs/dashboard.md`.
 

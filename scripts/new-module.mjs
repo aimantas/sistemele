@@ -147,6 +147,7 @@ export const ${id}Tools = [
     title: "Create ${name.toLowerCase()} item",
     description: "Creates a ${name.toLowerCase()} item with a name and optional notes.",
     input: itemInputSchema,
+    destructive: false,
     run: (input, ctx) => service.createItem(ctx, input),
   }),
 ];

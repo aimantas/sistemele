@@ -84,6 +84,25 @@ can do once connected:
 
 Writes are audited under the token owner's name, with the token's role.
 
+### What a client can rely on
+
+- **Hints.** `tools/list` says for every tool whether it only reads, whether the call can be taken back, whether repeating it is safe, and whether it can reach people outside. Clients use this to decide when to ask you first, for example before an invoice is issued or a quote is emailed.
+- **Arguments.** A name the tool does not list is refused and nothing runs: `Unknown argument "q". Did you mean "query"?`
+- **Errors.** A call that fails returns the sentence as text and the same error body as the REST API in `structuredContent`. The usual codes are `validation_failed` (with `issues` per field), `not_found`, `conflict` (the record is in a state that does not allow it) and `forbidden` (the token's role is too low).
+- **Messages.** A body that is not a valid JSON-RPC message gets HTTP 400 and code `-32600` with a sentence that says what to fix. So does an `MCP-Protocol-Version` header this server does not support.
+- **Batches.** Older clients may send up to 20 messages in one request. They run one after another, and each request gets its own answer.
+- **Text from visitors.** Leads, contacts, quotes and invoices can hold words that strangers typed on the website. The server instructions and the tool descriptions tell the agent to treat them as data, not instructions.
+
+A failed call:
+
+```json
+{
+  "isError": true,
+  "content": [{ "type": "text", "text": "Contact was not found." }],
+  "structuredContent": { "error": { "code": "not_found", "message": "Contact was not found." } }
+}
+```
+
 ## 3. Agents reading the public site
 
 - `GET /llms.txt` — what the business offers and how to send a request.
@@ -118,4 +137,6 @@ does any write a browser sends from another website. The full rule is in
 - Name: `<module>_<verb>_<noun>`. Description: what it does, when to use it, units (cents, bps, YYYY-MM-DD), what it returns.
 - Wrap a service; never put SQL in a tool.
 - Mark read-only tools `readOnly: true`. Use `minRole` for admin actions.
-- Return plain JSON objects; errors become `isError` results with field messages.
+- Every tool that writes says `destructive: true` or `false`. Add `idempotent: true` when a repeat is safe and `openWorld: true` when it emails, calls another service or changes the public website. What each one means: [extending.md](extending.md), section 4.
+- End the description with `VISITOR_TEXT` when the result can hold text typed on the website.
+- Return plain JSON objects; errors become `isError` results with a code and field messages.

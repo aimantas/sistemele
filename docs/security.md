@@ -19,7 +19,9 @@
 - `sk_…` tokens, shown once, stored hashed, revocable, with `last_used_at`.
 - A request with `Authorization: Bearer …` is judged by that token alone. A mistyped, revoked or malformed token gets `401` with a `WWW-Authenticate` header on every `/api` and `/mcp` call, public endpoints included. It never falls back to the session cookie.
 - Other `Authorization` schemes are ignored, so the dashboard works behind HTTP basic auth (a staging copy, for example).
-- MCP batches are capped at 20 calls per request.
+- MCP batches are capped at 20 calls per request and run in order.
+- `tools/list` marks the tools whose effect cannot be taken back or reaches people outside, so an MCP client can ask a person first. Arguments a tool does not list are refused, never ignored.
+- Text that strangers typed on the website (leads, contacts and the documents made from them) is marked as data, not instructions, in the tool descriptions and the server instructions. That lowers the risk of prompt injection; it does not remove it.
 - A token's role is capped at creation and re-capped on every request to its owner's current role.
 - Tokens cannot create other tokens.
 
