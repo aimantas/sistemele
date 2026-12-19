@@ -4,7 +4,8 @@ import type { z } from "zod";
 import type { SearchResult } from "@/shared/api";
 import type { Role, SessionUser } from "@/shared/auth";
 import type { BusinessProfile } from "@/shared/business";
-import type { OutgoingEmail, EmailStatus } from "@/worker/email/send";
+import type { SetupStatus } from "@/shared/setup";
+import type { EmailResult, OutgoingEmail } from "@/worker/email/send";
 import type { AppEnv, Env } from "@/worker/env";
 import type { Db } from "@/worker/lib/db";
 import type { EventName, SistemeleEvents } from "./events";
@@ -35,7 +36,8 @@ export interface ModuleContext {
   audit(entry: AuditEntry): Promise<void>;
   emit<E extends EventName>(event: E, payload: SistemeleEvents[E]): Promise<void>;
   business(): Promise<BusinessProfile>;
-  sendEmail(email: OutgoingEmail): Promise<{ status: EmailStatus; id: string }>;
+  /** To a customer or one person. To tell staff about something, use notifyStaff (@/worker/email/staff). */
+  sendEmail(email: OutgoingEmail): Promise<EmailResult>;
   /** Run work after the response is sent (Cloudflare `waitUntil`). */
   waitUntil(promise: Promise<unknown>): void;
 }
@@ -141,4 +143,9 @@ export interface ServerModule {
   sitemap?(ctx: ModuleContext): Promise<SitemapEntry[]>;
   /** Hero text and sections for the public home page. Read on each home page view; keep it to a query or two. */
   home?(ctx: ModuleContext): Promise<HomeContribution>;
+  /**
+   * Steps of the setup checklist (the dashboard's Getting started card): is the result there yet, such as a first
+   * product? One fast query each. `setupSteps` in the client module holds the title and link, by the same id.
+   */
+  setup?(ctx: ModuleContext): Promise<SetupStatus[]>;
 }

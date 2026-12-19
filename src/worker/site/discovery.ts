@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { ServerModule, SitemapEntry } from "@/modules/types.server";
+import { firstRun, missingVariables } from "../auth/first-run";
 import { getContext } from "../context";
 import { appOrigin, isIndexable, type AppEnv } from "../env";
 import { allTools } from "../mcp/routes";
@@ -66,5 +67,9 @@ export function discoveryRoutes(modules: readonly ServerModule[]) {
       return c.body(body, 200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" });
     })
 
-    .get("/health", (c) => c.json({ ok: true, app: c.env.APP_NAME, environment: c.env.APP_ENV }));
+    // `missing` names the variables the first sign-in still needs. The database is only asked while one is missing.
+    .get("/health", async (c) => {
+      const unfinished = missingVariables(c.env).length ? await firstRun(c.env, getContext(c).db) : undefined;
+      return c.json({ ok: true, app: c.env.APP_NAME, environment: c.env.APP_ENV, missing: unfinished?.missing });
+    });
 }

@@ -78,6 +78,7 @@ Timeline: `crm_add_activity`, `crm_list_open_tasks`. Team members for `ownerId`:
 
 - Metrics: `crm.open_pipeline_value`, `crm.weighted_pipeline_value`, `crm.open_leads`, `crm.new_leads_30d`, `crm.lead_conversion_90d`, `crm.new_contacts_30d`, `crm.win_rate_90d`, `crm.open_tasks`.
 - Widgets: `crm.leads`, `crm.pipeline`, `crm.open-tasks`, `crm.recent-contacts`.
+- Setup step: `crm.first-lead`, done with any lead.
 - Exports for other modules (`requires: ["crm"]`): `client/ContactPicker.tsx`, `client/parts.tsx` (`OwnerSelect`, `Timeline`), `client/api.ts` hooks, `shared/schema.ts` types.
 
 ## Events
@@ -87,7 +88,7 @@ Timeline: `crm_add_activity`, `crm_list_open_tasks`. Team members for `ownerId`:
 
 ## Rules
 
-- A website message from an email with an open lead adds a note to that lead instead of a new lead. Staff get an email at the business address from Settings.
+- A website message from an email with an open lead adds a note to that lead instead of a new lead. Either way staff get an email (`notifyStaff`): the address in Settings → Company or, while it is empty, every owner and admin.
 - Status changes on a lead are written to its timeline as system entries.
 - Pipeline positions are fractional; a move writes one row. Moving to a won or lost stage sets `closed_at`; moving back clears it and the lost reason.
 - Archived contacts disappear from lists and search but keep their history.

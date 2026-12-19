@@ -1,7 +1,7 @@
 import type { Page } from "@/shared/api";
 import { newId } from "@/shared/ids";
 import type { ModuleContext } from "@/modules/types.server";
-import { renderEmail } from "@/worker/email/layout";
+import { notifyStaff } from "@/worker/email/staff";
 import { appOrigin } from "@/worker/env";
 import { likePattern, type SqlValue } from "@/worker/lib/db";
 import { AppError, conflict, notFound } from "@/worker/lib/errors";
@@ -249,18 +249,16 @@ export async function createInquiry(ctx: ModuleContext, input: InquiryInput): Pr
     leadId = (await insertLead(ctx, { name: input.name, email, phone: input.phone ?? "", company: input.company ?? "", message: input.message, source: "website", valueCents: 0, ownerId: null, followUpOn: null })).id;
   }
 
-  const business = await ctx.business();
-  if (business.email) {
-    const link = `${appOrigin(ctx.env)}/app/crm/leads/${leadId}`;
-    const content = renderEmail({
-      preheader: `${input.name} sent a request through the website.`,
-      heading: "New website request",
-      paragraphs: [input.message],
-      facts: [["Name", input.name], ["Email", email], ...(input.phone ? ([["Phone", input.phone]] as Array<[string, string]>) : []), ...(input.company ? ([["Company", input.company]] as Array<[string, string]>) : [])],
-      action: { label: "Open the lead", url: link },
-      footer: `${ctx.env.APP_NAME} · ${appOrigin(ctx.env)}`,
-    });
-    ctx.waitUntil(ctx.sendEmail({ to: business.email, replyTo: email, subject: `New request from ${input.name}`, template: "crm.inquiry_received", related: { type: "lead", id: leadId }, ...content }));
-  }
+  notifyStaff(ctx, {
+    subject: `New request from ${input.name}`,
+    template: "crm.inquiry_received",
+    related: { type: "lead", id: leadId },
+    replyTo: email,
+    preheader: `${input.name} sent a request through the website.`,
+    heading: "New website request",
+    paragraphs: [input.message],
+    facts: [["Name", input.name], ["Email", email], ...(input.phone ? ([["Phone", input.phone]] as Array<[string, string]>) : []), ...(input.company ? ([["Company", input.company]] as Array<[string, string]>) : [])],
+    action: { label: "Open the lead", url: `${appOrigin(ctx.env)}/app/crm/leads/${leadId}` },
+  });
   return { leadId, created: !open };
 }

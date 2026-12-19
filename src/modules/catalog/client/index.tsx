@@ -21,5 +21,6 @@ export const catalogClient: ClientModule = {
     { type: "catalog.recent-movements", title: "Stock movements", description: "Latest deliveries, sales, returns and counts.", defaultSize: { w: 2, h: 2 }, component: lazy(() => import("./widgets").then((m) => ({ default: m.RecentMovementsWidget }))) },
   ],
   quickActions: [{ label: "New product", to: "/app/catalog/products?new=1", icon: PackagePlus }],
+  setupSteps: [{ id: "catalog.first-product", title: "Add your first product", text: "Quotes and invoices take the name, price and VAT from it.", href: "/app/catalog/products?new=1" }],
   dev: catalogDev,
 };

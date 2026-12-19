@@ -1,6 +1,8 @@
 import type { MetricsResponse, MetricValue, SearchResponse } from "@/shared/api";
 import { roleAtLeast } from "@/shared/auth";
+import type { SetupInfo } from "@/shared/setup";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
+import { emailSetup } from "../email/send";
 
 /**
  * Core services that ask every module, shared by the JSON API (./routes.ts)
@@ -48,4 +50,34 @@ export async function searchModules(ctx: ModuleContext, modules: readonly Server
     (module) => module.search!(term, ctx),
   );
   return { items: done.flat().slice(0, 30), failed: failed.map(({ id, name }) => ({ module: id, name })) };
+}
+
+/**
+ * The setup checklist of this installation: the core's own steps and those of
+ * the enabled modules. A step is done when its result exists, such as an agent
+ * that has made a call; a token that nobody used does not count. Titles and
+ * links are in the client (src/app/lib/setup.ts and each module's setupSteps).
+ */
+export async function readSetup(ctx: ModuleContext, modules: readonly ServerModule[]): Promise<SetupInfo> {
+  ctx.requireRole("admin");
+  const email = emailSetup(ctx.env);
+  const [business, agentCalled, { done, failed }] = await Promise.all([
+    ctx.business(),
+    ctx.db.value("SELECT 1 FROM api_tokens WHERE last_used_at IS NOT NULL LIMIT 1"),
+    settleEach(
+      modules.filter((module) => module.setup),
+      (module) => `${module.id} setup`,
+      (module) => module.setup!(ctx),
+    ),
+  ]);
+  return {
+    email,
+    steps: [
+      { id: "core.company", done: Boolean(business.email) },
+      { id: "core.email", done: email.state === "ready" },
+      ...done.flat(),
+      { id: "core.agent", done: Boolean(agentCalled) },
+    ],
+    failed: failed.map(({ id, name }) => ({ module: id, name })),
+  };
 }

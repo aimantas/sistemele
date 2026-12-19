@@ -98,8 +98,8 @@ another try.
   `303` back to `/q/:token?done=…` (or `?error=closed|rate_limited`), JSON gets
   `{ ok, status, number }`. Rate-limited to 20 answers per IP per hour.
   Repeating the same answer is a no-op; a different answer on a closed quote is
-  `409`. Sets `responded_at`, emits the event and emails the business address
-  (Settings → Business) when one is set.
+  `409`. Sets `responded_at`, emits the event and emails staff (`notifyStaff`):
+  the address in Settings → Company or, while it is empty, every owner and admin.
 
 The token is the only permission: 32 random bytes, looked up by hash, so one
 link never reveals another quote.
@@ -126,6 +126,8 @@ optional), `quotes_update_draft`, `quotes_send` (returns the private link),
   answered in the last 90 days.
 - Widget `quotes.awaiting`: sent quotes oldest first with days waiting and
   expiry warnings (3 days or less, or expired). Used by the Sales template.
+- Setup step `quotes.first-quote`: done once a quote has been sent. Revising the
+  only one makes it a draft again and reopens the step.
 
 ## Search and navigation
 

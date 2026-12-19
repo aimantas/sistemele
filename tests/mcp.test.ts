@@ -49,7 +49,7 @@ describe("tool hints", () => {
       .join("\n");
     const declaration = /^(?:export )?(?:async function|function|const) (\w+)/u;
     const functions = source.split(/^(?=(?:export )?(?:async function|function|const) )/mu).filter((text) => declaration.test(text));
-    const found = new Set(["sendEmail", "fetch"]);
+    const found = new Set(["sendEmail", "notifyStaff", "fetch"]);
     const pattern = () => new RegExp(`\\b(?:${[...found].join("|")})\\)?\\(`, "u");
     for (let before = 0; before < found.size; ) {
       before = found.size;

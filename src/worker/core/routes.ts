@@ -9,7 +9,8 @@ import { newId } from "@/shared/ids";
 import type { ServerModule } from "@/modules/types.server";
 import { getContext } from "../context";
 import { renderEmail } from "../email/layout";
-import { emailConfigured } from "../email/send";
+import { emailSetup } from "../email/send";
+import { sendTestEmail } from "../email/test-email";
 import { listDeliveries, retryDelivery } from "../events/process";
 import { appOrigin, isDemo, type AppEnv } from "../env";
 import { randomToken, sha256Hex } from "../lib/crypto";
@@ -20,7 +21,7 @@ import { sanitizeSvg } from "../lib/svg";
 import { listTeam } from "../lib/team";
 import { logoUrl } from "../site/brand";
 import { readJson, readQuery } from "../lib/validate";
-import { readMetrics, searchModules } from "./service";
+import { readMetrics, readSetup, searchModules } from "./service";
 
 const userInviteSchema = z.object({
   email: z.email().max(254).transform((value) => value.trim().toLowerCase()),
@@ -47,7 +48,7 @@ const layoutSchema = z.object({
     .max(40),
 });
 
-/** Authenticated core API: profile, team, settings, tokens, audit, event deliveries, dashboard, metrics, search. */
+/** Authenticated core API: profile, team, settings, setup checklist, tokens, audit, event deliveries, dashboard, metrics, search. */
 export function coreRoutes(modules: readonly ServerModule[]) {
   return new Hono<AppEnv>()
     .get("/app", (c) =>
@@ -57,7 +58,7 @@ export function coreRoutes(modules: readonly ServerModule[]) {
         locale: config.locale,
         currency: config.currency,
         modules: modules.map(({ id, name, description }) => ({ id, name, description })),
-        emailConfigured: emailConfigured(c.env),
+        email: emailSetup(c.env),
       }),
     )
 
@@ -166,6 +167,12 @@ export function coreRoutes(modules: readonly ServerModule[]) {
       await ctx.audit({ action: "settings.updated", entityType: "settings", entityId: "branding", summary: `Updated brand (${branding.brandColor}, ${branding.surface}, ${branding.corners}${branding.logoSvg ? ", logo" : ""})` });
       return c.json({ branding, logoUrl: await logoUrl(branding.logoSvg) });
     })
+
+    // Email: one real email to the person who asks, with the provider's answer
+    .post("/settings/email/test", async (c) => c.json(await sendTestEmail(getContext(c))))
+
+    // Setup checklist: which first steps of this installation are done
+    .get("/setup", async (c) => c.json(await readSetup(getContext(c), modules)))
 
     // API tokens for agents, MCP clients and scripts
     .get("/api-tokens", async (c) => {

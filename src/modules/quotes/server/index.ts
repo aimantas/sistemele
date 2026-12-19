@@ -64,4 +64,6 @@ export const quotesModule: ServerModule = {
       }),
     );
   },
+
+  setup: async (ctx) => [{ id: "quotes.first-quote", done: Boolean(await ctx.db.value("SELECT 1 FROM quotes WHERE status <> 'draft' LIMIT 1")) }],
 };

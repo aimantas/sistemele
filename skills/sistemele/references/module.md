@@ -13,9 +13,9 @@ Reference implementation: `src/modules/crm/`. Copy its shape.
    - errors: `notFound("Booking")`, `conflict("…")`, `badRequest("…")`, `forbidden()` from `@/worker/lib/errors`.
 5. **`server/routes.ts`**: `new Hono<AppEnv>()` routes calling services with `getContext(c)`; anonymous endpoints in a separate `publicApi` with `enforceRateLimit`.
 6. **`server/tools.ts`**: `defineTool({ name: "<id>_<verb>_<noun>", title, description, input, readOnly, destructive, idempotent, openWorld, minRole, run })`. Every write says `destructive: true` or `false`; the other hints are in [mcp.md](mcp.md).
-7. **`server/index.ts`**: `ServerModule` with `api`, `publicApi?`, `site?`, `siteLinks?`, `tools`, `metrics`, `events`, `search`, `sitemap?`, `requires?`.
-8. **Client**: `client/api.ts` (TanStack Query hooks; keys start with the module id; invalidate `["metrics"]` after writes), pages as default exports, `client/index.tsx` with `nav`, lazy `routes` (paths relative to `/app`), `widgets`, `quickActions`. UI from `@/app/ui`; forms show `fieldError(error, "field")`.
-9. **Events**: add new event names and payloads to `src/modules/events.ts`; handle others' events in `events`.
+7. **`server/index.ts`**: `ServerModule` with `api`, `publicApi?`, `site?`, `siteLinks?`, `tools`, `metrics`, `events`, `search`, `sitemap?`, `setup?` (which first steps of a new installation are done, by id), `requires?`.
+8. **Client**: `client/api.ts` (TanStack Query hooks; keys start with the module id; invalidate `["metrics"]` after writes), pages as default exports, `client/index.tsx` with `nav`, lazy `routes` (paths relative to `/app`), `widgets`, `quickActions`, `setupSteps?` (title, text and link for each id in `setup`). UI from `@/app/ui`; forms show `fieldError(error, "field")`.
+9. **Events**: add new event names and payloads to `src/modules/events.ts`; handle others' events in `events`. Tell staff about what a customer did with `notifyStaff(ctx, message)` from `@/worker/email/staff`, never with an email to `business.email`.
 10. **Seed** `seed/NN_<id>.sql` with fictional data (`INSERT OR IGNORE`). **Tests** `tests/<id>.test.ts` with `createTestApp()`.
 11. **README** `src/modules/<id>/README.md`: purpose, tables, API, tools, metrics, widgets, events emitted/handled, extension notes.
 

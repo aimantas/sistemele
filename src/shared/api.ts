@@ -1,3 +1,5 @@
+import type { EmailSetup } from "./email";
+
 /** Shapes shared by every JSON endpoint. */
 
 export interface ApiErrorBody {
@@ -67,7 +69,7 @@ export interface AppInfo {
   locale: string;
   currency: string;
   modules: ModuleInfo[];
-  emailConfigured: boolean;
+  email: EmailSetup;
 }
 
 export type WidgetSize = { w: 1 | 2 | 3 | 4; h: 1 | 2 };

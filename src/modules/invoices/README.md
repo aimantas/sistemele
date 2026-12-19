@@ -79,6 +79,8 @@ writes the timeline, catalog moves stock.
 - Metrics: `invoices.revenue_30d` (issued + paid dated in the last 30 days),
   `invoices.outstanding` (owed on issued), `invoices.overdue_amount`.
 - Widget: `invoices.overdue` (number, contact, days overdue, amount due).
+- Setup step: `invoices.details`, done when Settings → Company has the legal
+  name, address and IBAN that are printed on invoices.
 - Search: invoice number and contact name → `/app/invoices/:id`.
 - MCP tools: `invoices_list`, `invoices_get`, `invoices_create_draft`,
   `invoices_create_from_quote`, `invoices_issue`, `invoices_send`,

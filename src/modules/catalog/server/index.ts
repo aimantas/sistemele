@@ -61,4 +61,6 @@ export const catalogModule: ServerModule = {
       ...products.map((product) => ({ path: `/products/${product.slug}`, lastmod: product.updatedAt, changefreq: "weekly" as const, priority: 0.6 })),
     ];
   },
+
+  setup: async (ctx) => [{ id: "catalog.first-product", done: Boolean(await ctx.db.value("SELECT 1 FROM products LIMIT 1")) }],
 };
