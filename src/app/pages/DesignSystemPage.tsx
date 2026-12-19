@@ -2,6 +2,7 @@ import { ArrowLeft, Inbox, Moon, Plus, Sun, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { BrandLockup } from "../components/BrandLockup";
+import { mcpSetup } from "../lib/mcp-setup";
 import { useTheme } from "../lib/theme";
 import {
   Badge,
@@ -11,6 +12,7 @@ import {
   CardFooter,
   CardHeader,
   CheckboxField,
+  CodeBlock,
   ConfirmDialog,
   DetailList,
   Dialog,
@@ -413,6 +415,9 @@ export default function DesignSystemPage() {
                 </Button>
               </CardFooter>
             </Card>
+          </div>
+          <div className="mt-6">
+            <CodeBlock title="Claude Code command" code={mcpSetup(window.location.origin, null).command} />
           </div>
         </Section>
 

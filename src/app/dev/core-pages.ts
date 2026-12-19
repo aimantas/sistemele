@@ -28,6 +28,7 @@ export const coreDevPages: DevPage[] = [
     summary: "Company details, bank account, VAT rate, numbering and payment terms used on quotes and invoices.",
     files: [
       { path: "src/app/pages/SettingsPages.tsx", note: "Business form and the settings layout" },
+      { path: "src/app/components/ScrollTabs.tsx", note: "The settings tabs" },
       { path: "src/shared/business.ts", note: "Business profile schema and defaults" },
       { path: "src/worker/core/routes.ts", note: "GET/PUT /api/settings/business" },
     ],
@@ -74,6 +75,7 @@ export const coreDevPages: DevPage[] = [
     summary: "Tokens for AI agents and scripts, each limited to a role; used with the MCP endpoint and the JSON API.",
     files: [
       { path: "src/app/pages/SettingsPages.tsx", note: "Token list and create dialog" },
+      { path: "src/app/lib/mcp-setup.ts", note: "The agent config and command to copy" },
       { path: "src/worker/auth/", note: "Token hashing and lookup" },
       { path: "src/worker/mcp/", note: "The /mcp endpoint and core tools" },
       { path: "docs/ai-agents.md", note: "Connecting agents over MCP" },

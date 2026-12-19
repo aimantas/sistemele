@@ -52,6 +52,10 @@ The token's role (member/admin/owner) caps what the agent can do; it can never
 exceed its owner's role. Revoke tokens there at any time. A mistyped, revoked
 or malformed token gets `401` with a `WWW-Authenticate` header.
 
+**Settings → API & agents** shows the command and the config below with your
+address filled in, each with a Copy button. Right after you create a token,
+both include it.
+
 **Claude Code**
 
 ```bash

@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { clsx } from "clsx";
-import { CircleCheck, Copy, KeyRound, Plus, RotateCw } from "lucide-react";
+import { CircleCheck, KeyRound, Plus, RotateCw } from "lucide-react";
 import { useState } from "react";
-import { NavLink, Outlet } from "react-router";
+import { Outlet } from "react-router";
 import { ROLES, type Role } from "@/shared/auth";
 import type { BusinessProfile } from "@/shared/business";
 import { bpsToPercent, percentToBps } from "@/shared/money";
+import { ScrollTabs } from "../components/ScrollTabs";
 import { api, fieldError } from "../lib/api";
 import { useFormat } from "../lib/format";
+import { mcpSetup } from "../lib/mcp-setup";
 import { useAppInfo, useCan, useUser } from "../lib/session";
-import { Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, ErrorState, Field, FormError, Input, NumberInput, PageHeader, Select, Spinner, Table, Td, Textarea, Th, Tr, useToast } from "../ui";
+import { Badge, Button, Card, CodeBlock, ConfirmDialog, CopyButton, Dialog, EmptyState, ErrorState, Field, FormError, Input, NumberInput, PageHeader, Select, Spinner, Table, Td, Textarea, Th, Tr, useToast } from "../ui";
 
 const tabs = [
   { to: "/app/settings", label: "Company", end: true },
@@ -27,15 +28,7 @@ export function SettingsLayout() {
   return (
     <div>
       <PageHeader title="Settings" />
-      <nav aria-label="Settings" className="mb-6 flex gap-1 overflow-x-auto border-b border-border">
-        {tabs
-          .filter((tab) => !tab.admin || isAdmin)
-          .map((tab) => (
-            <NavLink key={tab.to} to={tab.to} end={tab.end} className={({ isActive }) => clsx("-mb-px border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap", isActive ? "border-primary text-primary" : "border-transparent text-foreground/80 hover:text-foreground")}>
-              {tab.label}
-            </NavLink>
-          ))}
-      </nav>
+      <ScrollTabs label="Settings" tabs={tabs.filter((tab) => !tab.admin || isAdmin)} />
       <Outlet />
     </div>
   );
@@ -169,39 +162,46 @@ export function TeamSettingsPage() {
           <thead>
             <tr>
               <Th>Person</Th>
-              <Th>Role</Th>
-              <Th>Last sign-in</Th>
-              <Th>Access</Th>
+              <Th className="hidden md:table-cell">Role</Th>
+              <Th className="hidden md:table-cell">Last sign-in</Th>
+              <Th align="right">Access</Th>
             </tr>
           </thead>
           <tbody>
-            {users.data.items.map((user) => (
-              <Tr key={user.id}>
-                <Td>
-                  <p className="font-medium">{user.name || user.email}</p>
-                  <p className="text-muted-foreground">{user.email}</p>
-                </Td>
-                <Td>
-                  <Select aria-label={`Role for ${user.email}`} className="w-32" value={user.role} disabled={user.id === me.id} onChange={(event) => update.mutate({ id: user.id, role: event.target.value as Role })}>
-                    {ROLES.map((role) => (
-                      <option key={role} value={role}>
-                        {role}
-                      </option>
-                    ))}
-                  </Select>
-                </Td>
-                <Td>{format.relative(user.lastLoginAt)}</Td>
-                <Td>
-                  {user.id === me.id ? (
-                    <Badge tone="brand">You</Badge>
-                  ) : (
-                    <Button size="sm" variant={user.status === "active" ? "ghost" : "secondary"} onClick={() => update.mutate({ id: user.id, status: user.status === "active" ? "disabled" : "active" })}>
-                      {user.status === "active" ? "Disable" : "Enable"}
-                    </Button>
-                  )}
-                </Td>
-              </Tr>
-            ))}
+            {users.data.items.map((user) => {
+              const roleSelect = (
+                <Select aria-label={`Role for ${user.email}`} className="w-32" value={user.role} disabled={user.id === me.id} onChange={(event) => update.mutate({ id: user.id, role: event.target.value as Role })}>
+                  {ROLES.map((role) => (
+                    <option key={role} value={role}>
+                      {role}
+                    </option>
+                  ))}
+                </Select>
+              );
+              return (
+                <Tr key={user.id}>
+                  <Td className="wrap-anywhere">
+                    <p className="font-medium">{user.name || user.email}</p>
+                    <p className="text-muted-foreground">{user.email}</p>
+                    <div className="mt-1 grid gap-2 md:hidden">
+                      <p className="text-xs text-muted-foreground">{user.lastLoginAt ? `Last sign-in ${format.relative(user.lastLoginAt)}` : "Has not signed in yet"}</p>
+                      {roleSelect}
+                    </div>
+                  </Td>
+                  <Td className="hidden md:table-cell">{roleSelect}</Td>
+                  <Td className="hidden md:table-cell">{format.relative(user.lastLoginAt)}</Td>
+                  <Td align="right">
+                    {user.id === me.id ? (
+                      <Badge tone="brand">You</Badge>
+                    ) : (
+                      <Button size="sm" variant={user.status === "active" ? "ghost" : "secondary"} onClick={() => update.mutate({ id: user.id, status: user.status === "active" ? "disabled" : "active" })}>
+                        {user.status === "active" ? "Disable" : "Enable"}
+                      </Button>
+                    )}
+                  </Td>
+                </Tr>
+              );
+            })}
           </tbody>
         </Table>
       ) : null}
@@ -278,19 +278,19 @@ export function ApiSettingsPage() {
     },
   });
   const origin = window.location.origin;
-  const mcpConfig = JSON.stringify({ mcpServers: { sistemele: { type: "http", url: `${origin}/mcp`, headers: { Authorization: `Bearer ${created ?? "sk_…"}` } } } }, null, 2);
+  const setup = mcpSetup(origin, created);
 
   return (
-    <div className="grid max-w-4xl gap-6">
+    <div className="grid max-w-4xl grid-cols-1 gap-6">
       <Card className="p-5">
         <h2 className="text-lg font-semibold">Connect an AI agent</h2>
         <p className="mt-1 text-foreground/80">
           Agents use the same permissions as their token. Point any MCP client (Claude, Cursor, Codex) at <code className="rounded bg-muted px-1 font-mono text-sm">{origin}/mcp</code>.
         </p>
-        <pre className="mt-4 overflow-x-auto rounded-md bg-foreground p-4 font-mono text-xs leading-relaxed text-white">{mcpConfig}</pre>
-        <p className="mt-3 text-sm text-muted-foreground">
-          Claude Code: <code className="font-mono">claude mcp add --transport http sistemele {origin}/mcp --header "Authorization: Bearer sk_…"</code>
-        </p>
+        <div className="mt-4 grid gap-3">
+          <CodeBlock title="MCP config" code={setup.config} />
+          <CodeBlock title="Claude Code command" code={setup.command} />
+        </div>
       </Card>
 
       <Card className="p-5">
@@ -322,12 +322,10 @@ export function ApiSettingsPage() {
         </form>
         {created ? (
           <div className="mt-4 rounded-md border border-warning/40 bg-warning/10 p-3">
-            <p className="text-sm font-medium text-warning">Copy this token now. It will not be shown again.</p>
+            <p className="text-sm font-medium text-warning">Copy this token now. It will not be shown again. The config and the command above include it.</p>
             <div className="mt-2 flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded bg-card px-2 py-1 font-mono text-sm">{created}</code>
-              <Button variant="outline" size="sm" icon={<Copy />} onClick={() => navigator.clipboard.writeText(created).then(() => toast("Copied"))}>
-                Copy
-              </Button>
+              <CopyButton text={created} label="Copy token" />
             </div>
           </div>
         ) : null}
@@ -409,8 +407,8 @@ export function EmailSettingsPage() {
         <Table>
           <thead>
             <tr>
-              <Th>Sent</Th>
-              <Th>To</Th>
+              <Th className="hidden md:table-cell">Sent</Th>
+              <Th className="hidden md:table-cell">To</Th>
               <Th>Subject</Th>
               <Th>Status</Th>
             </tr>
@@ -418,10 +416,13 @@ export function EmailSettingsPage() {
           <tbody>
             {log.data.items.map((item) => (
               <Tr key={item.id}>
-                <Td className="whitespace-nowrap">{format.dateTime(item.createdAt)}</Td>
-                <Td>{item.to}</Td>
-                <Td>
+                <Td className="hidden whitespace-nowrap md:table-cell">{format.dateTime(item.createdAt)}</Td>
+                <Td className="hidden md:table-cell">{item.to}</Td>
+                <Td className="max-md:wrap-anywhere">
                   <p>{item.subject}</p>
+                  <p className="text-xs text-muted-foreground md:hidden">
+                    {format.dateTime(item.createdAt)} · {item.to}
+                  </p>
                   <p className="font-mono text-xs text-muted-foreground">{item.template}</p>
                   {item.error ? <p className="text-xs text-destructive">{item.error}</p> : null}
                 </Td>
@@ -522,18 +523,21 @@ export function AuditSettingsPage() {
     <Table>
       <thead>
         <tr>
-          <Th>When</Th>
-          <Th>Who</Th>
+          <Th className="hidden md:table-cell">When</Th>
+          <Th className="hidden md:table-cell">Who</Th>
           <Th>What</Th>
         </tr>
       </thead>
       <tbody>
         {log.data?.items.map((item) => (
           <Tr key={item.id}>
-            <Td className="whitespace-nowrap">{format.dateTime(item.createdAt)}</Td>
-            <Td>{item.actor}</Td>
-            <Td>
+            <Td className="hidden whitespace-nowrap md:table-cell">{format.dateTime(item.createdAt)}</Td>
+            <Td className="hidden md:table-cell">{item.actor}</Td>
+            <Td className="max-md:wrap-anywhere">
               <p>{item.summary}</p>
+              <p className="text-xs text-muted-foreground md:hidden">
+                {format.dateTime(item.createdAt)} · {item.actor}
+              </p>
               <p className="font-mono text-xs text-muted-foreground">{item.action}</p>
             </Td>
           </Tr>
