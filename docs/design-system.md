@@ -92,7 +92,7 @@ Import everything from `@/app/ui`:
 | Forms | `Field` (label, hint, error; render prop gives the input id), `Input`, `Textarea`, `Select` (native), `CheckboxField`, `MoneyInput`, `FormError` |
 | Layout | `PageHeader` (title, description, actions), `Card` + `CardHeader` (title, description, actions) + `CardContent` + `CardFooter`, `DetailList` |
 | Data | `Table` + `TableHeader`/`TableBody`/`TableRow`/`TableHead`/`TableCell` (or the short `Th`, `Td`, `Tr`), `Badge` (`tone`: neutral, brand, success, warning, danger, info, outline) |
-| Overlays | `Dialog` (open, onClose, title, description, footer, size), `ConfirmDialog`; Radix primitives `DialogRoot`, `DialogContent` … for custom cases |
+| Overlays | `Dialog` (open, onClose, title, description, footer, size), `ConfirmDialog`; Radix primitives `DialogRoot`, `DialogContent` … for custom cases; `Sheet` + `SheetTrigger` + `SheetContent` (`side`: right, left, top, bottom) with `SheetHeader`, `SheetTitle`, `SheetFooter` for a panel that slides in from an edge (the phone menu) |
 | Feedback | `Spinner`, `Skeleton`, `EmptyState`, `ErrorState`, `Alert`, `useToast` |
 
 To put fields side by side, use a plain grid (`grid gap-4 sm:grid-cols-2`) and
@@ -136,7 +136,7 @@ Keep new site classes in `src/worker/site/styles.css` and reuse the tokens.
 5. **Numbers are tabular** (`tabular` class) and right-aligned in tables.
 6. **Status is a badge** with a tone; the same tone means the same thing in every module.
 7. **Every state:** loading, empty (says what to do next), error (with retry), success (toast), at phone and desktop width.
-8. **Accessible by default:** visible focus ring, 4.5:1 text contrast, labelled icon buttons, dialogs trap focus and close on Escape (Radix), drag and drop also works with the keyboard.
+8. **Accessible by default:** visible focus ring, 4.5:1 text contrast, labelled icon buttons, "Skip to content" first in the admin shell, dialogs trap focus and close on Escape (Radix), drag and drop also works with the keyboard.
 9. **Sentence case** for labels, headings and buttons; buttons are named after the result ("Create invoice", not "Submit").
 
 ## Checklist for a new screen

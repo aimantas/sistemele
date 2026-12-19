@@ -23,6 +23,14 @@ import {
   MoneyInput,
   PageHeader,
   Select,
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
   Skeleton,
   Spinner,
   Table,
@@ -63,6 +71,13 @@ const typeScale: Array<{ label: string; className: string; spec: string; sample:
   { label: "Secondary", className: "text-sm text-muted-foreground", spec: "14 / muted-foreground", sample: "Agrotech UAB · Event" },
   { label: "Meta", className: "text-xs text-muted-foreground", spec: "12 / muted-foreground", sample: "Created 4 Nov 2026" },
   { label: "Numbers", className: "tabular text-2xl font-semibold tracking-tight", spec: "tabular-nums, right-aligned in tables", sample: "€18,350.00" },
+];
+
+const contactDetails = [
+  { label: "Email", value: "tomas@agrotech.example" },
+  { label: "Phone", value: "+370 655 55555" },
+  { label: "Company", value: "Agrotech UAB" },
+  { label: "Owner", value: "" },
 ];
 
 const sections = [
@@ -316,7 +331,7 @@ export default function DesignSystemPage() {
           </Card>
         </Section>
 
-        <Section id="surfaces" title="Surfaces" lead="Cards hold related content with a header row; tables scroll inside their card on phones; dialogs are for create and edit forms.">
+        <Section id="surfaces" title="Surfaces" lead="Cards hold related content with a header row; tables scroll inside their card on phones; dialogs are for create and edit forms; sheets slide in from an edge, like the phone menu.">
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_440px]">
             <Table>
               <thead>
@@ -345,16 +360,39 @@ export default function DesignSystemPage() {
               </tbody>
             </Table>
             <Card>
-              <CardHeader title="Details" actions={<Button size="sm" variant="outline" onClick={() => setDialog(true)}>Open dialog</Button>} />
+              <CardHeader
+                title="Details"
+                actions={
+                  <>
+                    <Button size="sm" variant="outline" onClick={() => setDialog(true)}>
+                      Open dialog
+                    </Button>
+                    <Sheet>
+                      <SheetTrigger asChild>
+                        <Button size="sm" variant="outline">
+                          Open sheet
+                        </Button>
+                      </SheetTrigger>
+                      <SheetContent className="max-w-md">
+                        <SheetHeader>
+                          <SheetTitle>Agrotech UAB</SheetTitle>
+                          <SheetDescription>Sheets keep the page in view behind them.</SheetDescription>
+                        </SheetHeader>
+                        <div className="overflow-y-auto px-5 py-4">
+                          <DetailList items={contactDetails} />
+                        </div>
+                        <SheetFooter>
+                          <SheetClose asChild>
+                            <Button variant="outline">Done</Button>
+                          </SheetClose>
+                        </SheetFooter>
+                      </SheetContent>
+                    </Sheet>
+                  </>
+                }
+              />
               <CardContent>
-                <DetailList
-                  items={[
-                    { label: "Email", value: "tomas@agrotech.example" },
-                    { label: "Phone", value: "+370 655 55555" },
-                    { label: "Company", value: "Agrotech UAB" },
-                    { label: "Owner", value: "" },
-                  ]}
-                />
+                <DetailList items={contactDetails} />
               </CardContent>
               <CardFooter>
                 <Button size="sm" variant="ghost" onClick={() => setConfirm(true)}>

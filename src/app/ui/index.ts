@@ -17,4 +17,5 @@ export { EmptyState, ErrorState, FormError, Spinner, ToastProvider, useToast } f
 export { Skeleton } from "./skeleton";
 export { ConfirmDialog, Dialog } from "./modal";
 export { DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogRoot, DialogTitle, DialogTrigger } from "./dialog";
+export { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "./sheet";
 export { MoneyInput } from "./money-input";

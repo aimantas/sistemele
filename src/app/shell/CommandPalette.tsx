@@ -1,15 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import { ArrowRight, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import type { SearchResult } from "@/shared/api";
 import { clientModules } from "@/modules/client";
 import { api } from "../lib/api";
 
-/** Ctrl/Cmd+K: search records across modules and jump to quick actions. */
-export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+/**
+ * Ctrl/Cmd+K: search records across modules and jump to quick actions.
+ * Closing returns focus to what had it before, or to `fallbackFocusRef` when that is gone (the phone menu closes as this opens).
+ */
+export function CommandPalette({ open, onClose, fallbackFocusRef }: { open: boolean; onClose: () => void; fallbackFocusRef: RefObject<HTMLElement | null> }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const openerRef = useRef<Element>(null);
   const navigate = useNavigate();
   const [term, setTerm] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -19,6 +23,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {
+      openerRef.current = document.activeElement;
       dialog.showModal();
       setTerm("");
       setCursor(0);
@@ -42,7 +47,10 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   return (
     <dialog
       ref={dialogRef}
-      onClose={onClose}
+      onClose={() => {
+        onClose();
+        if (openerRef.current && !openerRef.current.isConnected) fallbackFocusRef.current?.focus();
+      }}
       onClick={(event) => event.target === dialogRef.current && onClose()}
       className="mx-auto mt-[12vh] w-[calc(100%-2rem)] max-w-xl rounded-xl border bg-popover p-0 text-popover-foreground shadow-lg backdrop:bg-black/50"
       aria-label="Search"

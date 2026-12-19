@@ -209,9 +209,11 @@ Printed documents (quotes, invoices) keep their small uppercase column heads.
 
 The admin panel is a 240px sidebar plus a content column (16px gutters on
 phones, 40px on desktop); below `lg` the sidebar becomes a top bar with a
-sheet. Cards stack in grids that drop to one column on phones; secondary table
-columns hide below `md` and wide tables scroll inside their card, never the
-page. The dashboard is a 4 / 2 / 1 column card grid.
+sheet. In both, only the navigation list scrolls: search stays on top,
+Settings and the account controls at the bottom. Cards stack in grids that
+drop to one column on phones; secondary table columns hide below `md` and wide
+tables scroll inside their card, never the page. The dashboard is a 4 / 2 / 1
+column card grid.
 
 The public site centres a 1180px wrap with 16px minimum gutters. Sections are
 separated by a 1px hairline and generous vertical padding (56–96px). The
@@ -249,7 +251,8 @@ edge is a 1px hairline.
 - **Tables**: inside a card; header row on mist with 12px muted labels; 1px row rules; hover tints rows with muted at 50%.
 - **Badges**: md radius, 12px 500, tone tints (`bg-success/10 text-success`); `outline` for archived.
 - **Dialogs** (Radix): popover fill, lg shadow, black/50 overlay, focus trap, Escape closes, footer actions right-aligned.
-- **Sidebar nav**: 32px items, muted text, active item on `sidebar-accent` with the icon in primary.
+- **Sheets** (`Sheet`, Radix): a dialog docked to an edge, hairline on the open side, 40px close button. The phone menu is one.
+- **Sidebar nav**: 32px items (40px in the phone menu), muted text, active item on `sidebar-accent` with the icon in primary.
 - **Brand lockup** (`BrandLockup`): a square logo is a mark, 28–30px, with the business name beside it in Inter 650 at a gap of a third of the mark; a wide logo shows alone. Clear space is a quarter of the mark; smallest sizes are 16px (favicon) and 24px (interface).
 - **Edit this page** (public site, demo and local development only): a dashed brand-tinted card at the end of the page naming the admin screen and the repository files behind it.
 - **Empty states**: dashed hairline box, icon in a mist tile, one sentence on what to do, one action.
