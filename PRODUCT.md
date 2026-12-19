@@ -43,7 +43,7 @@ spends its effort on what is specific to the business.
 
 ## Non-goals (for now)
 
-- Multi-tenant SaaS hosting (one deployment per business; see roadmap).
+- Multi-tenant SaaS hosting. One deployment per business keeps data, branding and cost simple (see the Won't list in `docs/roadmap.md`).
 - Full accounting (ledgers, tax returns). Invoices export cleanly to accounting tools instead.
 - Online card payments in the core. Bank transfer is the default; payment providers are separate modules.
 
