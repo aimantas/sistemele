@@ -8,11 +8,11 @@ import { documentTotals, lineSubtotalCents, type DocumentTotals } from "./money"
 export const lineInputSchema = z.object({
   productId: z.string().nullable().default(null),
   description: z.string().trim().min(1, "Describe the line.").max(500),
-  quantity: z.number().positive("Quantity must be more than 0.").max(1_000_000),
-  unit: z.string().trim().min(1).max(20).default("pcs"),
-  unitPriceCents: z.number().int().min(0).max(1_000_000_000),
-  vatRateBps: z.number().int().min(0).max(10_000),
-  discountBps: z.number().int().min(0).max(10_000).default(0),
+  quantity: z.number().positive("Quantity must be more than 0.").max(1_000_000, "Quantity cannot exceed 1,000,000."),
+  unit: z.string().trim().min(1, "Enter a unit.").max(20, "Keep the unit to 20 characters.").default("pcs"),
+  unitPriceCents: z.number().int().min(0, "Price cannot be negative.").max(1_000_000_000, "Price cannot exceed 10,000,000.00."),
+  vatRateBps: z.number().int().min(0, "VAT cannot be negative.").max(10_000, "VAT cannot exceed 100%."),
+  discountBps: z.number().int().min(0, "Discount cannot be negative.").max(10_000, "Discount cannot exceed 100%.").default(0),
 });
 export type LineInput = z.input<typeof lineInputSchema>;
 export type Line = z.output<typeof lineInputSchema>;

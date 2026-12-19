@@ -3,8 +3,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { config } from "../../../../sistemele.config";
 import { addDays, todayDate } from "@/shared/dates";
-import type { LineInput } from "@/shared/lines";
-import { LineItemsEditor, emptyLine } from "@/app/components/LineItemsEditor";
+import { LineItemsEditor, emptyLine, lineReady, type LineDraft } from "@/app/components/LineItemsEditor";
 import { ApiError } from "@/app/lib/api";
 import { Button, ButtonLink, Card, CardHeader, ErrorState, Field, FormError, Input, PageHeader, Select, Spinner, Textarea, useToast } from "@/app/ui";
 import { ContactPicker } from "@/modules/crm/client/ContactPicker";
@@ -19,7 +18,7 @@ interface FormState {
   validUntil: string;
   notes: string;
   terms: string;
-  lines: LineInput[];
+  lines: LineDraft[];
 }
 
 /** /app/quotes/new (prefill with ?contactId=&dealId=) and /app/quotes/:id/edit. */
@@ -84,11 +83,14 @@ function QuoteForm({ quote, initial, defaultVat }: { quote?: QuoteDetail; initia
   const [form, setForm] = useState<FormState>(initial);
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((current) => ({ ...current, [key]: value }));
   const issues = save.error instanceof ApiError ? save.error.issues : {};
+  const [blockedSaves, setBlockedSaves] = useState(0);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    const { lines } = form;
+    if (!lines.every(lineReady)) return setBlockedSaves(blockedSaves + 1);
     save.mutate(
-      { contactId: form.contactId ?? "", dealId: form.dealId, issueDate: form.issueDate, validUntil: form.validUntil, notes: form.notes, terms: form.terms, lines: form.lines },
+      { contactId: form.contactId ?? "", dealId: form.dealId, issueDate: form.issueDate, validUntil: form.validUntil, notes: form.notes, terms: form.terms, lines },
       {
         onSuccess: (saved) => {
           toast(quote ? "Quote saved" : `Quote ${saved.number} created`);
@@ -136,7 +138,7 @@ function QuoteForm({ quote, initial, defaultVat }: { quote?: QuoteDetail; initia
           <h2 id="quote-lines" className="text-base font-semibold">
             Lines
           </h2>
-          <LineItemsEditor lines={form.lines} onChange={(lines) => set("lines", lines)} defaultVatRateBps={defaultVat} errors={issues} />
+          <LineItemsEditor lines={form.lines} onChange={(lines) => set("lines", lines)} defaultVatRateBps={defaultVat} errors={issues} blockedSaves={blockedSaves} />
         </section>
 
         <Card>

@@ -20,6 +20,7 @@ private link, payments, overdue tracking and voiding. Requires `crm`
 Rules the service enforces (`server/service.ts`):
 
 - **Totals are server-side.** Lines go through `priceLines()`; client totals are ignored.
+  The line editor is shared with quotes; a number it cannot read blocks saving.
 - **Gap-free numbering.** Issuing runs one `db.batch`: a guard statement that aborts
   the whole batch unless the invoice is still a draft, `gapFreeNumberStatements()`,
   and the status update. A repeated or concurrent issue returns 409 and never

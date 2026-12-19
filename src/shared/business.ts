@@ -14,7 +14,7 @@ export const businessProfileSchema = z.object({
   bankName: z.string().trim().max(100).default(""),
   iban: z.string().trim().max(50).default(""),
   currency: z.string().length(3).default(config.currency),
-  defaultVatRateBps: z.number().int().min(0).max(10_000).default(config.business.defaultVatRateBps),
+  defaultVatRateBps: z.number("Enter a VAT rate from 0 to 100%.").int().min(0, "VAT cannot be negative.").max(10_000, "VAT cannot exceed 100%.").default(config.business.defaultVatRateBps),
   invoicePrefix: z.string().trim().min(1).max(10).default(config.business.invoicePrefix),
   quotePrefix: z.string().trim().min(1).max(10).default(config.business.quotePrefix),
   paymentTermsDays: z.number().int().min(0).max(365).default(config.business.paymentTermsDays),

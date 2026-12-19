@@ -1,3 +1,5 @@
+import { readDigits } from "./numbers";
+
 /**
  * Money rules shared by the browser and the Worker.
  * Amounts are integer cents. VAT and discounts are integer basis points
@@ -56,13 +58,29 @@ export function formatPercentBps(bps: number, locale: string): string {
   return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 }).format(bps / 10_000);
 }
 
-/** Parses "12,50" or "12.50" into 1250. Returns null for anything else. */
+/**
+ * Reads an amount into cents the way people and the app write it: 1500,
+ * 1500.4, 1,500.40, 1.500,40 or 1 500,40, with or without a currency sign. A
+ * lone comma before exactly three digits groups thousands (1,500 is 1500.00).
+ * Null, never 0, for anything else, such as more than two decimals.
+ */
 export function parseMoneyInput(value: string): number | null {
-  const normalized = value.trim().replace(/\s/gu, "").replace(",", ".");
-  if (!/^\d+(\.\d{0,2})?$/u.test(normalized)) return null;
-  return Math.round(Number(normalized) * 100);
+  const digits = readDigits(value.trim().replace(/^\p{Sc}|\p{Sc}$/u, ""));
+  if (!digits || digits.decimals.length > 2) return null;
+  const cents = Number(digits.whole + digits.decimals.padEnd(2, "0"));
+  return Number.isSafeInteger(cents) ? cents : null;
 }
 
 export function centsToInput(cents: number | null | undefined): string {
   return cents == null ? "" : (cents / 100).toFixed(2);
+}
+
+/** 7.5 typed in a percent field → 750 basis points. Null stays null. */
+export function percentToBps(percent: number | null): number | null {
+  return percent === null ? null : Math.round(percent * 100);
+}
+
+/** 750 basis points → 7.5 for a percent field. Null stays null. */
+export function bpsToPercent(bps: number | null): number | null {
+  return bps === null ? null : bps / 100;
 }

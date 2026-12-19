@@ -1,11 +1,10 @@
 import { ArrowLeft } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { emptyLine, LineItemsEditor } from "@/app/components/LineItemsEditor";
+import { emptyLine, LineItemsEditor, lineReady, type LineDraft } from "@/app/components/LineItemsEditor";
 import { ApiError, fieldError } from "@/app/lib/api";
 import { Button, ButtonLink, Card, EmptyState, ErrorState, Field, FormError, Input, PageHeader, Spinner, Textarea } from "@/app/ui";
 import { ContactPicker } from "@/modules/crm/client/ContactPicker";
-import type { LineInput } from "@/shared/lines";
 import type { InvoiceDetail } from "../shared/schema";
 import { useBusiness, useInvoice, useSaveInvoice } from "./api";
 
@@ -61,17 +60,19 @@ function InvoiceForm({ back, invoice, initialContactId, defaultVatRateBps, payme
   const [contactId, setContactId] = useState<string | null>(invoice?.contactId ?? initialContactId);
   const [dueDate, setDueDate] = useState(invoice?.dueDate ?? "");
   const [notes, setNotes] = useState(invoice?.notes ?? "");
-  const [lines, setLines] = useState<LineInput[]>(
+  const [lines, setLines] = useState<LineDraft[]>(
     invoice?.lines.map(({ productId, description, quantity, unit, unitPriceCents, vatRateBps, discountBps }) => ({ productId, description, quantity, unit, unitPriceCents, vatRateBps, discountBps })) ?? [
       emptyLine(defaultVatRateBps),
     ],
   );
   const issues = save.error instanceof ApiError ? save.error.issues : {};
+  const [blockedSaves, setBlockedSaves] = useState(0);
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        if (!lines.every(lineReady)) return setBlockedSaves(blockedSaves + 1);
         save.mutate({ contactId: contactId ?? "", dueDate: dueDate || null, notes, lines }, { onSuccess: (saved) => navigate(`/app/invoices/${saved.id}`) });
       }}
     >
@@ -89,7 +90,7 @@ function InvoiceForm({ back, invoice, initialContactId, defaultVatRateBps, payme
           <h2 id="lines-heading" className="text-base font-semibold">
             Lines
           </h2>
-          <LineItemsEditor lines={lines} onChange={setLines} defaultVatRateBps={defaultVatRateBps} errors={issues} />
+          <LineItemsEditor lines={lines} onChange={setLines} defaultVatRateBps={defaultVatRateBps} errors={issues} blockedSaves={blockedSaves} />
         </section>
         <Field label="Notes on the invoice" error={fieldError(save.error, "notes")}>
           {(props) => <Textarea {...props} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} />}

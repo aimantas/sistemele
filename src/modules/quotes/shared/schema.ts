@@ -34,7 +34,7 @@ const text = (max: number) => z.string().trim().max(max);
 const isoDate = z.iso.date("Use the YYYY-MM-DD format.");
 
 /** A quote line. `vatRateBps` may be left out: the business default rate is used. */
-export const quoteLineInputSchema = lineInputSchema.extend({ vatRateBps: z.number().int().min(0).max(10_000).optional() });
+export const quoteLineInputSchema = lineInputSchema.extend({ vatRateBps: lineInputSchema.shape.vatRateBps.optional() });
 export const quoteLinesSchema = z.array(quoteLineInputSchema).min(1, "Add at least one line.").max(200).refine(withinDocumentLimit, DOCUMENT_TOO_LARGE);
 
 /** Create input. Totals are never accepted: the server prices every line. */

@@ -6,6 +6,7 @@ const editor: Omit<DevPage, "path"> = {
   files: [
     { path: "src/modules/quotes/client/QuoteEditorPage.tsx", note: "The editor" },
     { path: "src/app/components/LineItemsEditor.tsx", note: "Shared line items editor" },
+    { path: "src/app/components/ProductCombobox.tsx", note: "Product suggestions in Description" },
     { path: "src/shared/lines.ts", note: "Line and total maths (cents, bps)" },
     { path: "src/modules/quotes/server/service.ts", note: "Server-side totals and saving" },
   ],

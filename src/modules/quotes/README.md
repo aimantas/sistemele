@@ -42,6 +42,11 @@ visible everywhere while the row stays `sent`.
 - Money is integer cents, VAT and discounts are basis points. The server prices
   every line with `priceLines` from `src/shared/lines.ts`; any totals a client
   sends are ignored.
+- The editor (`src/app/components/LineItemsEditor.tsx`, shared with invoices)
+  reads numbers as people type them: `2.5`, `2,5`, `1,500.40`, `1 500,40`. A
+  number it cannot read is `null`, shows a message under its field and blocks
+  saving: the page sends lines only when `lines.every(lineReady)`. A message
+  from the server stays under its field until the value changes.
 
 ## Tables (`migrations/0004_quotes.sql`)
 

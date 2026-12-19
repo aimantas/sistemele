@@ -18,4 +18,5 @@ export { Skeleton } from "./skeleton";
 export { ConfirmDialog, Dialog } from "./modal";
 export { DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogRoot, DialogTitle, DialogTrigger } from "./dialog";
 export { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from "./sheet";
+export { NumberInput, type NumberInputProps } from "./number-input";
 export { MoneyInput } from "./money-input";
