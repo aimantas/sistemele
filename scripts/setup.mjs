@@ -21,7 +21,9 @@ const LOCAL_VARS = `# Local development values (git-ignored). Created by npm run
 APP_ENV=development
 APP_URL=http://localhost:5173
 EMAIL_FROM=Sistemele <onboarding@resend.dev>
-# Optional Cloudflare Turnstile secret for the public contact form.
+# Optional Cloudflare Turnstile check on the public contact form; it needs both keys.
+# Keys for local tests: https://developers.cloudflare.com/turnstile/troubleshooting/testing/
+# TURNSTILE_SITE_KEY=
 TURNSTILE_SECRET_KEY=
 # "1" turns this into a public demo: one-click sign-in, no email, data reset by the Cron Trigger.
 DEMO_MODE=

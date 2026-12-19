@@ -55,8 +55,8 @@ curl -X POST https://your-domain/api/public/crm/inquiries \
 
 ## Request protection
 
-- **Headers**: `nosniff`, `Referrer-Policy`, `Permissions-Policy`; in non-development environments HSTS and a strict CSP on HTML (`script-src 'self'`, `frame-ancestors 'none'`, `form-action 'self'`).
-- **Public endpoints** validate with Zod, rate-limit per IP, use a honeypot field, and optionally Cloudflare Turnstile (`TURNSTILE_SECRET_KEY`). The contact form answers the same for new and known addresses, so it never reveals who is in the CRM.
+- **Headers**: `nosniff`, `Referrer-Policy`, `Permissions-Policy`; in non-development environments HSTS and a strict CSP on HTML (`script-src` allows this site and Cloudflare Turnstile, `frame-ancestors 'none'`, `form-action 'self'`).
+- **Public endpoints** validate with Zod, rate-limit per IP, use a honeypot field, and optionally Cloudflare Turnstile (on when both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are set). The contact form answers the same for new and known addresses, so it never reveals who is in the CRM.
 - **Email caps**: 100 emails an hour per signed-in person, 300 an hour for automatic emails (such as website-form notifications); sign-in links have their own limits. Line breaks never reach a subject.
 - **SVG logos** are only shown through `<img>` and served with a sandboxing CSP; the upload also refuses namespaced elements, encoded attributes, `@import` and CDATA.
 - **Private document links** (`/q/:token`, `/i/:token`) use 256-bit random tokens stored hashed; re-sending rotates the token; pages are `noindex` and `Cache-Control: private, no-store`.
@@ -107,7 +107,7 @@ Known limits, accepted for now:
 - [ ] Remove addresses from `ADMIN_EMAILS` once owners exist.
 - [ ] Never put `DEMO_MODE` on a production Worker, and never give a demo environment your production `database_id`.
 - [ ] Resend key with sending access only; Cloudflare API tokens scoped to the minimum.
-- [ ] Turnstile on public forms if you get spam.
+- [ ] Turnstile on the contact form if you get spam: [both keys](deployment.md#anti-spam-check-on-the-contact-form).
 - [ ] Separate D1 databases for preview and production.
 - [ ] Review Settings → Audit log and revoke unused API tokens regularly.
 - [ ] Enable Cloudflare WAF/bot rules on the zone for public endpoints if traffic grows.

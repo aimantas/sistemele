@@ -20,7 +20,15 @@ const wrangler = read("wrangler.jsonc");
 if (wrangler.includes("00000000-0000-0000-0000-000000000000")) warnings.push("D1 database_id is the placeholder (fine locally; run `npm run setup:cloudflare` before deploying)");
 if (wrangler.includes("sistemele.example.com")) warnings.push("vars.APP_URL is the example origin; leave it empty or set your domain");
 if (/"ADMIN_EMAILS":/u.test(wrangler.replace(/"env":[\s\S]*$/u, ""))) warnings.push("ADMIN_EMAILS is in vars; make it a secret (npx wrangler secret put ADMIN_EMAILS)");
-if (/(TURNSTILE_SECRET_KEY|DEMO_MODE|APP_ENV|APP_URL)=/u.test(readFileSync(".dev.vars.example", "utf8"))) warnings.push(".dev.vars.example should list secrets only; the Deploy to Cloudflare button asks for every entry");
+if (/(TURNSTILE_SITE_KEY|TURNSTILE_SECRET_KEY|DEMO_MODE|APP_ENV|APP_URL)=/u.test(readFileSync(".dev.vars.example", "utf8"))) warnings.push(".dev.vars.example should list secrets only; the Deploy to Cloudflare button asks for every entry");
+
+// Turnstile needs both keys. Local values in .dev.vars win over vars; a deployed secret is not visible from here.
+const devVars = read(".dev.vars");
+const localVar = (name) => devVars.match(new RegExp(`^${name}[ \\t]*=[ \\t]*["']?([^"'#\\n]*)`, "mu"))?.[1].trim();
+const siteKey = localVar("TURNSTILE_SITE_KEY") ?? wrangler.replace(/"env":[\s\S]*$/u, "").match(/^\s*"TURNSTILE_SITE_KEY":\s*"([^"]*)"/mu)?.[1];
+const secretKey = localVar("TURNSTILE_SECRET_KEY");
+if (secretKey && !siteKey) warnings.push("TURNSTILE_SECRET_KEY is set without TURNSTILE_SITE_KEY: the contact form has no anti-spam check. Add the site key to vars in wrangler.jsonc");
+if (siteKey && !secretKey) warnings.push("TURNSTILE_SITE_KEY is set, but .dev.vars has no TURNSTILE_SECRET_KEY: the contact form has no anti-spam check here. Production needs the secret too (npx wrangler secret put TURNSTILE_SECRET_KEY)");
 
 // Migrations
 const migrations = readdirSync("migrations").filter((f) => f.endsWith(".sql")).sort();

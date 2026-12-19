@@ -3,7 +3,8 @@
 Public pages are React components rendered to HTML on the Worker
 (`renderPage` in `src/worker/site/render.tsx`). They ship no JavaScript, inline
 their CSS, and are cached at the edge for 5 minutes with
-stale-while-revalidate.
+stale-while-revalidate. One exception: `/contact` loads Cloudflare's Turnstile
+script while the anti-spam check is on (both keys set, see `deployment.md`).
 
 ## "Edit this page"
 

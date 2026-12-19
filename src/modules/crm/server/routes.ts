@@ -1,10 +1,12 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { getContext } from "@/worker/context";
 import type { AppEnv } from "@/worker/env";
+import { toErrorBody } from "@/worker/lib/errors";
 import { clientAddressKey, enforceRateLimit } from "@/worker/lib/rate-limit";
 import { readJson, readQuery } from "@/worker/lib/validate";
-import { verifyTurnstile } from "@/worker/lib/turnstile";
+import { turnstileKeys, verifyTurnstile } from "@/worker/lib/turnstile";
+import { renderContactForm } from "@/worker/site/contact";
 import { DEAL_STATUSES, inquirySchema, LEAD_FILTERS } from "../shared/schema";
 import * as leads from "./leads";
 import * as crm from "./service";
@@ -69,27 +71,47 @@ export const crmApi = new Hono<AppEnv>()
     return c.json({ ok: true });
   });
 
+function isFormPost(c: Context<AppEnv>): boolean {
+  const type = c.req.header("content-type") ?? "";
+  return type.includes("application/x-www-form-urlencoded") || type.includes("multipart/form-data");
+}
+
+/**
+ * The posted text fields; a body that cannot be read counts as empty. Browsers
+ * send a line break as two characters but count it as one for maxlength.
+ */
+async function readForm(c: Context<AppEnv>): Promise<Record<string, string>> {
+  const form = await c.req.formData().catch(() => new FormData());
+  return Object.fromEntries([...form.entries()].flatMap(([name, value]) => (typeof value === "string" ? [[name, value.replace(/\r\n/gu, "\n")]] : [])));
+}
+
 /**
  * Mounted at /api/public/crm. The website form posts here as a normal HTML
- * form (303 redirect back to /contact) or as JSON (for agents and custom sites).
- * Each request becomes a lead.
+ * form: an accepted message redirects (303) to the thank-you page, a refused
+ * one gets the form back with the visitor's text and what to fix. Agents and
+ * custom sites post JSON and get JSON. Each message becomes a lead.
  */
-export const crmPublicApi = new Hono<AppEnv>().post("/inquiries", async (c) => {
-  const ctx = getContext(c);
-  const isForm = (c.req.header("content-type") ?? "").includes("application/x-www-form-urlencoded") || (c.req.header("content-type") ?? "").includes("multipart/form-data");
-  const address = c.req.header("cf-connecting-ip");
-  try {
-    await enforceRateLimit(ctx.db, `inquiry:${clientAddressKey(address)}`, 5, 3600);
-    const raw = isForm ? Object.fromEntries((await c.req.formData()).entries()) : await readJson(c, z.record(z.string(), z.unknown()));
-    const input = inquirySchema.parse({ ...raw, turnstileToken: raw["cf-turnstile-response"] ?? raw.turnstileToken });
-    await verifyTurnstile(c.env, input.turnstileToken, address ?? "");
-    await leads.createInquiry(ctx, input);
-    // The same answer for a new or an existing lead: the response never says
-    // whether an email address is already in the CRM.
-    return isForm ? c.redirect("/contact?sent=1", 303) : c.json({ ok: true }, 201);
-  } catch (error) {
-    if (!isForm) throw error;
-    const code = error instanceof Error && "code" in error && error.code === "rate_limited" ? "rate_limited" : "invalid";
-    return c.redirect(`/contact?error=${code}`, 303);
-  }
-});
+export const crmPublicApi = new Hono<AppEnv>()
+  // A refused form is shown at this address; opening it again leads back to the form.
+  .get("/inquiries", (c) => c.redirect("/contact"))
+  .post("/inquiries", async (c) => {
+    const ctx = getContext(c);
+    const address = c.req.header("cf-connecting-ip");
+    const turnstile = turnstileKeys(c.env);
+    const form = isFormPost(c) ? await readForm(c) : null;
+    try {
+      await enforceRateLimit(ctx.db, `inquiry:${clientAddressKey(address)}`, 5, 3600);
+      const raw = form ?? (await readJson(c, z.record(z.string(), z.unknown())));
+      const input = inquirySchema.parse({ ...raw, turnstileToken: raw["cf-turnstile-response"] ?? raw.turnstileToken });
+      await verifyTurnstile(turnstile, input.turnstileToken, address ?? "");
+      await leads.createInquiry(ctx, input);
+      // The same answer for a new or an existing lead: the response never says
+      // whether an email address is already in the CRM.
+      return form ? c.redirect("/contact?sent=1", 303) : c.json({ ok: true }, 201);
+    } catch (error) {
+      if (!form) throw error;
+      const { status, body } = toErrorBody(error);
+      if (status >= 500) console.error("[sistemele] unhandled error", error);
+      return renderContactForm(c, { turnstile, refused: { status: status === 429 ? 429 : status >= 500 ? 500 : 422, values: form, errors: body.error.issues ?? {} } });
+    }
+  });

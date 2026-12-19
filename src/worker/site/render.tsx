@@ -75,7 +75,7 @@ export interface RenderPageOptions {
   body: ReactNode;
   /** Plain Markdown version of the page for agents (Accept: text/markdown). */
   markdown?: string;
-  status?: 200 | 404 | 410;
+  status?: 200 | 404 | 410 | 422 | 429 | 500;
   /** Where the page comes from; shown as "Edit this page" on the demo and in local development. */
   edit?: EditHint;
 }
@@ -106,7 +106,8 @@ export async function renderPage(c: Context<AppEnv>, options: RenderPageOptions)
       logoMark={logoIsMark(branding.logoSvg)}
       edit={options.edit && (isDemo(c.env) || isDevelopment(c.env)) ? options.edit : undefined}
       links={links}
-      currentPath={new URL(c.req.url).pathname}
+      // The page's address, not the request's: a refused contact form is answered where it was posted, under /api.
+      currentPath={options.meta.path.split("?")[0]}
       demo={isDemo(c.env)}
     >
       {options.body}

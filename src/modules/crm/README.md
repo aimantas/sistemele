@@ -8,8 +8,18 @@ messages arrive as leads. The reference implementation for every other module.
 | --- | --- |
 | Tables | `leads`, `contacts`, `deals`, `pipeline_stages`, `activities` (`migrations/0002_crm.sql`, `0007_crm_leads_stages.sql`) |
 | Requires | — |
-| Public | `POST /api/public/crm/inquiries` (HTML form → 303, or JSON → 201 `{ ok: true }`), used by `/contact` |
+| Public | `POST /api/public/crm/inquiries`: the form on `/contact`, or JSON (see Contact form) |
 | Server files | `server/leads.ts` (leads, inquiries), `server/service.ts` (contacts, deals, timeline), `server/stages.ts` (pipeline stages) |
+
+## Contact form
+
+The page is `src/worker/site/contact.tsx`; the rules and the sentences it shows
+are `inquirySchema` in `shared/schema.ts`.
+
+| Posted as | Accepted | Refused |
+| --- | --- | --- |
+| HTML form | `303` to `/contact?sent=1`, a thank-you page without the form, so a reload sends nothing | The form again with everything the visitor typed, a sentence under each wrong field and a summary that links to the first: `422`, `429` after 5 tries in an hour, `500` when the server fails |
+| JSON | `201` `{ ok: true }` | JSON errors with `error.issues`: `422`, `429`, `400` without a Turnstile token while that check is on |
 
 ## Lead → customer
 

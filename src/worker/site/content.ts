@@ -15,7 +15,8 @@ export const siteContent = {
     title: "Contact us",
     description: "Send a message with what you need. We reply by email.",
     lead: "Tell us what you need. Quantities, sizes and dates help us answer the first time.",
-    success: "Thank you. Your message is in. We reply by email.",
+    sentTitle: "Message sent",
+    success: "Thank you. We reply by email.",
   },
   privacy: {
     title: "Privacy policy",

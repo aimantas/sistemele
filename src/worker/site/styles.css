@@ -162,7 +162,8 @@ code { font-family: var(--font-mono); font-size: 0.875em; }
 
 /* Forms (shadcn input, textarea) */
 .form { display: grid; gap: 18px; margin-top: 28px; }
-.form label { display: grid; gap: 8px; font-size: 0.875rem; font-weight: 500; }
+.field { display: grid; gap: 8px; }
+.form label { font-size: 0.875rem; font-weight: 500; }
 .form label .muted { font-weight: 400; }
 .form input, .form textarea {
   font: inherit; font-size: 0.9375rem; font-weight: 400; padding: 8px 12px; min-height: 40px; width: 100%;
@@ -170,12 +171,24 @@ code { font-family: var(--font-mono); font-size: 0.875em; }
   box-shadow: var(--shadow-xs); transition: border-color 0.15s, box-shadow 0.15s;
 }
 .form input:focus-visible, .form textarea:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 45%, transparent); }
+.form [aria-invalid="true"], .form [aria-invalid="true"]:focus-visible { border-color: var(--destructive); }
+.form [aria-invalid="true"]:focus-visible { box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 20%, transparent); }
+.field-error { margin: 0; font-size: 0.875rem; color: var(--destructive); }
+/* Room for the sticky header and the label above a field the error summary links to. */
+.form :target { scroll-margin-top: 140px; }
 .form textarea { resize: vertical; min-height: 140px; }
+/* Turnstile is 65px high and at least 300px wide: keep its place while the script loads, and let it use the page margin on a 320px screen. */
+.cf-turnstile { min-height: 65px; line-height: 0; margin-inline: min(0px, calc((100% - 300px) / 2)); }
 .form .button { justify-self: start; }
 .trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 .notice { padding: 12px 16px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--card); font-size: 0.9375rem; }
 .notice.success { border-color: color-mix(in oklab, var(--success) 35%, transparent); background: color-mix(in oklab, var(--success) 8%, var(--card)); color: var(--success); }
 .notice.error { border-color: color-mix(in oklab, var(--destructive) 35%, transparent); background: color-mix(in oklab, var(--destructive) 8%, var(--card)); color: var(--destructive); }
+.notice > p { margin: 0; }
+.notice.error a { color: inherit; }
+/* The link to the first problem moves to the next line whole instead of breaking in the middle. */
+.notice.error a[href^="#"] { display: inline-block; }
+.notice[tabindex]:focus-visible { outline: none; }
 
 /* Documents (quote and invoice links) */
 .doc { background: var(--card); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); padding: clamp(20px, 4vw, 44px); box-shadow: var(--shadow-sm); }

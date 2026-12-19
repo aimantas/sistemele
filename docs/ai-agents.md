@@ -121,9 +121,10 @@ curl -X POST https://your-domain/api/public/crm/inquiries \
 ```
 
 It answers `201`. `422` lists the fields to fix in `error.issues`; `429` means
-more than 5 messages in an hour from one address. With Turnstile on
-(`TURNSTILE_SECRET_KEY`), a message also needs a Turnstile token, so a script
-gets `400`.
+more than 5 tries in an hour from one address. With Turnstile on
+(`TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`), a message also needs a
+Turnstile token, so a script gets `400`. Send JSON: a form post to the same
+address is the website's own form and gets a web page back.
 
 A customer's agent answers a quote the same way:
 `POST /api/public/quotes/<token>/accept` or `/decline`, with the token from

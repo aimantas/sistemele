@@ -134,9 +134,11 @@ and is built from the kit.
 The public site is server-rendered HTML with inline CSS and no client
 JavaScript, so it cannot use the React kit. It uses the same tokens and mirrors
 the kit in plain classes: `.button` / `.button.primary`, `.card`, `.badge`,
-`.form` inputs, `.notice`, `.code` and `.terminal`, `.window`. The starter home
-adds `.lp-*` classes (hero, logo strip, steps, feature rows, module index).
-Keep new site classes in `src/worker/site/styles.css` and reuse the tokens.
+`.form` with one `.field` per input, `.notice`, `.code` and `.terminal`,
+`.window`. As with `Field` in the kit, a wrong input gets `aria-invalid` and a
+sentence under it (`.field-error`). The starter home adds `.lp-*` classes
+(hero, logo strip, steps, feature rows, module index). Keep new site classes in
+`src/worker/site/styles.css` and reuse the tokens.
 
 ## Rules
 

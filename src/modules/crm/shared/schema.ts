@@ -259,14 +259,20 @@ export interface TeamMember {
   email: string;
 }
 
-/** Public contact form; each message becomes a lead. `website` is a honeypot and must stay empty. */
+const INQUIRY_EMAIL = "Enter a valid email, like name@company.com.";
+
+/**
+ * Public contact form; each message becomes a lead. The form shows these
+ * sentences under the fields and the first one in its summary, so each names
+ * its field. `website` is a honeypot and must stay empty.
+ */
 export const inquirySchema = z.object({
-  name: text(120).min(1),
-  email: z.email().max(254),
-  phone: text(50).default(""),
-  company: text(200).default(""),
-  message: text(5000).min(1),
-  website: z.string().max(0).optional().default(""),
+  name: z.string("Enter your name.").trim().min(1, "Enter your name.").max(120, "Shorten your name to 120 characters."),
+  email: z.email(INQUIRY_EMAIL).max(254, INQUIRY_EMAIL),
+  phone: z.string().trim().max(50, "Shorten the phone number to 50 characters.").default(""),
+  company: z.string().trim().max(200, "Shorten the company name to 200 characters.").default(""),
+  message: z.string("Write what you need.").trim().min(1, "Write what you need.").max(5000, "Shorten your message to 5,000 characters."),
+  website: z.string().max(0, "Leave this field empty.").optional().default(""),
   turnstileToken: z.string().max(4096).optional(),
 });
 export type InquiryInput = z.input<typeof inquirySchema>;
