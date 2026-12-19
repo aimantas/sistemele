@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { EmailOutcome } from "@/shared/api";
 import { DOCUMENT_TOO_LARGE, lineInputSchema, withinDocumentLimit, type PartySnapshot, type StoredLine } from "@/shared/lines";
 import type { VatGroup } from "@/shared/money";
 
@@ -110,5 +111,8 @@ export interface QuoteSendResult {
   quote: QuoteDetail;
   /** The customer link. Shown once: only its hash is stored. */
   publicUrl: string;
-  emailStatus: "sent" | "logged" | "failed";
+  /** The quote is sent whatever this says. */
+  email: EmailOutcome;
+  /** The outcome in words: sent, or marked sent without an email and why. */
+  summary: string;
 }

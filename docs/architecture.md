@@ -36,7 +36,8 @@ route, the MCP tool, event handlers and tests:
 | `audit(entry)` | Appends to `audit_log`. |
 | `emit(event, payload)` | Records a delivery per handling module, then calls each handler in module order. Errors are logged, audited and retried by the Cron Trigger, never thrown back. |
 | `business()` | Seller profile from Settings (cached per request). |
-| `sendEmail(email)` | Resend, or console in development; always logged. |
+| `emailCapReached()` | True when this person's hourly email cap is used up. Ask before a write that ends in an email. |
+| `sendEmail(email)` | Resend, or console in development; always logged. Returns the status and, if it was not sent, the reason. See [email.md](email.md). |
 | `waitUntil(promise)` | Work after the response (emails). |
 
 ## Modules

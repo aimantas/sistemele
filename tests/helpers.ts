@@ -2,9 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Miniflare } from "miniflare";
 import { serverModules } from "@/modules/server";
-import type { ServerModule } from "@/modules/types.server";
+import type { ModuleContext, ServerModule } from "@/modules/types.server";
 import { createApp } from "@/worker/app";
 import type { Env } from "@/worker/env";
+import { Db } from "@/worker/lib/db";
 
 /**
  * Test harness: a real D1 database (Miniflare, in memory) with every
@@ -125,6 +126,24 @@ export async function createTestApp(options: { modules?: ServerModule[]; env?: P
 /** Adds a user directly in the database (for role tests). */
 export async function addUser(t: TestApp, email: string, role: "owner" | "admin" | "member"): Promise<void> {
   await t.db.prepare("INSERT INTO users (id, email, name, role) VALUES (?, ?, ?, ?)").bind(`usr_${email}`, email, email.split("@")[0], role).run();
+}
+
+/**
+ * A context where something else gets in between a service's checks and its
+ * write: `between` runs once, right before the service's first `db.run` or
+ * `db.batch`. The write is safe only if its SQL repeats the checks.
+ */
+export function raceBeforeWrite(ctx: ModuleContext, between: () => Promise<unknown>): ModuleContext {
+  let raced = false;
+  const race = async () => {
+    if (raced) return;
+    raced = true;
+    await between();
+  };
+  const db = new Db(ctx.db.d1);
+  db.run = async (...args) => (await race(), ctx.db.run(...args));
+  db.batch = async (...args) => (await race(), ctx.db.batch(...args));
+  return { ...ctx, db };
 }
 
 export async function json<T = Record<string, unknown>>(response: Response): Promise<T> {

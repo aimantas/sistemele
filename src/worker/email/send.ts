@@ -1,6 +1,8 @@
+import type { EmailOutcome } from "@/shared/api";
 import { newId } from "@/shared/ids";
 import { isDemo, isDevelopment, type Env } from "../env";
 import type { Db } from "../lib/db";
+import { AppError } from "../lib/errors";
 import type { RenderedEmail } from "./layout";
 
 export interface OutgoingEmail extends RenderedEmail {
@@ -12,7 +14,15 @@ export interface OutgoingEmail extends RenderedEmail {
   related?: { type: string; id: string };
 }
 
-export type EmailStatus = "sent" | "logged" | "failed";
+export type EmailStatus = EmailOutcome["status"];
+
+export interface EmailResult extends EmailOutcome {
+  /** The email_log row; empty when the email was stopped before it got there. */
+  id: string;
+}
+
+/** The reason given when the hourly cap in ctx.sendEmail stops a person's email. */
+export const EMAIL_CAP_REASON = "You have sent a lot of email in the last hour.";
 
 /** True when email can really be sent. A demo never sends email, even with a key. */
 export function emailConfigured(env: Pick<Env, "RESEND_API_KEY" | "DEMO_MODE" | "APP_ENV">): boolean {
@@ -26,11 +36,13 @@ export function emailConfigured(env: Pick<Env, "RESEND_API_KEY" | "DEMO_MODE" | 
  * the body (which can hold sign-in and document links) printed to the console;
  * a deployed Worker's logs never contain it.
  * Every attempt is written to email_log. Callers decide whether a failure
- * is fatal; this function never throws for provider errors.
+ * is fatal; this function never throws, not even when that log cannot be
+ * written, because by then the email may be out.
  */
-export async function sendEmail(env: Env, db: Db, email: OutgoingEmail): Promise<{ status: EmailStatus; id: string }> {
+export async function sendEmail(env: Env, db: Db, email: OutgoingEmail): Promise<EmailResult> {
   const id = newId("eml");
   let status: EmailStatus = "logged";
+  let reason: string | undefined;
   let providerId: string | null = null;
   let error: string | null = null;
 
@@ -39,6 +51,7 @@ export async function sendEmail(env: Env, db: Db, email: OutgoingEmail): Promise
   const subject = email.subject.replace(/[\u0000-\u001f\u007f]+/gu, " ").trim();
 
   if (!emailConfigured(env)) {
+    reason = isDemo(env) ? "This demo never sends email." : "Email delivery is not set up.";
     if (isDevelopment(env)) console.info(`[email:${email.template}] to=${email.to} subject="${subject}"\n${email.text}`);
     else console.info(`[email:${email.template}] not sent: RESEND_API_KEY is not set`);
   } else {
@@ -63,18 +76,33 @@ export async function sendEmail(env: Env, db: Db, email: OutgoingEmail): Promise
       } else {
         status = "failed";
         error = `${response.status} ${body.message ?? "Resend rejected the email"}`.slice(0, 500);
+        reason = `The email service refused it (${error}).`;
       }
     } catch (cause) {
       status = "failed";
       error = cause instanceof Error ? cause.message.slice(0, 500) : "Network error";
+      reason = "The email service could not be reached.";
     }
   }
 
-  await db.run(
-    `INSERT INTO email_log (id, to_address, subject, template, status, provider_id, error, related_type, related_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, email.to, subject, email.template, status, providerId, error, email.related?.type ?? null, email.related?.id ?? null],
-  );
+  await db
+    .run(
+      `INSERT INTO email_log (id, to_address, subject, template, status, provider_id, error, related_type, related_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, email.to, subject, email.template, status, providerId, error, email.related?.type ?? null, email.related?.id ?? null],
+    )
+    .catch((cause: unknown) => console.error(`[email:${email.template}] ${status}, but not written to the email log`, cause));
   if (status === "failed") console.error(`[email:${email.template}] failed: ${error}`);
-  return { status, id };
+  return { status, id, reason };
+}
+
+/**
+ * For an email that follows a saved change: `ctx.sendEmail(email).catch(emailFailure)`.
+ * The change stands whatever happens to the email, so the caller reports the
+ * failure in its result instead of throwing.
+ */
+export function emailFailure(error: unknown): EmailResult {
+  const capped = error instanceof AppError && error.code === "rate_limited";
+  if (!capped) console.error("[email] not sent", error);
+  return { status: "failed", id: "", reason: capped ? EMAIL_CAP_REASON : "Something went wrong while sending it." };
 }

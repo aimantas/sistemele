@@ -10,6 +10,10 @@ with `fetch` — no SDK. Every attempt is written to `email_log`
 | `RESEND_API_KEY` missing | Not sent, status `logged`. In development the email is printed to the terminal and local sign-in links also appear on the sign-in screen; a deployed Worker logs only that it was not sent (bodies hold sign-in and document links). |
 | Resend accepts | Status `sent`, provider id stored. |
 | Resend rejects / network error | Status `failed` with the error. The calling action still succeeds unless the caller decides otherwise. |
+| More than 100 emails in an hour by one person (300 for automatic ones) | Not sent and not in `email_log`. `ctx.sendEmail()` throws a 429 for a signed-in person and returns `failed` for automatic email. Sign-in links do not count. |
+
+The result is `{ status, id, reason? }`. `reason` is a sentence for the person
+who sent the email ("Email delivery is not set up.").
 
 ## Setup
 
@@ -52,3 +56,22 @@ ctx.waitUntil(ctx.sendEmail({ to, subject: "Booking confirmed", template: "booki
 `renderEmail` escapes all text, produces table-based HTML that survives
 Outlook, and a plain-text part. Keep emails short: what happened, what to do,
 one button.
+
+## Email after a change
+
+When an action saves something and then emails it, the email must not turn the
+saved change into an error. Do what can fail first, write, then send:
+
+```ts
+if (await ctx.emailCapReached()) throw tooManyRequests(`${EMAIL_CAP_REASON} Nothing was changed. Try again later.`);
+const content = renderEmail({ … });
+// … write, ctx.audit, ctx.emit …
+const { status, reason } = await ctx.sendEmail({ to, subject, template, ...content }).catch(emailFailure);
+return { booking, email: { status, reason } };
+```
+
+`ctx.sendEmail()` only throws before the email goes out, at the cap or when the
+database does not answer. `emailFailure` (`src/worker/email/send.ts`) turns that
+into a `failed` result with a reason. Show the person both halves: what was
+saved, and that the email was not sent and why. `sendQuote` in
+`src/modules/quotes/server/service.ts` is the example.

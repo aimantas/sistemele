@@ -14,6 +14,14 @@ export interface Page<T> {
   total: number;
 }
 
+/** What became of the email an action sends. The action itself is saved either way. */
+export interface EmailOutcome {
+  /** `logged`: this installation does not send email, so it is only in the email log. */
+  status: "sent" | "logged" | "failed";
+  /** Why it was not sent, as a sentence for the person who sent it. */
+  reason?: string;
+}
+
 export interface SearchResult {
   module: string;
   type: string;

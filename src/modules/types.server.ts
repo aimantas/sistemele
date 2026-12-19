@@ -4,7 +4,7 @@ import type { z } from "zod";
 import type { SearchResult } from "@/shared/api";
 import type { Role, SessionUser } from "@/shared/auth";
 import type { BusinessProfile } from "@/shared/business";
-import type { OutgoingEmail, EmailStatus } from "@/worker/email/send";
+import type { EmailResult, OutgoingEmail } from "@/worker/email/send";
 import type { AppEnv, Env } from "@/worker/env";
 import type { Db } from "@/worker/lib/db";
 import type { EventName, SistemeleEvents } from "./events";
@@ -35,7 +35,10 @@ export interface ModuleContext {
   audit(entry: AuditEntry): Promise<void>;
   emit<E extends EventName>(event: E, payload: SistemeleEvents[E]): Promise<void>;
   business(): Promise<BusinessProfile>;
-  sendEmail(email: OutgoingEmail): Promise<{ status: EmailStatus; id: string }>;
+  /** True when this person's hourly email cap is used up. Ask before a write that ends in an email. */
+  emailCapReached(): Promise<boolean>;
+  /** Throws 429 at that cap. After a write, add `.catch(emailFailure)` (src/worker/email/send.ts). */
+  sendEmail(email: OutgoingEmail): Promise<EmailResult>;
   /** Run work after the response is sent (Cloudflare `waitUntil`). */
   waitUntil(promise: Promise<unknown>): void;
 }

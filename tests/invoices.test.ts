@@ -169,6 +169,22 @@ describe("drafts", () => {
     expect(missing.status).toBe(422);
   });
 
+  it("refuses unknown products on their line", async () => {
+    const draft = await createDraft();
+    const wrong = (productId: string) => [lines[0], { ...lines[1], productId }];
+    const responses = [
+      await t.request("/api/invoices", { method: "POST", cookie: owner, json: { contactId: customer.id, lines: wrong("prd_missing") } }),
+      await t.request("/api/invoices", { method: "POST", cookie: owner, json: { contactId: customer.id, lines: wrong("") } }),
+      await t.request(`/api/invoices/${draft.id}`, { method: "PATCH", cookie: owner, json: { notes: "Changed", lines: wrong("prd_missing") } }),
+    ];
+    for (const response of responses) {
+      expect(response.status).toBe(422);
+      expect((await json<{ error: { issues: Record<string, string> } }>(response)).error.issues).toEqual({ "lines.1.productId": "This product does not exist." });
+    }
+    expect(await json<InvoiceDetail>(await t.request(`/api/invoices/${draft.id}`, { cookie: owner }))).toEqual(draft);
+    await t.request(`/api/invoices/${draft.id}`, { method: "DELETE", cookie: owner });
+  });
+
   it("changes only the fields a PATCH sends", async () => {
     const draft = await createDraft({ notes: "Keep me", dueDate: addDays(today, 20) });
     const patched = await json<InvoiceDetail>(await t.request(`/api/invoices/${draft.id}`, { method: "PATCH", cookie: owner, json: { dueDate: addDays(today, 25) } }));

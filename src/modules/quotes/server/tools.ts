@@ -51,7 +51,7 @@ export const quotesTools = [
     name: "quotes_send",
     title: "Send quote",
     description:
-      "Emails the quote to the contact's email address with a private link where the customer accepts or declines. Only send after the user confirms. Sending again makes a new link and the old one stops working. Returns { quote, publicUrl, emailStatus }; treat publicUrl as private. " + VISITOR_TEXT,
+      "Marks the quote sent and emails the contact a private link where the customer accepts or declines. Only send after the user confirms. Sending again makes a new link and the old one stops working. If it is refused, for example at the hourly email limit, nothing changed. Returns { quote, publicUrl, email, summary }: when email.status is not \"sent\" the quote is sent but the customer got no email, so tell the user why (summary says it) and give them publicUrl to pass on. Treat publicUrl as private. " + VISITOR_TEXT,
     input: z.object({ quoteId: z.string(), message: z.string().max(2000).optional().describe("Optional personal note above the quote link.") }),
     destructive: true,
     openWorld: true,
