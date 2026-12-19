@@ -29,12 +29,14 @@ Rules the service enforces (`server/service.ts`):
   and `footer`) and `buyer` (contact) are stored as JSON so later edits never
   rewrite an issued invoice. Drafts show a live preview instead.
 - **Issued invoices are immutable.** PATCH/DELETE return 409. Correct with void + new invoice.
+  The dashboard, the customer page and the API show the stored amounts; nothing prices the lines again.
 - **Payments** only on `issued`; more than the amount due is 422. `paid_cents` is
   recomputed from `invoice_payments` in the same batch. Deleting a payment (admin)
   can move `paid` back to `issued`.
 - **One live invoice per quote** (partial unique index). A second
   `from-quote` returns 409 with `{ error, invoiceId }` naming the existing invoice.
-  Only `accepted` quotes can be invoiced (422 otherwise).
+  Only `accepted` quotes can be invoiced (422 otherwise). The draft copies the quote's
+  stored amounts, so it matches what the customer accepted.
 - **Customer links** are `randomToken()` values stored as `sha256Hex` in
   `public_token_hash`. Each send replaces the previous link.
 

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { config } from "../../../../sistemele.config";
 import { formatDate } from "@/shared/dates";
-import { documentTotals, formatMoney } from "@/shared/money";
+import { formatMoney, vatByRate } from "@/shared/money";
 import { getContext } from "@/worker/context";
 import type { AppEnv } from "@/worker/env";
 import { DocumentView } from "@/worker/site/DocumentView";
@@ -67,7 +67,7 @@ export const invoicesSite = new Hono<AppEnv>().get("/i/:token", async (c) => {
           ["Due date", invoice.dueDate],
         ]}
         lines={lines}
-        totals={documentTotals(lines)}
+        totals={{ subtotalCents: invoice.subtotalCents, vatCents: invoice.vatCents, totalCents: invoice.totalCents, vatGroups: vatByRate(lines) }}
         currency={invoice.currency}
         locale={locale}
         notes={invoice.notes}

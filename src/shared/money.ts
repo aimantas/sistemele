@@ -27,25 +27,44 @@ export interface DocumentTotals {
   vatGroups: VatGroup[];
 }
 
-/** Net amount of one line after discount, rounded to whole cents. */
-export function lineSubtotalCents(line: PricedLine): number {
-  const gross = line.quantity * line.unitPriceCents;
-  const discount = (gross * (line.discountBps ?? 0)) / 10_000;
-  return Math.round(gross - discount);
+/**
+ * Multiplies whole numbers, divides once and rounds once: half a cent goes up
+ * (a minus amount mirrors a plus amount). BigInt, because the largest line is
+ * 1e23 before the division, far above Number.MAX_SAFE_INTEGER.
+ */
+function exactCents(factors: readonly number[], divisor: bigint): number {
+  // The editor previews what is being typed, and BigInt(Infinity) would throw.
+  if (!factors.every(Number.isFinite)) return NaN;
+  const product = factors.reduce((total, factor) => total * BigInt(factor), 1n);
+  const half = divisor / 2n;
+  return Number((product < 0n ? product - half : product + half) / divisor);
 }
 
-/** VAT is rounded once per rate group, as most EU invoicing rules expect. */
-export function documentTotals(lines: readonly PricedLine[]): DocumentTotals {
+/**
+ * Net amount of one line after discount, rounded to whole cents. Quantities
+ * have at most 4 decimals (`lineInputSchema`), so ten-thousandths are whole.
+ */
+export function lineSubtotalCents(line: PricedLine): number {
+  return exactCents([Math.round(line.quantity * 10_000), line.unitPriceCents, 10_000 - (line.discountBps ?? 0)], 100_000_000n);
+}
+
+/**
+ * VAT for lines that are already priced, such as those of a stored document.
+ * Rounded once per rate group, as most EU invoicing rules expect.
+ */
+export function vatByRate(lines: ReadonlyArray<{ vatRateBps: number; subtotalCents: number }>): VatGroup[] {
   const groups = new Map<number, number>();
-  let subtotalCents = 0;
-  for (const line of lines) {
-    const subtotal = lineSubtotalCents(line);
-    subtotalCents += subtotal;
-    groups.set(line.vatRateBps, (groups.get(line.vatRateBps) ?? 0) + subtotal);
-  }
-  const vatGroups = [...groups.entries()]
+  for (const line of lines) groups.set(line.vatRateBps, (groups.get(line.vatRateBps) ?? 0) + line.subtotalCents);
+  return [...groups.entries()]
     .sort(([a], [b]) => b - a)
-    .map(([rateBps, baseCents]) => ({ rateBps, baseCents, vatCents: Math.round((baseCents * rateBps) / 10_000) }));
+    .map(([rateBps, baseCents]) => ({ rateBps, baseCents, vatCents: exactCents([baseCents, rateBps], 10_000n) }));
+}
+
+/** Prices lines. Not for showing a saved document: that has its own stored amounts. */
+export function documentTotals(lines: readonly PricedLine[]): DocumentTotals {
+  const priced = lines.map((line) => ({ vatRateBps: line.vatRateBps, subtotalCents: lineSubtotalCents(line) }));
+  const subtotalCents = priced.reduce((sum, line) => sum + line.subtotalCents, 0);
+  const vatGroups = vatByRate(priced);
   const vatCents = vatGroups.reduce((sum, group) => sum + group.vatCents, 0);
   return { subtotalCents, vatCents, totalCents: subtotalCents + vatCents, vatGroups };
 }

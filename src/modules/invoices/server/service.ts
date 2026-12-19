@@ -2,8 +2,8 @@ import type { Page } from "@/shared/api";
 import type { BusinessProfile } from "@/shared/business";
 import { addDays, formatDate, todayDate } from "@/shared/dates";
 import { newId } from "@/shared/ids";
-import { linesSchema, priceLines, type Line, type PartySnapshot } from "@/shared/lines";
-import { documentTotals, formatMoney } from "@/shared/money";
+import { priceLines, type Line, type PartySnapshot } from "@/shared/lines";
+import { formatMoney, vatByRate } from "@/shared/money";
 import type { ModuleContext } from "@/modules/types.server";
 import { renderEmail } from "@/worker/email/layout";
 import { appOrigin } from "@/worker/env";
@@ -210,7 +210,7 @@ export async function getInvoice(ctx: ModuleContext, id: string): Promise<Invoic
   return {
     ...toInvoice(row, today(ctx)),
     lines,
-    vatGroups: documentTotals(lines).vatGroups,
+    vatGroups: vatByRate(lines),
     payments,
     contact: { id: record.contactId, name: contact?.name ?? record.contactName, email: contact?.email ?? "" },
     quoteNumber,
@@ -336,30 +336,32 @@ async function assertQuoteNotInvoiced(ctx: ModuleContext, quote: { id: string; n
   );
 }
 
+/** Copies the stored amounts instead of pricing the lines again, so the customer is invoiced for what they accepted. */
 export async function createFromQuote(ctx: ModuleContext, quoteId: string): Promise<InvoiceDetail> {
   const user = ctx.requireRole("member");
-  const quote = await ctx.db.first<{ id: string; number: string; contactId: string; status: string; currency: string; notes: string }>(
-    "SELECT id, number, contact_id AS contactId, status, currency, notes FROM quotes WHERE id = ?",
+  const quote = await ctx.db.first<{ id: string; number: string; contactId: string; status: string; currency: string; subtotalCents: number; vatCents: number; totalCents: number; notes: string }>(
+    `SELECT id, number, contact_id AS contactId, status, currency, subtotal_cents AS subtotalCents, vat_cents AS vatCents, total_cents AS totalCents, notes
+     FROM quotes WHERE id = ?`,
     [quoteId],
   );
   if (!quote) throw notFound("Quote");
   if (quote.status !== "accepted") throw new AppError(422, "quote_not_accepted", `Quote ${quote.number} is ${quote.status}. Only accepted quotes can be invoiced.`);
   await assertQuoteNotInvoiced(ctx, quote);
 
-  const rows = await ctx.db.all<Line>(
-    `SELECT product_id AS productId, description, quantity, unit, unit_price_cents AS unitPriceCents, vat_rate_bps AS vatRateBps, discount_bps AS discountBps
+  const lines = await ctx.db.all<Line & { position: number; subtotalCents: number }>(
+    `SELECT position, product_id AS productId, description, quantity, unit, unit_price_cents AS unitPriceCents, vat_rate_bps AS vatRateBps, discount_bps AS discountBps,
+       subtotal_cents AS subtotalCents
      FROM quote_lines WHERE quote_id = ? ORDER BY position`,
     [quote.id],
   );
-  if (!rows.length) throw unprocessable(`Quote ${quote.number} has no lines to invoice.`);
-  const { lines, totals } = priceLines(linesSchema.parse(rows));
+  if (!lines.length) throw unprocessable(`Quote ${quote.number} has no lines to invoice.`);
   const id = newId("inv");
   try {
     await ctx.db.batch([
       ctx.db.prepare(
         `INSERT INTO invoices (id, contact_id, quote_id, status, currency, subtotal_cents, vat_cents, total_cents, notes, created_by)
          VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?)`,
-        [id, quote.contactId, quote.id, quote.currency, totals.subtotalCents, totals.vatCents, totals.totalCents, quote.notes, user.id],
+        [id, quote.contactId, quote.id, quote.currency, quote.subtotalCents, quote.vatCents, quote.totalCents, quote.notes, user.id],
       ),
       ...lineStatements(ctx, id, lines),
     ]);

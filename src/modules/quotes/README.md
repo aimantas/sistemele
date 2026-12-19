@@ -39,7 +39,9 @@ visible everywhere while the row stays `sent`.
 - Defaults: issue date = today in `config.timezone`, valid until = issue date
   + 30 days, currency = business currency, line VAT = business
   `defaultVatRateBps` when `vatRateBps` is left out.
-- Money is integer cents, VAT and discounts are basis points. The server prices
+- Money is integer cents, VAT and discounts are basis points, and quantities have
+  at most 4 decimals. A line is rounded once and VAT once per rate; half a cent
+  rounds up (see Data in `docs/architecture.md`). The server prices
   every line with `priceLines` from `src/shared/lines.ts`; any totals a client
   sends are ignored.
 - The editor (`src/app/components/LineItemsEditor.tsx`, shared with invoices)
@@ -56,6 +58,9 @@ visible everywhere while the row stays `sent`.
 - `quote_lines`: position, optional product, description, quantity, unit,
   unit price, VAT, discount, computed net.
 - `invoices.quote_id` (owned by the invoices module) links an invoice back.
+
+Amounts are computed when the lines are saved and shown as stored after that, so
+the amounts of a sent quote never change. An invoice made from the quote copies them.
 
 ## REST API (`/api/quotes`, signed in, role member+)
 
