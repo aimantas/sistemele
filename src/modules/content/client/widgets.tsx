@@ -1,13 +1,12 @@
 import { Link } from "react-router";
-import { ErrorState, Spinner } from "@/app/ui";
+import { WidgetFallback } from "@/app/dashboard/WidgetFallback";
 import { useEntries } from "./api";
 import { StateBadge, StateDate } from "./parts";
 
 /** Dashboard card: the most recently edited pages and posts, with their status. */
 export function RecentContentWidget() {
   const entries = useEntries({ limit: 6 });
-  if (entries.error) return <ErrorState error={entries.error} retry={() => entries.refetch()} />;
-  if (!entries.data) return <Spinner />;
+  if (!entries.data) return <WidgetFallback query={entries} />;
   if (entries.data.items.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">

@@ -1,7 +1,6 @@
 import { z } from "zod";
-import type { SearchResult } from "@/shared/api";
-import { roleAtLeast } from "@/shared/auth";
 import { defineTool, type ServerModule, type ToolDefinition } from "@/modules/types.server";
+import { readMetrics, searchModules } from "../core/service";
 import { listDeliveries, retryDelivery } from "../events/process";
 import { listTeam } from "../lib/team";
 
@@ -42,27 +41,24 @@ export function coreTools(modules: readonly ServerModule[]): ToolDefinition[] {
     defineTool({
       name: "core_search",
       title: "Search everything",
-      description: "Searches leads, contacts, products, quotes and invoices by name, email, SKU or number. Returns ids you can pass to the module tools.",
+      description:
+        "Searches leads, contacts, products, quotes and invoices by name, email, SKU or number. Returns { items, failed }: items carry ids you can pass to the module tools; failed names modules that could not be searched, so their records may be missing.",
       input: z.object({ query: z.string().min(2).max(100) }),
       readOnly: true,
       async run({ query }, ctx) {
-        const results = await Promise.all(modules.map((module) => module.search?.(query, ctx) ?? Promise.resolve([] as SearchResult[])));
-        return { items: results.flat().slice(0, 30) };
+        return searchModules(ctx, modules, query);
       },
     }),
     defineTool({
       name: "core_metrics",
       title: "Business metrics",
-      description: "Returns the current value of every KPI metric (pipeline value, overdue invoices, low stock …). Optionally pass keys to limit the list.",
+      description:
+        "Returns the current value of every KPI metric (pipeline value, overdue invoices, low stock …). Optionally pass keys to limit the list. Returns { items, failed }: failed names metrics that could not be computed; do not read them as zero.",
       input: z.object({ keys: z.array(z.string()).optional() }),
       readOnly: true,
       async run({ keys }, ctx) {
-        const user = ctx.requireRole("member");
-        const metrics = modules
-          .flatMap((module) => module.metrics ?? [])
-          .filter((metric) => roleAtLeast(user.role, metric.minRole ?? "member"))
-          .filter((metric) => !keys?.length || keys.includes(metric.key));
-        return { items: await Promise.all(metrics.map(async (metric) => ({ key: metric.key, label: metric.label, format: metric.format, ...(await metric.compute(ctx)) }))) };
+        const { items, failed } = await readMetrics(ctx, modules, keys);
+        return { items, failed };
       },
     }),
     defineTool({

@@ -32,6 +32,7 @@ UI kit) and extend it. `docs/extending.md` maps common needs to existing pieces.
 | `src/worker/context.ts` | `ModuleContext` (db, user, audit, emit, sendEmail, business, waitUntil). |
 | `src/worker/auth/` | Magic-link sign-in, sessions, API tokens. |
 | `src/worker/core/routes.ts` | Core API: me, team, settings, API tokens, audit, dashboard layout, metrics, search, email log. |
+| `src/worker/core/service.ts` | Metrics and search across all modules, shared by the core API and the MCP core tools. |
 | `src/worker/mcp/` | MCP server (`POST /mcp`) and core tools. |
 | `src/worker/events/` | Event deliveries behind `ctx.emit`: recorded per module, retried by the Cron Trigger, listed in Settings → Events. |
 | `src/worker/site/` | Public SSR pages, SEO helpers, sitemap/robots/llms.txt, `DocumentView` for quotes/invoices, inline CSS. |

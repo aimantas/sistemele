@@ -12,3 +12,6 @@ export function findWidget(type: string): WidgetDefinition | undefined {
 }
 
 export const widgetTypes = new Set(byType.keys());
+
+/** Ids of the modules that are on. */
+export const moduleIds = new Set(clientModules.map((module) => module.id));

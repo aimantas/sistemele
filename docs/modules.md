@@ -70,9 +70,9 @@ and `client.ts`, and enables it in `sistemele.config.ts`. Then:
 | `siteLinks` | Fixed header links on the public site. |
 | `siteMenu` | Header links read from data on each page view (e.g. pages placed in the menu). One fast query. |
 | `tools` | MCP `tools/list` and `tools/call`; also listed in `llms.txt`. |
-| `metrics` | `/api/metrics`, KPI cards, `core_metrics` tool. |
+| `metrics` | `/api/metrics`, KPI cards, `core_metrics` tool. One that throws is named in `failed`; the others still answer. |
 | `events` | Reactions to other modules' events. |
-| `search` | Command palette and `core_search` tool. |
+| `search` | Command palette and `core_search` tool. One that throws is named in `failed`; the others still answer. |
 | `sitemap` | `/sitemap.xml` entries. |
 | `home` | Public home page: an optional hero (headline, lead, description) and sections below it, e.g. the content module's latest posts. Without a hero, `/` is the starter home (`src/worker/site/starter-home.tsx`) and the sections show inside it. |
 

@@ -18,10 +18,11 @@ metrics: [{
 ```
 
 It appears in Customize → Add card → Numbers and in the `core_metrics` MCP tool.
+If `compute` throws, the key is listed in `failed` and its card offers Try again; the other numbers still load.
 
 ## Widget
 
-1. `src/modules/<module>/client/widgets.tsx`: `export function XWidget({ config, size }: WidgetProps)`; data via the module's hooks; `Spinner` while loading; one-line empty state; links to the full screen; no page headings.
+1. `src/modules/<module>/client/widgets.tsx`: `export function XWidget({ config, size }: WidgetProps)`; data via the module's hooks; `if (!leads.data) return <WidgetFallback query={leads} />;` (`@/app/dashboard/WidgetFallback`) for loading and errors; one-line empty state; links to the full screen; no page headings.
 2. Register in `client/index.tsx`:
 
    ```ts

@@ -4,7 +4,8 @@ The dashboard at `/app` is a grid of cards. Each person arranges their own:
 **Customize** → drag cards (mouse, touch or keyboard: focus the handle, Space,
 arrows, Space), resize with **Narrower / Wider / Taller**, remove, **Add card**,
 or start from a **Template**. **Save layout** stores it in `dashboard_layouts`
-for that user. **Reset** returns to the default (the first template).
+for that user. **Reset** asks first, then deletes the saved layout and returns to
+the default (the first template).
 
 ```text
 4 columns on wide screens · 2 on tablets · 1 on phones
@@ -18,15 +19,25 @@ card size = { w: 1–4 columns, h: 1–2 rows }
 | Grid, customize mode, dialogs | `src/app/dashboard/DashboardPage.tsx` |
 | Widget registry (core + modules) | `src/app/dashboard/registry.ts` |
 | Core widgets: KPI, Getting started, Quick actions, Note | `src/app/dashboard/core-widgets.tsx` |
+| What a card shows while loading and when it fails | `src/app/dashboard/WidgetFallback.tsx` |
 | Templates | `src/app/dashboard/templates.ts` |
 | Module widgets | `src/modules/<id>/client/widgets.tsx`, registered in `client/index.tsx` |
-| KPI metrics (server) | `metrics` in `src/modules/<id>/server/index.ts` |
+| KPI metrics (server) | `metrics` in `src/modules/<id>/server/index.ts`, read by `src/worker/core/service.ts` |
 | Layout API | `GET/PUT/DELETE /api/dashboard/layout` |
 
 ## Two kinds of cards
 
 1. **KPI cards** (`core.metric`) show one number from any module's `metrics`. Adding a metric on the server makes it available in Add card → Numbers with no client code.
 2. **Widgets** are React components a module ships: lists, charts, mini boards.
+
+## When something fails
+
+Cards load on their own, so one failure never empties the page.
+
+- **A widget's request fails**: the card says so and offers **Try again**. A card that already has data keeps showing it.
+- **A widget crashes or its code does not download**: the card shows the same note, and **Try again** reloads the page. It is not offered while customizing, because a reload would lose the draft.
+- **One number or one module's search fails**: `GET /api/metrics` and `GET /api/search` still answer with everything that works in `items` and name the rest in `failed` (`{ key, label }` for a number, `{ module, name }` for a search). The KPI card keeps its label and says the number could not load; the search box names the module. The `core_metrics` and `core_search` tools return the same `failed` list. The cause is in the Worker log, e.g. `[core] metric invoices.outstanding failed`.
+- **The saved layout fails**: the default cards show with a note. **Customize** stays off until the layout loads, so a save cannot replace it by accident.
 
 ## Recipe: add a KPI
 
@@ -51,7 +62,7 @@ metrics: [
 
 ## Recipe: add a widget
 
-1. Component in `src/modules/<id>/client/widgets.tsx`. Fetch with the module's hooks; render `Spinner` while loading and a one-line empty state. Keep it small: a few rows and a link to the full screen.
+1. Component in `src/modules/<id>/client/widgets.tsx`. Fetch with the module's hooks and start with `if (!leads.data) return <WidgetFallback query={leads} />;` (a spinner, then an error with Try again), then a one-line empty state. Keep it small: a few rows and a link to the full screen. Name it `…Widget`: `tests/dashboard-ui.test.tsx` then checks that it survives a failed request.
 2. Register it in `src/modules/<id>/client/index.tsx`:
 
    ```ts
@@ -89,7 +100,9 @@ Append to `dashboardTemplates` in `src/app/dashboard/templates.ts`:
 },
 ```
 
-Cards for disabled modules are skipped automatically.
+Cards of modules that are off are skipped automatically, KPI cards too: the part
+of the metric key before the dot is the module id. A card's id is the template id
+and its position, so the default layout is the same on every visit.
 
 ## Prompts for an AI agent
 

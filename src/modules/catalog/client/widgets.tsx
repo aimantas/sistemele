@@ -1,6 +1,6 @@
 import { Link } from "react-router";
+import { WidgetFallback } from "@/app/dashboard/WidgetFallback";
 import { useFormat } from "@/app/lib/format";
-import { ErrorState, Spinner } from "@/app/ui";
 import { MOVEMENT_REASON_LABELS } from "../shared/schema";
 import { useMovements, useProducts } from "./api";
 import { SignedQuantity, StockBadge } from "./parts";
@@ -10,8 +10,7 @@ import { SignedQuantity, StockBadge } from "./parts";
 export function LowStockWidget() {
   const format = useFormat();
   const products = useProducts({ lowStock: 1, limit: 8 });
-  if (products.error) return <ErrorState error={products.error} retry={() => products.refetch()} />;
-  if (!products.data) return <Spinner />;
+  if (!products.data) return <WidgetFallback query={products} />;
   if (products.data.items.length === 0) return <p className="text-sm text-muted-foreground">Nothing is at or below its reorder point.</p>;
   return (
     <div className="grid gap-2">
@@ -45,8 +44,7 @@ export function LowStockWidget() {
 export function RecentMovementsWidget() {
   const format = useFormat();
   const movements = useMovements({ limit: 10 });
-  if (movements.error) return <ErrorState error={movements.error} retry={() => movements.refetch()} />;
-  if (!movements.data) return <Spinner />;
+  if (!movements.data) return <WidgetFallback query={movements} />;
   if (movements.data.length === 0) return <p className="text-sm text-muted-foreground">No stock movements yet. Receive stock on a product page.</p>;
   return (
     <ul className="grid gap-1">

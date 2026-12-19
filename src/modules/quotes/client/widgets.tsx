@@ -2,8 +2,8 @@ import { Link } from "react-router";
 import { config } from "../../../../sistemele.config";
 import { todayDate } from "@/shared/dates";
 import { formatMoney } from "@/shared/money";
+import { WidgetFallback } from "@/app/dashboard/WidgetFallback";
 import { useFormat } from "@/app/lib/format";
-import { ErrorState, Spinner } from "@/app/ui";
 import { useQuotes } from "./api";
 import { daysBetween, plural } from "./parts";
 
@@ -11,8 +11,7 @@ import { daysBetween, plural } from "./parts";
 export function AwaitingQuotesWidget() {
   const format = useFormat();
   const quotes = useQuotes({ status: "awaiting", limit: 10 });
-  if (quotes.error) return <ErrorState error={quotes.error} retry={() => quotes.refetch()} />;
-  if (!quotes.data) return <Spinner />;
+  if (!quotes.data) return <WidgetFallback query={quotes} />;
   if (quotes.data.items.length === 0) return <p className="text-sm text-muted-foreground">No quotes waiting for an answer.</p>;
   const today = todayDate(config.timezone);
   return (

@@ -2,7 +2,7 @@ import type { DashboardLayout, WidgetSize } from "@/shared/api";
 
 /**
  * Dashboard templates. A template is a starting layout a user can apply from
- * Customize → Templates. Widgets whose module is disabled are skipped.
+ * Customize → Templates. Cards whose module is disabled are skipped.
  *
  * Agents: to add a template, append an object here. Widget `type` must match
  * a WidgetDefinition.type (see `npm run doctor` or src/app/dashboard/registry.ts).
@@ -73,12 +73,26 @@ export const dashboardTemplates: DashboardTemplate[] = [
   },
 ];
 
-export function layoutFromTemplate(template: DashboardTemplate, knownTypes: Set<string>, knownMetrics?: Set<string>): DashboardLayout {
+/** The cards this installation and this person can have. */
+export interface AvailableCards {
+  /** Widget types of core and the modules that are on. */
+  types: ReadonlySet<string>;
+  /** Ids of the modules that are on. */
+  modules: ReadonlySet<string>;
+  /** Metrics this person may see, once /api/metrics has answered. */
+  metrics?: ReadonlySet<string>;
+}
+
+function isAvailable(widget: DashboardTemplate["widgets"][number], { types, modules, metrics }: AvailableCards): boolean {
+  if (widget.type !== "core.metric") return types.has(widget.type);
+  const key = String(widget.config?.metric);
+  return metrics ? metrics.has(key) : modules.has(key.split(".")[0]);
+}
+
+/** A template's available cards. Ids are the same every time, so a card that stays on screen is never remounted. */
+export function layoutFromTemplate(template: DashboardTemplate, available: AvailableCards): DashboardLayout {
   return {
     version: 1,
-    widgets: template.widgets
-      .filter((widget) => knownTypes.has(widget.type))
-      .filter((widget) => widget.type !== "core.metric" || !knownMetrics || knownMetrics.has(String(widget.config?.metric)))
-      .map((widget) => ({ id: crypto.randomUUID().slice(0, 8), type: widget.type, size: widget.size, config: widget.config })),
+    widgets: template.widgets.map((widget, index) => ({ id: `${template.id}-${index + 1}`, ...widget })).filter((widget) => isAvailable(widget, available)),
   };
 }
