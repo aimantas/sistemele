@@ -6,7 +6,8 @@
                          ┌──────────────────────── Cloudflare Worker (src/worker/app.ts) ────────────────────────┐
 request ─► securityHeaders ─► contextMiddleware ─► csrfGuard ─► requireSignedIn (API only) ─► route
                                     │
-                                    └─ resolves user (API token → session cookie), builds ModuleContext
+                                    └─ resolves user (API token → session cookie), builds ModuleContext;
+                                       a bad token ends here with 401
 
 routes:   /api/auth/*          sign-in link, verify, logout, session          (public)
           /api/public/<mod>/*  module publicApi (forms, quote accept)         (public, rate-limited)

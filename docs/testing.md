@@ -27,9 +27,14 @@ it("creates a contact", async () => {
 });
 ```
 
-Helpers: `t.request(path, { method, json, cookie, token, headers })`,
+Helpers: `t.request(path, { method, json, cookie, token, browser, headers })`,
 `t.signIn(email?)`, `t.createToken(cookie, role)`, `t.settle()` (await
 `waitUntil` work such as emails), `addUser(t, email, role)`, direct SQL via `t.db`.
+
+A request without a cookie is a script's: like curl or an agent, it sends no
+`Origin`. Add `browser: true` when the test means a page of the site, such as
+the contact form or the sign-in page. A request with a cookie counts as a
+browser; `browser: false` makes it a script that replays the cookie.
 
 To call services or emit events directly:
 

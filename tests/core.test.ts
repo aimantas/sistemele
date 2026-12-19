@@ -23,16 +23,16 @@ describe("authentication", () => {
   });
 
   it("answers the same for unknown emails and never issues them a link", async () => {
-    const response = await t.request("/api/auth/link", { method: "POST", json: { email: "stranger@example.com" } });
+    const response = await t.request("/api/auth/link", { method: "POST", browser: true, json: { email: "stranger@example.com" } });
     expect(response.status).toBe(200);
     expect(await json(response)).toEqual({ ok: true });
   });
 
   it("burns a sign-in link after one use", async () => {
-    const link = await json<{ devLink: string }>(await t.request("/api/auth/link", { method: "POST", json: { email: "owner@example.com" } }));
+    const link = await json<{ devLink: string }>(await t.request("/api/auth/link", { method: "POST", browser: true, json: { email: "owner@example.com" } }));
     const token = new URL(link.devLink).searchParams.get("token");
-    expect((await t.request("/api/auth/verify", { method: "POST", json: { token } })).status).toBe(200);
-    expect((await t.request("/api/auth/verify", { method: "POST", json: { token } })).status).toBe(400);
+    expect((await t.request("/api/auth/verify", { method: "POST", browser: true, json: { token } })).status).toBe(200);
+    expect((await t.request("/api/auth/verify", { method: "POST", browser: true, json: { token } })).status).toBe(400);
   });
 
   it("never exposes the dev link outside local development", async () => {
@@ -201,7 +201,7 @@ describe("Deploy to Cloudflare defaults", () => {
     const bare = await createTestApp({ env: { APP_URL: "", ADMIN_EMAILS: undefined } });
     const home = await (await bare.request("/")).text();
     expect(home).toContain('rel="canonical" href="http://localhost/"');
-    const link = await bare.request("/api/auth/link", { method: "POST", json: { email: "nobody@example.com" } });
+    const link = await bare.request("/api/auth/link", { method: "POST", browser: true, json: { email: "nobody@example.com" } });
     expect(link.status).toBe(200);
     await bare.dispose();
 

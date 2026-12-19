@@ -90,7 +90,7 @@ describe("website requests", () => {
   it("accepts the HTML form, creates a lead, emails the business and redirects back", async () => {
     await t.request("/api/settings/business", { method: "PUT", cookie: owner, json: { name: "Acme", email: "sales@acme.test" } });
     const body = new URLSearchParams({ name: "Ona", email: "ona@example.com", company: "Ona Build", message: "Need 40 m² of mesh by Friday" });
-    const response = await t.request("/api/public/crm/inquiries", { method: "POST", body, headers: { "content-type": "application/x-www-form-urlencoded" } });
+    const response = await t.request("/api/public/crm/inquiries", { method: "POST", browser: true, body, headers: { "content-type": "application/x-www-form-urlencoded" } });
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("/contact?sent=1");
     await t.settle();

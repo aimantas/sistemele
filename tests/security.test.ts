@@ -7,7 +7,7 @@ import { clientAddressKey } from "@/worker/lib/rate-limit";
 import { sanitizeSvg } from "@/worker/lib/svg";
 import { resetDemoData, scheduledDemoReset } from "@/worker/demo";
 import type { Env } from "@/worker/env";
-import { addUser, createTestApp, json, type TestApp } from "./helpers";
+import { addUser, createTestApp, json, ORIGIN, type TestApp } from "./helpers";
 
 // Regression tests for the security review (docs/security.md). Each block
 // pins one finding so it cannot quietly come back.
@@ -42,7 +42,7 @@ describe("demo mode cannot be switched on by accident", () => {
   it("needs APP_ENV=demo as well as DEMO_MODE", async () => {
     const t = await createTestApp({ env: { DEMO_MODE: "1", APP_ENV: "production", APP_URL: "https://example.com" } });
     try {
-      expect((await t.request("/api/auth/demo", { method: "POST", json: {} })).status).toBe(404);
+      expect((await t.request("/api/auth/demo", { method: "POST", browser: true, json: {} })).status).toBe(404);
       expect(await json(await t.request("/api/auth/session"))).toMatchObject({ demo: false });
     } finally {
       await t.dispose();
@@ -90,13 +90,12 @@ describe("authentication", () => {
   });
   afterAll(() => t.dispose());
 
-  it("never falls back to the cookie when a bad Authorization header is sent", async () => {
+  it("never falls back to the cookie when a bad bearer token is sent", async () => {
     // A bogus bearer header used to skip the CSRF check and then sign in with the cookie.
-    const bogus = "Bearer sk_not_a_real_token_000000000000";
-    // From another site: the CSRF check applies again.
-    expect((await t.request("/api/me", { method: "PATCH", cookie: owner, headers: { authorization: bogus, origin: "https://evil.example" }, json: { name: "Hijacked" } })).status).toBe(403);
-    // Same site: the bad token is not replaced by the cookie.
-    expect((await t.request("/api/me", { method: "PATCH", cookie: owner, headers: { authorization: bogus }, json: { name: "Hijacked" } })).status).toBe(401);
+    const authorization = "Bearer sk_not_a_real_token_000000000000";
+    for (const origin of ["https://evil.example", ORIGIN]) {
+      expect((await t.request("/api/me", { method: "PATCH", cookie: owner, headers: { authorization, origin }, json: { name: "Hijacked" } })).status).toBe(401);
+    }
     expect(await json(await t.request("/api/me", { cookie: owner }))).toMatchObject({ user: { name: "owner" } });
   });
 
@@ -119,6 +118,127 @@ describe("authentication", () => {
     const batch = Array.from({ length: 21 }, (_, id) => ({ jsonrpc: "2.0", id, method: "tools/list" }));
     const response = await t.request("/mcp", { method: "POST", token, json: batch });
     expect(response.status).toBe(400);
+  });
+});
+
+describe("who may write: the CSRF check and API tokens", () => {
+  let t: TestApp;
+  let owner: string;
+  let token: string;
+  beforeAll(async () => {
+    t = await createTestApp();
+    owner = await t.signIn();
+    token = await t.createToken(owner, "admin");
+  });
+  afterAll(() => t.dispose());
+
+  type Init = NonNullable<Parameters<TestApp["request"]>[1]>;
+  const evil = { origin: "https://evil.example" };
+  const ping = { jsonrpc: "2.0", id: 1, method: "ping" };
+  let visitors = 0;
+  // Every inquiry comes from a new address, so the limit per address stays out of the way.
+  const inquire = (init: Init = {}) =>
+    t.request("/api/public/crm/inquiries", { method: "POST", json: { name: "Rasa", email: "rasa@buyer.test", message: "Hello" }, ...init, headers: { "cf-connecting-ip": `203.0.113.${++visitors}`, ...init.headers } });
+  const createContact = (init: Init = {}) => t.request("/api/crm/contacts", { method: "POST", json: { name: "Acme" }, ...init });
+  const mcp = (init: Init = {}) => t.request("/mcp", { method: "POST", json: ping, ...init });
+  const signIn = (init: Init = {}) => t.request("/api/auth/verify", { method: "POST", json: { token: "x".repeat(43) }, ...init });
+
+  it("lets agents and scripts use the public API; the route itself judges them", async () => {
+    const accepted = await inquire();
+    expect(accepted.status).toBe(201);
+    expect(await json(accepted)).toEqual({ ok: true });
+    expect((await inquire({ json: { name: "Rasa", email: "nope", message: "Hello" } })).status).toBe(422);
+    expect((await t.request(`/api/public/quotes/${"A".repeat(43)}/accept`, { method: "POST" })).status).toBe(404);
+
+    const answers: number[] = [];
+    for (let i = 0; i < 11; i++) answers.push((await inquire({ headers: { "cf-connecting-ip": "198.51.100.7" } })).status);
+    expect(answers).toContain(429);
+  });
+
+  it("answers 401, not 403, to a script that sends no credentials", async () => {
+    const response = await createContact();
+    expect(response.status).toBe(401);
+    expect(await json(response)).toMatchObject({ error: { code: "unauthorized" } });
+    const rpc = await mcp();
+    expect(rpc.status).toBe(401);
+    expect(rpc.headers.get("www-authenticate")).toContain("Bearer");
+  });
+
+  it("refuses writes with the session cookie that do not come from our own pages", async () => {
+    for (const write of [createContact, inquire, mcp]) {
+      expect((await write({ cookie: owner, browser: false })).status).toBe(403);
+      expect((await write({ cookie: owner, headers: evil })).status).toBe(403);
+      expect((await write({ cookie: owner })).status).toBeLessThan(300);
+      // Without Origin, Sec-Fetch-Site tells where the request comes from.
+      expect((await write({ cookie: owner, browser: false, headers: { "sec-fetch-site": "same-origin" } })).status).toBeLessThan(300);
+    }
+  });
+
+  it("refuses writes another website sends, signed in or not", async () => {
+    for (const write of [createContact, inquire, mcp, signIn]) {
+      for (const headers of [evil, { origin: "null" }, { "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }]) {
+        expect((await write({ headers })).status, JSON.stringify(headers)).toBe(403);
+      }
+    }
+  });
+
+  it("always checks the sign-in routes, so no page can sign a visitor in to another account", async () => {
+    for (const init of [{}, { headers: evil }, { token }, { token, headers: evil }]) expect((await signIn(init)).status).toBe(403);
+    // From our own page the request gets through, and the link is what fails.
+    expect((await signIn({ browser: true })).status).toBe(400);
+  });
+
+  it("lets a valid API token write from anywhere", async () => {
+    for (const write of [createContact, inquire, mcp]) {
+      expect((await write({ token })).status).toBeLessThan(300);
+      expect((await write({ token, headers: evil })).status).toBeLessThan(300);
+    }
+  });
+
+  it("answers 401 with a challenge to mistyped, revoked and malformed tokens", async () => {
+    const revoked = await json<{ id: string; token: string }>(await t.request("/api/api-tokens", { method: "POST", cookie: owner, json: { name: "Old laptop" } }));
+    expect((await t.request("/api/me", { token: revoked.token })).status).toBe(200);
+    expect((await t.request(`/api/api-tokens/${revoked.id}`, { method: "DELETE", cookie: owner })).status).toBe(200);
+
+    const message = expect.stringContaining("This API token is not valid.");
+    for (const authorization of [`Bearer ${revoked.token}`, `bearer ${revoked.token}`, "Bearer sk_mistyped_token_000000000000", "Bearer not-a-token", `Bearer ${token} extra`, "Bearer"]) {
+      const headers = { authorization };
+      // Reads, writes and public routes answer alike; another site or a session cookie changes nothing.
+      for (const response of [
+        await t.request("/api/me", { headers }),
+        await createContact({ headers }),
+        await createContact({ headers: { ...headers, ...evil } }),
+        await createContact({ headers, cookie: owner }),
+        await inquire({ headers }),
+        await signIn({ headers }),
+      ]) {
+        expect(response.status, authorization).toBe(401);
+        expect(response.headers.get("www-authenticate")).toBe('Bearer realm="sistemele", error="invalid_token"');
+        expect(await json(response)).toEqual({ error: { code: "unauthorized", message } });
+      }
+      for (const response of [await mcp({ headers }), await mcp({ headers: { ...headers, ...evil } }), await t.request("/mcp", { headers })]) {
+        expect(response.status, authorization).toBe(401);
+        expect(response.headers.get("www-authenticate")).toBe('Bearer realm="sistemele", error="invalid_token"');
+        expect(await json(response)).toEqual({ jsonrpc: "2.0", id: null, error: { code: -32001, message } });
+      }
+    }
+  });
+
+  it("accepts the Bearer scheme in any case", async () => {
+    for (const scheme of ["Bearer", "bearer", "BEARER"]) {
+      expect(await json(await t.request("/api/me", { headers: { authorization: `${scheme} ${token}` } }))).toMatchObject({ user: { via: "token" } });
+    }
+  });
+
+  it("ignores other Authorization schemes, such as HTTP basic auth in front of a staging copy", async () => {
+    const basic = { authorization: `Basic ${btoa("staging:example")}` };
+    expect(await json(await t.request("/api/me", { cookie: owner, headers: basic }))).toMatchObject({ user: { via: "session" } });
+    expect((await createContact({ cookie: owner, headers: basic })).status).toBe(201);
+    // The session cookie counts, so the CSRF check does too.
+    expect((await createContact({ cookie: owner, headers: { ...basic, ...evil } })).status).toBe(403);
+    expect((await createContact({ cookie: owner, browser: false, headers: basic })).status).toBe(403);
+    expect((await createContact({ headers: basic })).status).toBe(401);
+    expect((await inquire({ headers: basic })).status).toBe(201);
   });
 });
 
@@ -188,7 +308,7 @@ describe("the public demo cannot host spam", () => {
   beforeAll(async () => {
     t = await createTestApp({ env: { DEMO_MODE: "1", APP_ENV: "demo", ADMIN_EMAILS: "", ALLOW_INDEXING: "1" } });
     await resetDemoData(t.db);
-    cookie = (await t.request("/api/auth/demo", { method: "POST", json: {} })).headers.get("set-cookie")?.split(";")[0] ?? "";
+    cookie = (await t.request("/api/auth/demo", { method: "POST", browser: true, json: {} })).headers.get("set-cookie")?.split(";")[0] ?? "";
   });
   afterAll(() => t.dispose());
 
