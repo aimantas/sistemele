@@ -3,7 +3,7 @@ import type { BusinessProfile } from "@/shared/business";
 import { addDays, formatDate, todayDate } from "@/shared/dates";
 import { newId } from "@/shared/ids";
 import { priceLines, type Line, type PartySnapshot } from "@/shared/lines";
-import { documentTotals, formatMoney } from "@/shared/money";
+import { formatMoney, vatByRate } from "@/shared/money";
 import type { ModuleContext } from "@/modules/types.server";
 import { renderEmail } from "@/worker/email/layout";
 import { appOrigin } from "@/worker/env";
@@ -33,7 +33,7 @@ import {
 /**
  * Quote services. REST routes, MCP tools, the public quote page and tests call
  * these. Every function validates its input, so callers may pass raw JSON.
- * Totals are always recalculated here from the lines.
+ * Totals are calculated here when the lines are saved, and read as stored after that.
  */
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
@@ -143,11 +143,10 @@ async function loadDetail(ctx: ModuleContext, id: string): Promise<QuoteDetail> 
     ctx.business(),
   ]);
   if (!contact) throw notFound("Contact");
-  const { vatGroups } = documentTotals(lines);
   return {
     ...withStatus(row, today(ctx)),
     lines,
-    vatGroups,
+    vatGroups: vatByRate(lines),
     contact: { id: contact.id, name: contact.name, email: contact.email, archived: Boolean(contact.archivedAt) },
     seller: sellerParty(business),
     buyer: buyerParty(contact),
@@ -397,7 +396,8 @@ export async function duplicateQuote(ctx: ModuleContext, id: string): Promise<Qu
     dealId: source.dealId,
     notes: source.notes,
     terms: source.terms,
-    lines: source.lines.map(({ productId, description, quantity, unit, unitPriceCents, vatRateBps, discountBps }) => ({ productId, description, quantity, unit, unitPriceCents, vatRateBps, discountBps })),
+    // Quotes saved before the 4-decimal limit can hold longer quantities.
+    lines: source.lines.map(({ productId, description, quantity, unit, unitPriceCents, vatRateBps, discountBps }) => ({ productId, description, quantity: Number(quantity.toFixed(4)), unit, unitPriceCents, vatRateBps, discountBps })),
   });
 }
 

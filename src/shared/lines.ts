@@ -3,12 +3,18 @@ import { documentTotals, lineSubtotalCents, type DocumentTotals } from "./money"
 
 /**
  * Line items shared by quotes and invoices (and any future document module).
- * Quantities may be fractional (2.5 h). Money in cents, VAT/discount in bps.
+ * Quantities may be fractional (2.5 h), with at most 4 decimals: that is what
+ * `lineSubtotalCents` prices exactly. Money in cents, VAT/discount in bps.
  */
 export const lineInputSchema = z.object({
   productId: z.string().nullable().default(null),
   description: z.string().trim().min(1, "Describe the line.").max(500),
-  quantity: z.number().positive("Quantity must be more than 0.").max(1_000_000, "Quantity cannot exceed 1,000,000."),
+  quantity: z
+    .number()
+    .positive("Quantity must be more than 0.")
+    .max(1_000_000, "Quantity cannot exceed 1,000,000.")
+    .refine((value) => Number(value.toFixed(4)) === value, "Use at most 4 decimals.")
+    .describe("At most 4 decimals, such as 2.5."),
   unit: z.string().trim().min(1, "Enter a unit.").max(20, "Keep the unit to 20 characters.").default("pcs"),
   unitPriceCents: z.number().int().min(0, "Price cannot be negative.").max(1_000_000_000, "Price cannot exceed 10,000,000.00."),
   vatRateBps: z.number().int().min(0, "VAT cannot be negative.").max(10_000, "VAT cannot exceed 100%."),
