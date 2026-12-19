@@ -1,18 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Circle } from "lucide-react";
 import { Link } from "react-router";
-import type { MetricValue } from "@/shared/api";
+import type { MetricsResponse } from "@/shared/api";
 import { clientModules } from "@/modules/client";
 import type { WidgetDefinition, WidgetProps } from "@/modules/types.client";
 import { api } from "../lib/api";
 import { useFormat } from "../lib/format";
 import { useAppInfo, useCan } from "../lib/session";
 import { Spinner } from "../ui";
-
-export interface MetricsResponse {
-  items: MetricValue[];
-  available: Array<{ key: string; label: string; description: string; format: MetricValue["format"] }>;
-}
+import { WidgetError, WidgetFallback } from "./WidgetFallback";
 
 /** All metrics in one request; every KPI card reads from this cache. */
 export function useMetrics() {
@@ -20,10 +16,19 @@ export function useMetrics() {
 }
 
 function MetricWidget({ config }: WidgetProps) {
-  const { data, isLoading } = useMetrics();
+  const metrics = useMetrics();
   const format = useFormat();
-  const metric = data?.items.find((item) => item.key === config.metric);
-  if (isLoading) return <Spinner />;
+  if (!metrics.data) return <WidgetFallback query={metrics} message="Could not load this number." />;
+  const failed = metrics.data.failed.find((item) => item.key === config.metric);
+  if (failed) {
+    return (
+      <div className="grid gap-3">
+        <p className="text-sm font-medium text-foreground/80">{failed.label}</p>
+        <WidgetError message="Could not load this number." retry={() => metrics.refetch()} retrying={metrics.isFetching} />
+      </div>
+    );
+  }
+  const metric = metrics.data.items.find((item) => item.key === config.metric);
   if (!metric) return <p className="text-sm text-muted-foreground">This metric is not available. Remove the card or pick another.</p>;
   const value = metric.format === "money" ? format.money(metric.value) : metric.format === "percent" ? format.percent(metric.value) : format.number(metric.value);
   return (
@@ -60,6 +65,10 @@ function GettingStartedWidget() {
   const business = useQuery({ queryKey: ["settings", "business"], queryFn: () => api.get<{ business: { iban: string; vatCode: string; email: string } }>("/api/settings/business") });
   const team = useQuery({ queryKey: ["users"], queryFn: () => api.get<{ items: unknown[] }>("/api/users"), enabled: isAdmin });
   const tokens = useQuery({ queryKey: ["api-tokens"], queryFn: () => api.get<{ items: unknown[] }>("/api/api-tokens") });
+  const missing = [business, tokens, ...(isAdmin ? [team] : [])].filter((query) => !query.data);
+  const failed = missing.filter((query) => query.isFetched);
+  if (failed.length) return <WidgetError retry={() => failed.forEach((query) => query.refetch())} retrying={failed.some((query) => query.isFetching)} />;
+  if (missing.length) return <Spinner />;
   const steps = [
     { done: Boolean(business.data?.business.email && business.data.business.iban), label: "Add business and bank details", to: "/app/settings" },
     { done: Boolean(info?.emailConfigured), label: "Connect Resend to send email", to: "/app/settings/email" },

@@ -3,7 +3,7 @@ import { clsx } from "clsx";
 import { ArrowRight, Search } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import type { SearchResult } from "@/shared/api";
+import type { SearchResponse } from "@/shared/api";
 import { clientModules } from "@/modules/client";
 import { api } from "../lib/api";
 
@@ -35,9 +35,14 @@ export function CommandPalette({ open, onClose, fallbackFocusRef }: { open: bool
     return () => clearTimeout(timer);
   }, [term]);
 
-  const results = useQuery({ queryKey: ["search", debounced], queryFn: () => api.get<{ items: SearchResult[] }>(`/api/search?q=${encodeURIComponent(debounced)}`), enabled: open && debounced.length >= 2 });
+  const results = useQuery({ queryKey: ["search", debounced], queryFn: () => api.get<SearchResponse>(`/api/search?q=${encodeURIComponent(debounced)}`), enabled: open && debounced.length >= 2 });
   const actions = clientModules.flatMap((module) => module.quickActions ?? []).filter((action) => !term || action.label.toLowerCase().includes(term.toLowerCase()));
   const items = [...(results.data?.items ?? []).map((item) => ({ key: `${item.type}:${item.id}`, label: item.title, hint: item.subtitle ?? item.type, to: item.href })), ...actions.map((action) => ({ key: action.to, label: action.label, hint: "Action", to: action.to }))];
+  const failure = results.error ? "Search did not work. Try again in a moment." : null;
+  // Modules by their name in the sidebar: the server's own name for "Website" is "Content".
+  const notSearched = results.data?.failed.map(({ module, name }) => clientModules.find((item) => item.id === module)?.name ?? name).join(", ");
+  // Shown under the list. With nothing to list, a failure takes the place of "Nothing found."
+  const note = notSearched ? `Could not search ${notSearched}. Some results may be missing.` : items.length > 0 ? failure : null;
 
   const go = (to: string) => {
     onClose();
@@ -92,8 +97,13 @@ export function CommandPalette({ open, onClose, fallbackFocusRef }: { open: bool
             </button>
           </li>
         ))}
-        {items.length === 0 ? <li className="px-3 py-6 text-center text-sm text-muted-foreground">{debounced.length >= 2 && !results.isFetching ? "Nothing found." : "Type at least two letters."}</li> : null}
+        {items.length === 0 ? <li className="px-3 py-6 text-center text-sm text-muted-foreground">{failure ?? (debounced.length >= 2 && !results.isFetching ? "Nothing found." : "Type at least two letters.")}</li> : null}
       </ul>
+      {note ? (
+        <p role="status" className="border-t px-5 py-3 text-sm text-muted-foreground">
+          {note}
+        </p>
+      ) : null}
     </dialog>
   );
 }

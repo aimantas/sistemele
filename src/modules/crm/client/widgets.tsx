@@ -1,7 +1,7 @@
 import { CheckCircle2 } from "lucide-react";
 import { Link } from "react-router";
+import { WidgetFallback } from "@/app/dashboard/WidgetFallback";
 import { useFormat } from "@/app/lib/format";
-import { Spinner } from "@/app/ui";
 import { useCompleteTask, useContacts, useLeads, useOpenTasks, useStages } from "./api";
 import { isDue, LeadStatusBadge } from "./parts";
 
@@ -10,7 +10,7 @@ import { isDue, LeadStatusBadge } from "./parts";
 export function PipelineWidget() {
   const format = useFormat();
   const stages = useStages();
-  if (!stages.data) return <Spinner />;
+  if (!stages.data) return <WidgetFallback query={stages} />;
   const open = stages.data.filter((stage) => stage.kind === "open");
   const max = Math.max(1, ...open.map((stage) => stage.valueCents));
   return (
@@ -36,7 +36,7 @@ export function PipelineWidget() {
 export function LeadsWidget() {
   const format = useFormat();
   const leads = useLeads({ status: "open", limit: 20 });
-  if (!leads.data) return <Spinner />;
+  if (!leads.data) return <WidgetFallback query={leads} />;
   if (leads.data.items.length === 0) return <p className="text-sm text-muted-foreground">No open leads. Website requests land here.</p>;
   const items = [...leads.data.items].sort((a, b) => Number(isDue(b.followUpOn)) - Number(isDue(a.followUpOn))).slice(0, 8);
   return (
@@ -62,7 +62,7 @@ export function OpenTasksWidget() {
   const format = useFormat();
   const tasks = useOpenTasks();
   const complete = useCompleteTask();
-  if (!tasks.data) return <Spinner />;
+  if (!tasks.data) return <WidgetFallback query={tasks} />;
   if (tasks.data.length === 0) return <p className="text-sm text-muted-foreground">No open tasks. Add one from a lead's or contact's timeline.</p>;
   const today = new Date().toISOString().slice(0, 10);
   return (
@@ -96,7 +96,7 @@ export function OpenTasksWidget() {
 export function RecentContactsWidget() {
   const format = useFormat();
   const contacts = useContacts({ limit: 6 });
-  if (!contacts.data) return <Spinner />;
+  if (!contacts.data) return <WidgetFallback query={contacts} />;
   if (contacts.data.items.length === 0) return <p className="text-sm text-muted-foreground">No contacts yet.</p>;
   return (
     <ul className="grid gap-1">

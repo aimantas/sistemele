@@ -273,12 +273,12 @@ export default function ItemsPage() {
 `,
 
   [`${base}/client/widgets.tsx`]: `import { Link } from "react-router";
-import { Spinner } from "@/app/ui";
+import { WidgetFallback } from "@/app/dashboard/WidgetFallback";
 import { useItems } from "./api";
 
 export function RecentItemsWidget() {
   const items = useItems();
-  if (!items.data) return <Spinner />;
+  if (!items.data) return <WidgetFallback query={items} />;
   if (items.data.items.length === 0) return <p className="text-sm text-muted-foreground">Nothing yet.</p>;
   return (
     <ul className="grid gap-1">

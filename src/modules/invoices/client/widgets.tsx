@@ -1,6 +1,6 @@
 import { Link } from "react-router";
+import { WidgetFallback } from "@/app/dashboard/WidgetFallback";
 import { useFormat } from "@/app/lib/format";
-import { ErrorState, Spinner } from "@/app/ui";
 import { useInvoices } from "./api";
 
 const SHOWN = 6;
@@ -9,8 +9,7 @@ const SHOWN = 6;
 export function OverdueInvoicesWidget() {
   const format = useFormat();
   const overdue = useInvoices({ status: "overdue", limit: SHOWN });
-  if (overdue.error) return <ErrorState error={overdue.error} retry={() => overdue.refetch()} />;
-  if (!overdue.data) return <Spinner />;
+  if (!overdue.data) return <WidgetFallback query={overdue} />;
   if (overdue.data.items.length === 0) return <p className="text-sm text-muted-foreground">No overdue invoices.</p>;
   return (
     <div className="grid gap-2">

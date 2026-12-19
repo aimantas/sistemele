@@ -9,6 +9,7 @@ export const coreDevPages: DevPage[] = [
     files: [
       { path: "src/app/dashboard/DashboardPage.tsx", note: "Grid, Customize mode, add/resize/remove cards" },
       { path: "src/app/dashboard/core-widgets.tsx", note: "KPI, Getting started, Quick actions, Note" },
+      { path: "src/app/dashboard/WidgetFallback.tsx", note: "What a card shows while loading and when it fails" },
       { path: "src/app/dashboard/templates.ts", note: "Starting layouts" },
       { path: "src/app/dashboard/registry.ts", note: "Widget registry: core and module widgets" },
       { path: "docs/dashboard.md", note: "Recipes and prompts for widgets and metrics" },

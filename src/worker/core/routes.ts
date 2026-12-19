@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { config } from "../../../sistemele.config";
-import type { DashboardLayout, MetricValue, SearchResult } from "@/shared/api";
+import type { DashboardLayout, SearchResponse } from "@/shared/api";
 import { ROLES, roleAtLeast } from "@/shared/auth";
 import { brandingSchema } from "@/shared/branding";
 import { businessProfileSchema } from "@/shared/business";
@@ -20,6 +20,7 @@ import { sanitizeSvg } from "../lib/svg";
 import { listTeam } from "../lib/team";
 import { logoUrl } from "../site/brand";
 import { readJson, readQuery } from "../lib/validate";
+import { readMetrics, searchModules } from "./service";
 
 const userInviteSchema = z.object({
   email: z.email().max(254).transform((value) => value.trim().toLowerCase()),
@@ -266,15 +267,8 @@ export function coreRoutes(modules: readonly ServerModule[]) {
 
     // KPI metrics contributed by modules
     .get("/metrics", async (c) => {
-      const ctx = getContext(c);
-      const user = ctx.requireRole("member");
       const keys = (c.req.query("keys") ?? "").split(",").filter(Boolean);
-      const definitions = modules.flatMap((module) => module.metrics ?? []).filter((metric) => roleAtLeast(user.role, metric.minRole ?? "member"));
-      const selected = keys.length ? definitions.filter((metric) => keys.includes(metric.key)) : definitions;
-      const items: MetricValue[] = await Promise.all(
-        selected.map(async (metric) => ({ key: metric.key, label: metric.label, format: metric.format, ...(await metric.compute(ctx)) })),
-      );
-      return c.json({ items, available: definitions.map(({ key, label, description, format }) => ({ key, label, description, format })) });
+      return c.json(await readMetrics(getContext(c), modules, keys));
     })
 
     // Global search across modules
@@ -282,9 +276,8 @@ export function coreRoutes(modules: readonly ServerModule[]) {
       const ctx = getContext(c);
       ctx.requireRole("member");
       const term = (c.req.query("q") ?? "").trim().slice(0, 100);
-      if (term.length < 2) return c.json({ items: [] });
-      const results = await Promise.all(modules.map((module) => module.search?.(term, ctx) ?? Promise.resolve([] as SearchResult[])));
-      return c.json({ items: results.flat().slice(0, 30) });
+      if (term.length < 2) return c.json({ items: [], failed: [] } satisfies SearchResponse);
+      return c.json(await searchModules(ctx, modules, term));
     })
 
     // Email log (delivery troubleshooting)
