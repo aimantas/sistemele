@@ -6,13 +6,14 @@ const widthClass = /(^|\s)((?:[\w-]+:)*(?:w|min-w|max-w)-[^\s]+)/gu;
 
 /**
  * shadcn/ui native select: a real <select> (keyboard, mobile pickers, forms)
- * with the input's look and a chevron. Width classes go to the wrapper.
+ * with the input's look and a chevron. Width classes go to the wrapper, which
+ * is never taller than the select (h-fit), so the chevron stays centred on it.
  */
 export function NativeSelect({ className, ...props }: ComponentProps<"select">) {
   const widths = className?.match(widthClass)?.join(" ") ?? "";
   const rest = className?.replace(widthClass, " ") ?? "";
   return (
-    <div data-slot="native-select-wrapper" className={cn("relative w-full has-[select:disabled]:opacity-50", widths)}>
+    <div data-slot="native-select-wrapper" className={cn("relative h-fit w-full has-[select:disabled]:opacity-50", widths)}>
       <select
         data-slot="native-select"
         className={cn(

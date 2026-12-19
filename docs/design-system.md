@@ -95,6 +95,12 @@ Import everything from `@/app/ui`:
 | Overlays | `Dialog` (open, onClose, title, description, footer, size), `ConfirmDialog`; Radix primitives `DialogRoot`, `DialogContent` … for custom cases |
 | Feedback | `Spinner`, `Skeleton`, `EmptyState`, `ErrorState`, `Alert`, `useToast` |
 
+To put fields side by side, use a plain grid (`grid gap-4 sm:grid-cols-2`) and
+add nothing for alignment. `Field` keeps its label and control at the top of
+its cell, so a hint or an error under one field does not move the field beside
+it. It also shrinks with its column, so a long value can truncate instead of
+widening the page on a phone.
+
 The kit is owned code: shadcn/ui copies components into the repository. To
 add one:
 
