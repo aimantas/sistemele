@@ -6,7 +6,7 @@ Pick an open item, give its line to a coding agent together with `AGENTS.md`, an
 
 | Group | Items | Done |
 | --- | --- | --- |
-| Must | 52 | 9 |
+| Must | 52 | 10 |
 | Should | 135 | 7 |
 | Could | 59 | 0 |
 | Won't | 18 | – |
@@ -90,7 +90,7 @@ Without these the kit gives wrong results, loses work or is unsafe to hand to an
 
 ### Developer experience
 
-- [ ] **A module scaffold to be proud of**: give it a list of fields and get the table, API, tools, pages and tests.
+- [x] **A module scaffold to be proud of**: give it a list of fields and get the table, API, tools, pages and tests. [#30](https://github.com/aimantas/sistemele/pull/30)
 - [ ] **The checks pass whatever you configure**: modules off, another currency, other prefixes.
 - [ ] **Every deploy applies the migrations**, setup is safe to run twice, and backup and restore are written down.
 

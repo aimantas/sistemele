@@ -28,16 +28,41 @@ direction of imports between them. Before creating a module, check
 ## Create one
 
 ```bash
-npm run module:new bookings "Bookings"
+npm run module:new bookings "Bookings" "service:text, date:date, price:money?, status:new|confirmed|done, customer:contact"
 ```
 
-The script creates the folders above with working placeholders, a migration
-file, a seed file and a test, registers the module in `src/modules/server.ts`
-and `client.ts`, and enables it in `sistemele.config.ts`. Then:
+The id, the name in the menu, and the fields as `name:type`. That gives you a
+working module: the table, the API, five MCP tools (list, get, create, update,
+delete), a list with search and a filter, a form, a dashboard card, a metric,
+demo data, a README and tests. It is registered in `src/modules/server.ts` and
+`client.ts` and switched on in `sistemele.config.ts`. Then `npm run db:migrate`
+and `npm run dev`.
 
-1. Write the tables in the new migration; `npm run db:migrate`.
-2. Define Zod schemas and types in `shared/schema.ts`.
-3. Implement services. Pattern for a write:
+| Type | Holds | Stored as |
+| --- | --- | --- |
+| `text`, `long` | One line (200 characters), or several (5,000) | TEXT |
+| `email`, `phone`, `url` | Checked where it can be; `url` is http or https | TEXT |
+| `integer`, `number` | A whole number, or one with decimals | INTEGER, REAL |
+| `money` | An amount, 0 or more. `price` becomes `priceCents` | INTEGER, cents |
+| `percent` | 0–100%. `discount` becomes `discountBps` | INTEGER, basis points |
+| `date`, `time` | A calendar date, and a time of day in the company's time zone | `YYYY-MM-DD`, `HH:MM` |
+| `boolean` | Yes or no, no at first | 0 or 1 |
+| `new\|confirmed\|done` | One of these, the first one at first. The first such field is the filter of the list | TEXT with a CHECK |
+| `contact` | A CRM contact. `customer` becomes `customerId`, and answers also have `customerName` | TEXT, references `contacts` |
+| `teammate` | A person on the team, the same way | TEXT, references `users` |
+
+- A field is needed unless it ends in `?`: `price:money?`.
+- The first needed `text` field is what lists, search and the audit log call a record by, so there must be one.
+- When one of them is not the name without its s, give both: `"Staff/Employee"`.
+- Without fields you get `name:text, notes:long?`.
+- Everything is checked before the first file is written, and existing files are never overwritten.
+
+What it does not write is what only you know: rules between fields, who may do
+what beyond "members may", events, public pages. Continue there:
+
+1. Change the migration until it fits; `npm run db:migrate`.
+2. Adjust the Zod schemas and types in `shared/schema.ts`.
+3. Add the rules to the services. Pattern for a write:
 
    ```ts
    export async function createBooking(ctx: ModuleContext, raw: BookingInput) {
@@ -54,7 +79,7 @@ and `client.ts`, and enables it in `sistemele.config.ts`. Then:
 4. Expose it: route in `routes.ts`, tool in `tools.ts`, metric/search in `index.ts`.
 5. Build screens with the UI kit (`@/app/ui`) and hooks in `client/api.ts`.
 6. Add a widget if the module has a number or a list worth seeing daily.
-7. Tests: copy `tests/crm.test.ts`; the harness gives you a real D1 with every migration.
+7. Tests: extend `tests/<id>.test.ts`; `tests/crm.test.ts` shows more. The harness gives you a real D1 with every migration.
 8. Document it in the module README.
 
 ## The contract

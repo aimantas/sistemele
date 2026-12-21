@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentType, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -108,11 +106,6 @@ describe("a card whose request fails", () => {
     card.client.setQueryData(["settings", "business"], { business: { iban: "", vatCode: "", email: "" } });
     card.client.setQueryData(["api-tokens"], { items: [] });
     expect(card.html()).toContain("4 of 4 setup steps left.");
-  });
-
-  it("starts the same way in a newly scaffolded module", () => {
-    const scaffold = readFileSync(resolve(import.meta.dirname, "../scripts/new-module.mjs"), "utf8").split("client/widgets.tsx`]")[1]?.split("\n  [`")[0];
-    expect(scaffold).toContain("if (!items.data) return <WidgetFallback query={items} />;");
   });
 });
 

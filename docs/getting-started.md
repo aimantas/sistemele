@@ -57,6 +57,6 @@ Then follow [deployment.md](deployment.md). Before adding features, read
 | Command | |
 | --- | --- |
 | `npm run db:reset` | Wipe the local database, migrate, seed. |
-| `npm run module:new <id> "<Name>"` | Scaffold and register a module. |
+| `npm run module:new <id> "<Name>" "<fields>"` | Make a working module from its fields and register it ([types](modules.md)). |
 | `npm run doctor` | Check configuration and wiring. |
 | `npm run test:watch` | Tests in watch mode. |
