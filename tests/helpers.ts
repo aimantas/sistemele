@@ -23,7 +23,8 @@ export interface TestApp {
   /** Signs in through the real magic-link flow and returns the session cookie. */
   signIn(email?: string): Promise<string>;
   /** Creates an API token for a signed-in cookie. */
-  createToken(cookie: string, role?: "owner" | "admin" | "member"): Promise<string>;
+  /** `limits` are the other fields of POST /api/api-tokens, such as `{ access: "read" }`. */
+  createToken(cookie: string, role?: "owner" | "admin" | "member", limits?: Record<string, unknown>): Promise<string>;
   /** Promises passed to waitUntil (emails sent after the response). */
   settle(): Promise<void>;
   dispose(): Promise<void>;
@@ -100,8 +101,9 @@ export async function createTestApp(options: { modules?: ServerModule[]; env?: P
     return cookie;
   };
 
-  const createToken: TestApp["createToken"] = async (cookie, role = "member") => {
-    const response = await request("/api/api-tokens", { method: "POST", cookie, json: { name: "test", role } });
+  const createToken: TestApp["createToken"] = async (cookie, role = "member", limits = {}) => {
+    const response = await request("/api/api-tokens", { method: "POST", cookie, json: { name: "test", role, ...limits } });
+    if (response.status !== 201) throw new Error(`No token: ${response.status} ${await response.text()}`);
     return ((await response.json()) as { token: string }).token;
   };
 

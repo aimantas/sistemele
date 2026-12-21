@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineTool, type ServerModule, type ToolDefinition, VISITOR_TEXT } from "@/modules/types.server";
+import { allowsModule } from "../auth/token-scope";
 import { readMetrics, searchModules } from "../core/service";
 import { listDeliveries, retryDelivery } from "../events/process";
 import { listTeam } from "../lib/team";
@@ -10,11 +11,11 @@ export function coreTools(modules: readonly ServerModule[]): ToolDefinition[] {
     defineTool({
       name: "core_whoami",
       title: "Who am I",
-      description: "Returns the signed-in user, their role and the enabled modules. Call this first to learn what you can do.",
+      description: "Returns the token's owner, its role, its limits (`user.token`: read or write, modules, expiry, whether it may manage people and settings) and the modules it works in. Call this first to learn what you can do.",
       input: z.object({}),
       readOnly: true,
       async run(_input, ctx) {
-        return { user: ctx.user, modules: modules.map(({ id, name, description }) => ({ id, name, description })), currency: ctx.currency, locale: ctx.locale };
+        return { user: ctx.user, modules: modules.filter((module) => allowsModule(ctx.user, module.id)).map(({ id, name, description }) => ({ id, name, description })), currency: ctx.currency, locale: ctx.locale };
       },
     }),
     defineTool({

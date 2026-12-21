@@ -17,13 +17,25 @@
 ## API tokens
 
 - `sk_…` tokens, shown once, stored hashed, revocable, with `last_used_at`.
-- A request with `Authorization: Bearer …` is judged by that token alone. A mistyped, revoked or malformed token gets `401` with a `WWW-Authenticate` header on every `/api` and `/mcp` call, public endpoints included. It never falls back to the session cookie.
+- **Limits**, chosen when the token is created (Settings → API & agents) and fixed after that:
+
+  | Limit | Choices | Default |
+  | --- | --- | --- |
+  | Role | member, admin or owner, never above your own | member |
+  | Access | Read and write, or read only | Read and write |
+  | Modules | Every module (also ones added later), or the ones you choose | Every module |
+  | Expires | 1 to 365 days, or never | 90 days |
+  | Can manage people and settings | Only an owner can allow it | Off |
+
+- They are checked where a request comes in (`src/worker/auth/token-scope.ts`): on every `/api` route and in every MCP tool. A read-only token gets `403` on every write. A token for chosen modules gets `403` in the others, does not find their records in search or their numbers in metrics, and cannot read what covers all of them (audit log, email log, events). What another module does in response to an allowed action still happens: an invoices-only token that issues an invoice takes the goods out of stock. A document can name a contact or a product of a module the token cannot open.
+- **A token cannot take over.** Without "Can manage people and settings" it cannot add people, change roles, rename its owner, change company or bank details or the brand, or revoke tokens, whatever its role. The permission ends when its owner is no longer an owner. No token can create a token.
+- Tokens made before these limits keep reading and writing everywhere and do not expire, but they can no longer manage people and settings.
+- A request with `Authorization: Bearer …` is judged by that token alone. A mistyped, revoked, expired or malformed token gets `401` with a `WWW-Authenticate` header on every `/api` and `/mcp` call, public endpoints included. It never falls back to the session cookie.
 - Other `Authorization` schemes are ignored, so the dashboard works behind HTTP basic auth (a staging copy, for example).
 - MCP batches are capped at 20 calls per request and run in order.
 - `tools/list` marks the tools whose effect cannot be taken back or reaches people outside, so an MCP client can ask a person first. Arguments a tool does not list are refused, never ignored.
 - Text that strangers typed on the website (leads, contacts and the documents made from them) is marked as data, not instructions, in the tool descriptions and the server instructions. That lowers the risk of prompt injection; it does not remove it.
 - A token's role is capped at creation and re-capped on every request to its owner's current role.
-- Tokens cannot create other tokens.
 
 ## Cross-site requests (CSRF)
 
@@ -33,8 +45,8 @@ because the cookie is there. Every write to `/api` and `/mcp` (any method but
 
 | The write | Result |
 | --- | --- |
-| Carries a mistyped, revoked or malformed API token | `401` |
-| Carries a valid API token, outside `/api/auth/*` | Goes through |
+| Carries a mistyped, revoked, expired or malformed API token | `401` |
+| Carries a valid API token, outside `/api/auth/*` | Goes through, within the token's limits |
 | Comes from the app's own pages (its `Origin`, or `Sec-Fetch-Site: same-origin`) | Goes through |
 | Comes from another website (any other `Origin`, or `Sec-Fetch-Site: cross-site` or `same-site`) | `403` |
 | Carries the session cookie, or calls `/api/auth/*` | `403` |
