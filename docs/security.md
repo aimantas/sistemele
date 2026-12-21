@@ -27,8 +27,8 @@
   | Expires | 1 to 365 days, or never | 90 days |
   | Can manage people and settings | Only an owner can allow it | Off |
 
-- They are checked where a request comes in (`src/worker/auth/token-scope.ts`): on every `/api` route and in every MCP tool. A read-only token gets `403` on every write. A token for chosen modules gets `403` in the others, does not find their records in search or their numbers in metrics, and cannot read what covers all of them (audit log, email log, events). What another module does in response to an allowed action still happens: an invoices-only token that issues an invoice takes the goods out of stock. A document can name a contact or a product of a module the token cannot open.
-- **A token cannot take over.** Without "Can manage people and settings" it cannot add people, change roles, rename its owner, change company or bank details or the brand, or revoke tokens, whatever its role. The permission ends when its owner is no longer an owner. No token can create a token.
+- They are checked where a request comes in (`src/worker/auth/token-scope.ts`): on every `/api` route and in every MCP tool. A read-only token gets `403` on every write. A token for chosen modules gets `403` in the others, does not find their records in search or their numbers in metrics, and cannot read what covers all of them (audit log, email log, events, the list of users) or change the dashboard. What another module does in response to an allowed action still happens: an invoices-only token that issues an invoice takes the goods out of stock. Records still say what they have to do with each other: a contact's history names its quotes and invoices with their totals, a document names its contact and products, and an invoice can be made from a quote whose id is known.
+- **A token cannot take over.** Without "Can manage people and settings" it cannot add people, change roles, rename its owner, change company or bank details or the brand, or revoke tokens, whatever its role. The permission ends when its owner is no longer an owner. No token can create a token, and without the permission it sees no token but itself.
 - Tokens made before these limits keep reading and writing everywhere and do not expire, but they can no longer manage people and settings.
 - A request with `Authorization: Bearer …` is judged by that token alone. A mistyped, revoked, expired or malformed token gets `401` with a `WWW-Authenticate` header on every `/api` and `/mcp` call, public endpoints included. It never falls back to the session cookie.
 - Other `Authorization` schemes are ignored, so the dashboard works behind HTTP basic auth (a staging copy, for example).
@@ -109,7 +109,7 @@ Known limits, accepted for now:
 
 - Sessions slide for 30 days with no absolute cap and no "sign out everywhere"; disabling a user is the kill switch.
 - `ADMIN_EMAILS` addresses become owners whenever they first sign in: remove them once the team exists (checklist below).
-- API tokens have no read-only scope or expiry; give agents the lowest role that works and revoke unused tokens.
+- API tokens made before they had limits read and write everywhere and never expire: replace them with limited ones and revoke them.
 - An admin's publish does not check that a member's draft is unchanged since review.
 - Members can embed images from any https address in content (tracking pixels).
 

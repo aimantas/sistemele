@@ -67,7 +67,7 @@ export function coreRoutes(modules: readonly ServerModule[]) {
         environment: c.env.APP_ENV,
         locale: config.locale,
         currency: config.currency,
-        modules: modules.map(({ id, name, description }) => ({ id, name, description })),
+        modules: modules.map(({ id, name, description, requires }) => ({ id, name, description, requires: requires ?? [] })),
         emailConfigured: emailConfigured(c.env),
       }),
     )
@@ -91,7 +91,7 @@ export function coreRoutes(modules: readonly ServerModule[]) {
     })
     .get("/users", async (c) => {
       const ctx = getContext(c);
-      ctx.requireRole("admin");
+      requireEveryModule(ctx.requireRole("admin"));
       const users = await ctx.db.all("SELECT id, email, name, role, status, created_at AS createdAt, last_login_at AS lastLoginAt FROM users ORDER BY created_at");
       return c.json({ items: users });
     })
@@ -192,7 +192,15 @@ export function coreRoutes(modules: readonly ServerModule[]) {
          FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at DESC`,
         [user.id],
       );
-      const items = rows.map((row): ApiToken => ({ ...row, modules: row.modules === null ? null : parseJsonColumn<string[]>(row.modules, []), canManage: row.canManage === 1 }));
+      // A token sees itself only, unless it may manage tokens: a leaked one must not point to a stronger one.
+      const visible = user.via === "token" && !user.token?.canManage ? rows.filter((row) => row.id === user.token?.id) : rows;
+      // What each one can do now, which is less than when it was created if its owner's role is.
+      const items = visible.map((row): ApiToken => ({
+        ...row,
+        role: roleAtLeast(user.role, row.role) ? row.role : user.role,
+        modules: row.modules === null ? null : parseJsonColumn<string[]>(row.modules, []),
+        canManage: row.canManage === 1 && (user.role === "owner" || user.via === "token"),
+      }));
       return c.json({ items });
     })
     .post("/api-tokens", async (c) => {
@@ -275,6 +283,7 @@ export function coreRoutes(modules: readonly ServerModule[]) {
     .put("/dashboard/layout", async (c) => {
       const ctx = getContext(c);
       const user = ctx.requireRole("member");
+      requireEveryModule(user);
       const layout = await readJson(c, layoutSchema);
       await ctx.db.run(
         `INSERT INTO dashboard_layouts (user_id, layout) VALUES (?, ?)
@@ -286,6 +295,7 @@ export function coreRoutes(modules: readonly ServerModule[]) {
     .delete("/dashboard/layout", async (c) => {
       const ctx = getContext(c);
       const user = ctx.requireRole("member");
+      requireEveryModule(user);
       await ctx.db.run("DELETE FROM dashboard_layouts WHERE user_id = ?", [user.id]);
       return c.json({ ok: true });
     })

@@ -35,9 +35,10 @@ export const enforceTokenModule =
     await next();
   };
 
-/** For what covers the whole installation: the audit log, the email log, event deliveries. */
+/** For what covers the whole installation: the audit log, the email log, event deliveries, the team's addresses, the dashboard. */
 export function requireEveryModule(user: SessionUser): void {
-  if (user.token?.modules) throw forbidden(NOT_EVERY_MODULE);
+  // An event that is retried later knows it came from a token, not from which one: then nothing is allowed.
+  if (user.via === "token" && (!user.token || user.token.modules)) throw forbidden(NOT_EVERY_MODULE);
 }
 
 /**
@@ -46,7 +47,7 @@ export function requireEveryModule(user: SessionUser): void {
  * role is checked as always); a token only when an owner allowed it.
  */
 export function requireAccountManager(user: SessionUser): void {
-  if (user.token && !user.token.canManage) throw forbidden("This API token cannot manage people, settings or tokens. An owner can allow it when they create a token.");
+  if (user.via === "token" && !user.token?.canManage) throw forbidden("This API token cannot manage people, settings or tokens. An owner can allow it when they create a token.");
 }
 
 /** Why this person or token cannot use a tool, or null. `module` is null for core tools. */

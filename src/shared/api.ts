@@ -59,6 +59,8 @@ export interface ModuleInfo {
   id: string;
   name: string;
   description: string;
+  /** Ids of the modules it cannot do without. */
+  requires: string[];
 }
 
 export interface AppInfo {

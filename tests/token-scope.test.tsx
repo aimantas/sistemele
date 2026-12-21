@@ -6,7 +6,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { serverModules } from "@/modules/server";
 import type { ApiToken, SessionUser } from "@/shared/auth";
 import { defaultBusinessProfile } from "@/shared/business";
+import type { ServerModule } from "@/modules/types.server";
 import { createApp } from "@/worker/app";
+import { requireAccountManager, requireEveryModule } from "@/worker/auth/token-scope";
+import { processDeliveries } from "@/worker/events/process";
 import { addUser, createTestApp, json, type TestApp } from "./helpers";
 
 let t: TestApp;
@@ -54,6 +57,24 @@ describe("a read-only token", () => {
       expect(await message(response)).toBe("This API token can only read. Use one that can read and write.");
     }
     expect((await t.request("/api/public/crm/inquiries", { method: "POST", token, json: { name: "Rasa", email: "rasa@example.com", message: "Hello" } })).status).toBe(403);
+  });
+
+  it("changes nothing with anything it may call", async () => {
+    // "Reads only" is a promise of each GET route and each tool marked readOnly; this holds them to it.
+    const tables = (await t.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all<{ name: string }>()).results.map(({ name }) => name);
+    const snapshot = async () => {
+      const rows = await Promise.all(tables.map(async (name) => [name, (await t.db.prepare(`SELECT * FROM "${name}"`).all()).results] as const));
+      return JSON.stringify(rows, (key, value: unknown) => (key === "last_used_at" || key === "last_seen_at" ? undefined : value));
+    };
+    await t.request("/api/me", { token });
+    const before = await snapshot();
+    for (const [, path] of endpoints.filter(([method]) => method === "GET")) await t.request(path.replace("x_1", contactId), { token });
+    const ids = { contactId, leadId: "ld_1", quoteId: "qt_1", invoiceId: "inv_1", productId: "prd_1", entry: "home", query: "baltic" };
+    for (const tool of await rpc<{ tools: Array<{ name: string; inputSchema: { properties?: object } }> }>(token, "tools/list").then((result) => result.tools)) {
+      const known = Object.keys(tool.inputSchema.properties ?? {});
+      await call(token, tool.name, Object.fromEntries(Object.entries(ids).filter(([key]) => known.includes(key))));
+    }
+    expect(await snapshot()).toBe(before);
   });
 
   it("sees and runs only the tools that read", async () => {
@@ -214,6 +235,51 @@ describe("creating a token", () => {
     expect(items.find((item) => item.id === id)).toMatchObject({ role: "member", access: "read", modules: ["invoices", "quotes"], canManage: false, expiresAt: null });
   });
 
+  it("shows a token itself only, and shows its owner what each one can do now", async () => {
+    await addUser(t, "leaver@example.com", "owner");
+    const leaver = await t.signIn("leaver@example.com");
+    const strong = await t.createToken(leaver, "owner", { canManage: true });
+    const weak = await t.createToken(leaver, "member", { access: "read", modules: ["crm"] });
+    const list = async (init: { cookie?: string; token?: string }) => (await json<{ items: ApiToken[] }>(await t.request("/api/api-tokens", init))).items;
+    expect((await list({ token: weak })).map((item) => item.prefix)).toEqual([weak.slice(0, 10)]);
+    expect(await list({ token: strong })).toHaveLength(2);
+    expect((await list({ cookie: leaver })).find((item) => item.prefix === strong.slice(0, 10))).toMatchObject({ role: "owner", canManage: true });
+    await t.db.prepare("UPDATE users SET role = 'member' WHERE email = 'leaver@example.com'").run();
+    expect((await list({ cookie: leaver })).find((item) => item.prefix === strong.slice(0, 10))).toMatchObject({ role: "member", canManage: false });
+  });
+
+  it("does not outlive the request in an event that is retried", async () => {
+    const attempts: string[] = [];
+    const grabby: ServerModule = {
+      id: "grabby",
+      name: "Grabby",
+      description: "Test only.",
+      events: {
+        "contact.created": async (_payload, ctx) => {
+          for (const guard of [requireAccountManager, requireEveryModule]) {
+            try {
+              guard(ctx.requireRole("owner"));
+              attempts.push("allowed");
+            } catch {
+              attempts.push("refused");
+            }
+          }
+          throw new Error("try again");
+        },
+      },
+    };
+    const u = await createTestApp({ modules: [...serverModules, grabby] });
+    try {
+      const token = await u.createToken(await u.signIn(), "owner", { modules: ["crm"] });
+      expect((await u.request("/api/crm/contacts", { method: "POST", token, json: { name: "Rasa" } })).status).toBe(201);
+      await u.db.prepare("UPDATE event_deliveries SET next_attempt_at = '2026-01-01T00:00:00.000Z' WHERE status = 'pending'").run();
+      await processDeliveries(u.env, [...serverModules, grabby]);
+    } finally {
+      await u.dispose();
+    }
+    expect(attempts).toEqual(["refused", "refused", "refused", "refused"]);
+  });
+
   it("leaves tokens from before this as they were, except that they cannot take over", async () => {
     const token = await t.createToken(owner, "owner");
     // What the migration gives a row that did not have these columns.
@@ -233,7 +299,7 @@ describe("Settings → API & agents", () => {
     vi.stubGlobal("window", { location: { origin: "https://shop.example" } });
     const client = new QueryClient();
     client.setQueryData(["session"], { user: { id: "usr_1", email: "owner@example.com", name: "Owner", role: "owner" } });
-    client.setQueryData(["app-info"], { modules: serverModules.map(({ id, name, description }) => ({ id, name, description })), locale: "en-GB", currency: "EUR" });
+    client.setQueryData(["app-info"], { modules: serverModules.map(({ id, name, description, requires = [] }) => ({ id, name, description, requires })), locale: "en-GB", currency: "EUR" });
     client.setQueryData(["api-tokens"], { items });
     return renderToStaticMarkup(
       <QueryClientProvider client={client}>

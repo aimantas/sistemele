@@ -25,6 +25,9 @@ export function TokenForm({ onCreated }: { onCreated: (token: string) => void })
   const set = (change: Partial<typeof blank>) => setForm({ ...form, ...change });
   // Only an owner may allow it, and it is of no use to a member or a read-only token.
   const mayManage = me.role === "owner" && form.role !== "member" && form.access === "write";
+  // Quotes point to contacts: without CRM the token could not find out who a quote is for.
+  const chosen = modules.filter(({ id }) => form.modules?.includes(id));
+  const needed = modules.filter(({ id }) => !form.modules?.includes(id) && chosen.some(({ requires }) => requires.includes(id))).map(({ name }) => name);
   const create = useMutation({
     mutationFn: ({ expiry, ...token }: typeof blank) => api.post<{ token: string }>("/api/api-tokens", { ...token, expiresInDays: expiry ? Number(expiry) : null, canManage: token.canManage && mayManage }),
     onSuccess: ({ token }) => {
@@ -96,6 +99,11 @@ export function TokenForm({ onCreated }: { onCreated: (token: string) => void })
               onChange={(checked) => set({ modules: checked ? [...(form.modules ?? []), id] : (form.modules ?? []).filter((moduleId) => moduleId !== id) })}
             />
           ))}
+          {needed.length ? (
+            <p className="text-sm text-muted-foreground sm:col-span-2" role="status">
+              What you chose works with records from another module. To look them up, the token also needs {needed.join(" and ")}.
+            </p>
+          ) : null}
         </fieldset>
       ) : null}
       {mayManage ? (
