@@ -9,7 +9,7 @@ import type { SessionUser } from "@/shared/auth";
 import { addDays } from "@/shared/dates";
 import { documentTotals } from "@/shared/money";
 import type { Contact, ContactDetail, Deal } from "@/modules/crm/shared/schema";
-import { sendQuote, updateQuote } from "@/modules/quotes/server/service";
+import { answerByToken, markQuote, sendQuote, updateQuote } from "@/modules/quotes/server/service";
 import type { Quote, QuoteDetail, QuoteSendResult } from "@/modules/quotes/shared/schema";
 import { serverModules } from "@/modules/server";
 import type { ModuleContext } from "@/modules/types.server";
@@ -296,6 +296,32 @@ describe("edits and sends at the same moment", () => {
     expect(await linkStatus(sent.publicUrl)).toBe(404);
     // The quote page compares the two to see that its link no longer works.
     expect(sent.quote.sentAt).not.toBe((await getQuote(quote.id)).sentAt);
+  });
+
+  it("does not record a customer's answer to a version that was replaced meanwhile", async () => {
+    const deal = await newDeal("Gate posts");
+    const quote = await createQuote({ dealId: deal.id });
+    const { publicUrl } = await send(quote.id);
+    let newer = "";
+    const customer = createModuleContext({ env: t.env, user: null, modules: serverModules });
+    const ctx = raceBeforeWrite(customer, async () => {
+      await t.request(`/api/quotes/${quote.id}/revise`, { method: "POST", cookie: owner });
+      await patch(quote.id, { lines: [{ ...line, quantity: 5000 }] });
+      newer = (await send(quote.id)).publicUrl;
+    });
+    await expect(answerByToken(ctx, tokenOf(publicUrl), "accepted")).rejects.toMatchObject({ status: 409 });
+
+    expect(await getQuote(quote.id)).toMatchObject({ status: "sent", respondedAt: null });
+    expect(await linkStatus(newer)).toBe(200);
+    expect(await auditOf(quote.id)).not.toContain("quote.accepted");
+    expect((await json<Deal>(await t.request(`/api/crm/deals/${deal.id}`, { cookie: owner }))).stage).toBe("proposal");
+  });
+
+  it("does not mark a version that an edit has just replaced", async () => {
+    const quote = await createQuote();
+    const ctx = raceBeforeWrite(await ownerContext(), () => patch(quote.id, { lines: [{ ...line, quantity: 10 }] }));
+    await expect(markQuote(ctx, quote.id, { status: "accepted" })).rejects.toMatchObject({ status: 409, message: "This quote changed in the meantime. Reload it and check it before you answer." });
+    expect(await getQuote(quote.id)).toMatchObject({ status: "draft", respondedAt: null });
   });
 });
 

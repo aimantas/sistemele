@@ -73,7 +73,7 @@ the amounts of a sent quote never change. An invoice made from the quote copies 
 | DELETE | `/:id`            |                                                                                  | `{ ok }`; `409` unless draft |
 | POST   | `/:id/send`       | `{ message? }`                                                                   | `{ quote, publicUrl, email, summary }`, see Sending; `422` without contact email or with a past valid-until date, `429` at the hourly email cap |
 | POST   | `/:id/revise`     |                                                                                  | detail (draft, link cleared) |
-| POST   | `/:id/mark`       | `{ status: "accepted" \| "declined" }`                                           | detail; emits the event |
+| POST   | `/:id/mark`       | `{ status: "accepted" \| "declined" }`                                           | detail; emits the event; `409` if already answered, or if the quote changed while it was being marked |
 | POST   | `/:id/duplicate`  |                                                                                  | `201` new draft |
 
 Validation errors are `422` with `error.issues` keyed by path, e.g.
@@ -83,7 +83,9 @@ in the catalog is `lines.N.productId`, checked before a number is used
 
 An edit replaces the lines only while the quote is still the draft that was
 read: every statement in the batch checks the status and `updated_at`, so an
-edit that loses to a send or to another edit changes nothing.
+edit that loses to a send or to another edit changes nothing. An answer, from
+the customer or marked by staff, checks the same, so it never lands on lines
+or a total that were replaced meanwhile.
 
 ## Sending
 
@@ -119,9 +121,10 @@ goes away when the quote was sent again elsewhere.
 - `POST /api/public/quotes/:token/accept` and `/decline`: form posts get a
   `303` back to `/q/:token?done=…` (or `?error=closed|rate_limited`), JSON gets
   `{ ok, status, number }`. Rate-limited to 20 answers per IP per hour.
-  Repeating the same answer is a no-op; a different answer on a closed quote is
-  `409`. Sets `responded_at`, emits the event and emails the business address
-  (Settings → Business) when one is set.
+  Repeating the same answer is a no-op; a different answer on a closed quote, or
+  one that crosses a revision or a new send, is `409`. Sets `responded_at`,
+  emits the event and emails the business address (Settings → Business) when
+  one is set.
 
 The token is the only permission: 32 random bytes, looked up by hash, so one
 link never reveals another quote.

@@ -188,9 +188,11 @@ function buyerParty(contact: ContactRow): PartySnapshot {
   };
 }
 
-async function requireStored(ctx: ModuleContext, id: string): Promise<{ id: string; number: string; status: string; validUntil: string; contactId: string; dealId: string | null; totalCents: number }> {
-  const row = await ctx.db.first<{ id: string; number: string; status: string; validUntil: string; contactId: string; dealId: string | null; totalCents: number }>(
-    "SELECT id, number, status, valid_until AS validUntil, contact_id AS contactId, deal_id AS dealId, total_cents AS totalCents FROM quotes WHERE id = ?",
+type StoredQuote = Pick<Quote, "id" | "number" | "validUntil" | "contactId" | "dealId" | "totalCents" | "updatedAt"> & { status: string };
+
+async function requireStored(ctx: ModuleContext, id: string): Promise<StoredQuote> {
+  const row = await ctx.db.first<StoredQuote>(
+    "SELECT id, number, status, valid_until AS validUntil, contact_id AS contactId, deal_id AS dealId, total_cents AS totalCents, updated_at AS updatedAt FROM quotes WHERE id = ?",
     [id],
   );
   if (!row) throw notFound("Quote");
@@ -431,23 +433,24 @@ export async function duplicateQuote(ctx: ModuleContext, id: string): Promise<Qu
 }
 
 /**
- * Sets accepted/declined once, guarded in SQL so double clicks and races
- * cannot answer twice. Emits the event other modules react to (CRM moves the
- * deal to won and writes the timeline).
+ * Sets accepted/declined once, and only on the version that was read, guarded
+ * in SQL: double clicks cannot answer twice, and an answer never lands on
+ * lines or a total that were replaced meanwhile. Emits the event other modules
+ * react to (CRM moves the deal to won and writes the timeline).
  */
 async function recordAnswer(
   ctx: ModuleContext,
-  quote: { id: string; number: string; contactId: string; dealId: string | null; totalCents: number },
+  quote: Pick<StoredQuote, "id" | "number" | "contactId" | "dealId" | "totalCents" | "updatedAt">,
   status: "accepted" | "declined",
   options: { allowExpired: boolean },
 ): Promise<void> {
   const result = await ctx.db.run(
     options.allowExpired
-      ? `UPDATE quotes SET status = ?, responded_at = ${NOW}, updated_at = ${NOW} WHERE id = ? AND status IN ('draft', 'sent', 'expired')`
-      : `UPDATE quotes SET status = ?, responded_at = ${NOW}, updated_at = ${NOW} WHERE id = ? AND status = 'sent' AND valid_until >= ?`,
-    options.allowExpired ? [status, quote.id] : [status, quote.id, today(ctx)],
+      ? `UPDATE quotes SET status = ?, responded_at = ${NOW}, updated_at = ${NOW} WHERE id = ? AND updated_at = ? AND status IN ('draft', 'sent', 'expired')`
+      : `UPDATE quotes SET status = ?, responded_at = ${NOW}, updated_at = ${NOW} WHERE id = ? AND updated_at = ? AND status = 'sent' AND valid_until >= ?`,
+    options.allowExpired ? [status, quote.id, quote.updatedAt] : [status, quote.id, quote.updatedAt, today(ctx)],
   );
-  if (!result.meta.changes) throw conflict("This quote can no longer be answered.");
+  if (!result.meta.changes) throw conflict("This quote changed in the meantime. Reload it and check it before you answer.");
   if (status === "accepted") {
     await ctx.emit("quote.accepted", { quoteId: quote.id, contactId: quote.contactId, dealId: quote.dealId, number: quote.number, totalCents: quote.totalCents });
   } else {
