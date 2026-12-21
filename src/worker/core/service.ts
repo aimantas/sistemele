@@ -3,6 +3,7 @@ import { roleAtLeast } from "@/shared/auth";
 import type { SetupInfo } from "@/shared/setup";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
 import { emailSetup } from "../email/send";
+import { emailProven } from "../email/test-email";
 
 /**
  * Core services that ask every module, shared by the JSON API (./routes.ts)
@@ -52,6 +53,9 @@ export async function searchModules(ctx: ModuleContext, modules: readonly Server
   return { items: done.flat().slice(0, 30), failed: failed.map(({ id, name }) => ({ module: id, name })) };
 }
 
+/** `business.name` in sistemele.config.ts as the kit ships it. */
+const SHIPPED_NAME = "Sistemėlė Demo";
+
 /**
  * The setup checklist of this installation: the core's own steps and those of
  * the enabled modules. A step is done when its result exists, such as an agent
@@ -61,8 +65,9 @@ export async function searchModules(ctx: ModuleContext, modules: readonly Server
 export async function readSetup(ctx: ModuleContext, modules: readonly ServerModule[]): Promise<SetupInfo> {
   ctx.requireRole("admin");
   const email = emailSetup(ctx.env);
-  const [business, agentCalled, { done, failed }] = await Promise.all([
+  const [business, proven, agentCalled, { done, failed }] = await Promise.all([
     ctx.business(),
+    emailProven(ctx.db),
     ctx.db.value("SELECT 1 FROM api_tokens WHERE last_used_at IS NOT NULL LIMIT 1"),
     settleEach(
       modules.filter((module) => module.setup),
@@ -70,11 +75,14 @@ export async function readSetup(ctx: ModuleContext, modules: readonly ServerModu
       (module) => module.setup!(ctx),
     ),
   ]);
+  const ready = email.state === "ready";
   return {
-    email,
+    // A key and a sender can both be set and wrong; only an accepted email shows that they work.
+    email: ready && !proven ? { ...email, text: `${email.text} Send a test email to see that it arrives.` } : email,
     steps: [
-      { id: "core.company", done: Boolean(business.email) },
-      { id: "core.email", done: email.state === "ready" },
+      // The name the kit ships with is on every quote until someone changes it.
+      { id: "core.company", done: Boolean(business.email) && business.name !== SHIPPED_NAME },
+      { id: "core.email", done: ready && proven },
       ...done.flat(),
       { id: "core.agent", done: Boolean(agentCalled) },
     ],

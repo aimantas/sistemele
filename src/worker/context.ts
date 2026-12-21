@@ -4,7 +4,7 @@ import { roleAtLeast, type Role, type SessionUser } from "@/shared/auth";
 import { newId } from "@/shared/ids";
 import type { EventName, SistemeleEvents } from "@/modules/events";
 import type { AuditEntry, ModuleContext, ServerModule } from "@/modules/types.server";
-import { sendEmail } from "./email/send";
+import { recordUnsent, sendEmail } from "./email/send";
 import { recordDeliveries, runDelivery } from "./events/deliveries";
 import type { AppEnv, Env } from "./env";
 import { Db } from "./lib/db";
@@ -82,8 +82,7 @@ export function createModuleContext(input: ContextInput): ModuleContext {
         const key = input.user ? `email:user:${input.user.id}` : "email:system";
         if (!(await consumeRateLimit(db, key, input.user ? 100 : 300, 3600))) {
           if (input.user) throw tooManyRequests("You have sent a lot of email in the last hour. Try again later.");
-          console.warn(`[email:${email.template}] not sent: the hourly limit for automatic emails was reached`);
-          return { status: "failed" as const, id: "" };
+          return recordUnsent(db, email, "The hourly limit for automatic emails was reached.");
         }
       }
       return sendEmail(input.env, db, email);

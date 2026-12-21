@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CircleCheck, KeyRound, MailCheck, Plus, RotateCw, Send } from "lucide-react";
 import { useState } from "react";
-import { Outlet } from "react-router";
+import { Link, Outlet } from "react-router";
 import { ROLES, type Role } from "@/shared/auth";
 import type { BusinessProfile } from "@/shared/business";
-import { EMAIL_STATES, type TestEmailResult } from "@/shared/email";
+import { EMAIL_STATES, type InviteResult, type TestEmailResult } from "@/shared/email";
 import { bpsToPercent, percentToBps } from "@/shared/money";
 import { ScrollTabs } from "../components/ScrollTabs";
 import { api, fieldError } from "../lib/api";
@@ -12,7 +12,7 @@ import { useFormat } from "../lib/format";
 import { mcpSetup } from "../lib/mcp-setup";
 import { useAppInfo, useCan, useUser } from "../lib/session";
 import { useSetup } from "../lib/setup";
-import { Alert, AlertDescription, Badge, Button, Card, CodeBlock, ConfirmDialog, CopyButton, Dialog, EmptyState, ErrorState, Field, FormError, Input, NumberInput, PageHeader, Select, Spinner, Table, Td, Textarea, Th, Tr, useToast } from "../ui";
+import { Alert, AlertDescription, AlertTitle, Badge, Button, Card, CodeBlock, ConfirmDialog, CopyButton, Dialog, EmptyState, ErrorState, Field, FormError, Input, NumberInput, PageHeader, Select, Spinner, Table, Td, Textarea, Th, Tr, useToast } from "../ui";
 
 const tabs = [
   { to: "/app/settings", label: "Company", end: true },
@@ -126,6 +126,24 @@ interface TeamUser {
   lastLoginAt: string | null;
 }
 
+/** Stays on the page: a person who cannot sign in is not something to say in passing. */
+export function InviteNotSent({ email, reason }: { email: string; reason?: string }) {
+  return (
+    <Alert variant="destructive">
+      <AlertTitle>Invitation not sent</AlertTitle>
+      <AlertDescription>
+        <p className="wrap-anywhere">
+          {email} is on the team. {reason} Sign-in links go by email too, so they cannot sign in until it works. Check it in{" "}
+          <Link className="font-medium underline" to="/app/settings/email">
+            Settings → Email
+          </Link>
+          .
+        </p>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 export function TeamSettingsPage() {
   const me = useUser();
   const format = useFormat();
@@ -135,12 +153,12 @@ export function TeamSettingsPage() {
   const [inviting, setInviting] = useState(false);
   const [invite, setInvite] = useState({ email: "", name: "", role: "member" as Role });
   const create = useMutation({
-    mutationFn: () => api.post("/api/users", invite),
-    onSuccess: () => {
+    mutationFn: (person: typeof invite) => api.post<InviteResult>("/api/users", person),
+    onSuccess: ({ email }) => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
       setInviting(false);
       setInvite({ email: "", name: "", role: "member" });
-      toast("Invitation sent");
+      if (email.status === "sent") toast("Invitation sent");
     },
   });
   const update = useMutation({
@@ -157,6 +175,7 @@ export function TeamSettingsPage() {
           Invite person
         </Button>
       </div>
+      {create.data && create.data.email.status !== "sent" ? <InviteNotSent email={create.variables.email} reason={create.data.email.reason} /> : null}
       {users.isLoading ? <Spinner /> : null}
       {users.error ? <ErrorState error={users.error} /> : null}
       {users.data ? (
@@ -216,7 +235,7 @@ export function TeamSettingsPage() {
             <Button variant="ghost" onClick={() => setInviting(false)}>
               Cancel
             </Button>
-            <Button variant="default" loading={create.isPending} onClick={() => create.mutate()}>
+            <Button variant="default" loading={create.isPending} onClick={() => create.mutate(invite)}>
               Send invitation
             </Button>
           </>

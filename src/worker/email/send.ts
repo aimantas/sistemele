@@ -42,8 +42,38 @@ export function emailSetup(env: EmailEnv): EmailSetup {
   return { state, text: isDemo(env) ? "The demo sends no email." : EMAIL_STATES[state].text, from: env.EMAIL_FROM ?? "" };
 }
 
+/** Resend answers 403 to a request without one, and Workers add none (https://resend.com/docs/knowledge-base/403-error-1010). */
+const USER_AGENT = "sistemele";
+
+/** What Resend said, for the email log. An answer that is not its JSON (a proxy's error page) is kept only as the status. */
+async function refusal(response: Response): Promise<string> {
+  const body = (await response.json().catch(() => ({}))) as { message?: string };
+  return `${response.status} ${body.message ?? "Resend rejected the email"}`.slice(0, 500);
+}
+
 /** For the log: Resend's answer can name the address of the account. */
 const withoutAddresses = (text: string) => text.replace(/[^\s<>()"'`]+@[^\s<>()"'`]+/gu, "[address]");
+
+async function record(db: Db, row: { id: string; email: OutgoingEmail; subject: string; status: EmailStatus; providerId: string | null; error: string | null }): Promise<void> {
+  const { id, email, subject, status, providerId, error } = row;
+  await db.run(
+    `INSERT INTO email_log (id, to_address, subject, template, status, provider_id, error, related_type, related_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, email.to, subject, email.template, status, providerId, error, email.related?.type ?? null, email.related?.id ?? null],
+  );
+}
+
+/** For an email that is held back before it reaches Resend: the email log says so, like for any other attempt. */
+export async function recordUnsent(db: Db, email: OutgoingEmail, error: string): Promise<EmailResult> {
+  const id = newId("eml");
+  await record(db, { id, email, subject: cleanSubject(email.subject), status: "failed", providerId: null, error });
+  console.warn(`[email:${email.template}] not sent: ${error}`);
+  return { status: "failed", id, error };
+}
+
+// Line breaks in a subject (e.g. from a public form's name field) never reach the provider.
+// eslint-disable-next-line no-control-regex -- stripping control characters is the point
+const cleanSubject = (subject: string) => subject.replace(/[\u0000-\u001f\u007f]+/gu, " ").trim();
 
 /**
  * Sends through Resend (https://resend.com/docs/api-reference/emails/send-email).
@@ -60,10 +90,7 @@ export async function sendEmail(env: Env, db: Db, email: OutgoingEmail): Promise
   let providerId: string | null = null;
   let error: string | null = null;
 
-  // Line breaks in a subject (e.g. from a public form's name field) never reach the provider.
-  // eslint-disable-next-line no-control-regex -- stripping control characters is the point
-  const subject = email.subject.replace(/[\u0000-\u001f\u007f]+/gu, " ").trim();
-
+  const subject = cleanSubject(email.subject);
   const reason = notConnected(env);
   if (reason) {
     if (isDevelopment(env)) console.info(`[email:${email.template}] to=${email.to} subject="${subject}"\n${email.text}`);
@@ -72,7 +99,7 @@ export async function sendEmail(env: Env, db: Db, email: OutgoingEmail): Promise
     try {
       const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
-        headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+        headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "User-Agent": USER_AGENT },
         body: JSON.stringify({
           from: env.EMAIL_FROM,
           to: [email.to],
@@ -83,13 +110,12 @@ export async function sendEmail(env: Env, db: Db, email: OutgoingEmail): Promise
           tags: [{ name: "template", value: email.template.replace(/[^a-zA-Z0-9_-]/gu, "_") }],
         }),
       });
-      const body = (await response.json().catch(() => ({}))) as { id?: string; message?: string };
       if (response.ok) {
         status = "sent";
-        providerId = body.id ?? null;
+        providerId = ((await response.json().catch(() => ({}))) as { id?: string }).id ?? null;
       } else {
         status = "failed";
-        error = `${response.status} ${body.message ?? "Resend rejected the email"}`.slice(0, 500);
+        error = await refusal(response);
       }
     } catch (cause) {
       status = "failed";
@@ -97,11 +123,7 @@ export async function sendEmail(env: Env, db: Db, email: OutgoingEmail): Promise
     }
   }
 
-  await db.run(
-    `INSERT INTO email_log (id, to_address, subject, template, status, provider_id, error, related_type, related_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, email.to, subject, email.template, status, providerId, error, email.related?.type ?? null, email.related?.id ?? null],
-  );
+  await record(db, { id, email, subject, status, providerId, error });
   if (error) console.error(`[email:${email.template}] not sent: ${withoutAddresses(error)}`);
   return { status, id, ...(error ? { error } : {}) };
 }

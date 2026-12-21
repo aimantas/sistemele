@@ -91,8 +91,8 @@ function steps(origin: string, demo: boolean): Step[] {
         },
     {
       title: "Make it yours",
-      body: "Settings → Business and Brand set the name, logo, colour and corners used here, in the admin panel and on invoices.",
-      markdown: "Settings → Business and Brand set the name, logo, colour and corners used here, in the admin panel and on invoices.",
+      body: "Settings → Company and Brand set the name, logo, colour and corners used here, in the admin panel and on invoices.",
+      markdown: "Settings → Company and Brand set the name, logo, colour and corners used here, in the admin panel and on invoices.",
     },
     {
       title: "Replace this page",

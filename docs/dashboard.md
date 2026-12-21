@@ -47,8 +47,9 @@ The **Getting started** card shows owners and admins what a new installation
 still has to do. The core adds three steps (company details, email from your own
 domain, an agent that has made a call) and each module that is on adds its own:
 the first lead, the first product, the first quote, the invoice details, the
-home page. A step is done when its result is there. Nobody ticks it by hand, and
-a token that no agent has used does not count.
+home page. A step is done when its result is there. Nobody ticks it by hand:
+a token that no agent has used does not count, nor does an email key that has
+not delivered an email yet.
 
 The card goes away when every step is done, and comes back if one opens again,
 for example when the email key is removed. **Hide** takes it off your own

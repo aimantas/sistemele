@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { MailCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
-import type { FirstRun, MissingVariable } from "@/shared/setup";
+import type { FirstRun, MissingPiece } from "@/shared/setup";
 import { BrandLockup } from "../components/BrandLockup";
 import { api, fieldError } from "../lib/api";
 import { useBrandInfo } from "../lib/brand";
@@ -106,14 +106,15 @@ function noEmailHint(setup: FirstRun | undefined): string {
   return "No email after two minutes? Only an address in ADMIN_EMAILS gets a link, and the Worker's log says why one was not sent.";
 }
 
-const MISSING: Record<MissingVariable, string> = {
-  ADMIN_EMAILS: "Your email address. It becomes the owner on the first sign-in.",
+const MISSING: Record<MissingPiece, string> = {
+  ADMIN_EMAILS: "Your own email address. It becomes the owner on the first sign-in.",
   RESEND_API_KEY: "An API key from resend.com. It sends the sign-in link.",
   EMAIL_FROM: "The sender of that email, under vars in wrangler.jsonc.",
+  MIGRATIONS: "The database has no tables yet. Run npm run db:migrate:remote, or npm run db:migrate on your computer.",
 };
 
-/** Shown while nobody has signed in yet and a variable the first sign-in needs is missing. */
-function UnfinishedSetup({ missing }: { missing: MissingVariable[] }) {
+/** Shown while nobody has signed in yet and something the first sign-in needs is missing. */
+function UnfinishedSetup({ missing }: { missing: MissingPiece[] }) {
   const queryClient = useQueryClient();
   const check = useMutation({ mutationFn: () => queryClient.refetchQueries({ queryKey: ["session"] }) });
   return (

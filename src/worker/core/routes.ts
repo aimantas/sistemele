@@ -5,16 +5,17 @@ import type { DashboardLayout, SearchResponse } from "@/shared/api";
 import { ROLES, roleAtLeast } from "@/shared/auth";
 import { brandingSchema } from "@/shared/branding";
 import { businessProfileSchema } from "@/shared/business";
+import type { InviteResult } from "@/shared/email";
 import { newId } from "@/shared/ids";
 import type { ServerModule } from "@/modules/types.server";
 import { getContext } from "../context";
 import { renderEmail } from "../email/layout";
-import { emailSetup } from "../email/send";
-import { sendTestEmail } from "../email/test-email";
+import { emailSetup, type EmailResult } from "../email/send";
+import { sendTestEmail, whyNotSent } from "../email/test-email";
 import { listDeliveries, retryDelivery } from "../events/process";
 import { appOrigin, isDemo, type AppEnv } from "../env";
 import { randomToken, sha256Hex } from "../lib/crypto";
-import { badRequest, conflict, forbidden, notFound } from "../lib/errors";
+import { AppError, badRequest, conflict, forbidden, notFound } from "../lib/errors";
 import { parseJsonColumn } from "../lib/db";
 import { getBranding, putSetting } from "../lib/settings";
 import { sanitizeSvg } from "../lib/svg";
@@ -101,9 +102,12 @@ export function coreRoutes(modules: readonly ServerModule[]) {
         action: { label: "Open sign-in page", url: `${appOrigin(c.env)}/app/login` },
         footer: `${c.env.APP_NAME} · ${appOrigin(c.env)}`,
       });
-      await ctx.sendEmail({ to: input.email, subject: `You have access to ${c.env.APP_NAME}`, template: "core.user_invited", ...content });
       await ctx.audit({ action: "user.created", entityType: "user", entityId: id, summary: `Added ${input.email} as ${input.role}` });
-      return c.json({ id }, 201);
+      // The person is on the team now, so an email that fails is part of the answer, not an error.
+      const email = await ctx
+        .sendEmail({ to: input.email, subject: `You have access to ${c.env.APP_NAME}`, template: "core.user_invited", ...content })
+        .catch((error: unknown): EmailResult => ({ status: "failed", id: "", error: error instanceof AppError ? `hourly limit: ${error.message}` : String(error) }));
+      return c.json({ id, email: { status: email.status, reason: whyNotSent(c.env, email) } } satisfies InviteResult, 201);
     })
     .patch("/users/:id", async (c) => {
       const ctx = getContext(c);

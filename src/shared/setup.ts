@@ -1,11 +1,11 @@
 import type { EmailSetup, EmailState } from "./email";
 
-/** Variables without which nobody can sign in for the first time. */
-export type MissingVariable = "ADMIN_EMAILS" | "RESEND_API_KEY" | "EMAIL_FROM";
+/** What nobody can sign in without: a variable, or the tables of the database. */
+export type MissingPiece = "ADMIN_EMAILS" | "RESEND_API_KEY" | "EMAIL_FROM" | "MIGRATIONS";
 
 /** `setup` in GET /api/auth/session, only until the first person has signed in. It never says anything about an address. */
 export interface FirstRun {
-  missing: MissingVariable[];
+  missing: MissingPiece[];
   email: EmailState;
 }
 

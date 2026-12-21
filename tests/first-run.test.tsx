@@ -12,12 +12,14 @@ import type { ClientModule } from "@/modules/types.client";
 import type { ServerModule } from "@/modules/types.server";
 import type { Role, SessionUser } from "@/shared/auth";
 import { defaultBusinessProfile } from "@/shared/business";
-import { EMAIL_STATES, type EmailSetup } from "@/shared/email";
+import { EMAIL_STATES, type EmailSetup, type InviteResult } from "@/shared/email";
 import type { FirstRun, SetupInfo } from "@/shared/setup";
+import { adminEmails } from "@/worker/auth/first-run";
 import { emailState } from "@/worker/email/send";
 import { explainFailure } from "@/worker/email/test-email";
 import { addUser, createTestApp, json, type TestApp } from "./helpers";
 
+const { InviteNotSent } = import.meta.glob<Record<string, ComponentType<{ email: string; reason?: string }>>>("/src/app/pages/SettingsPages.tsx", { eager: true })["/src/app/pages/SettingsPages.tsx"]!;
 const DEPLOYED = { APP_ENV: "production", APP_URL: "https://office.example" };
 const TEST_SENDER = "Sistemėlė <onboarding@resend.dev>";
 const realFetch = globalThis.fetch;
@@ -25,6 +27,7 @@ const realFetch = globalThis.fetch;
 /** Stands in for Resend: keeps what it was sent and answers as told. Nothing here reaches the network. */
 const resend = {
   outbox: [] as Array<{ to: string[]; from: string; subject: string; text: string }>,
+  headers: new Headers(),
   answer: (_to: string): Response => Response.json({ id: "re_1" }),
 };
 const refuse = (status: number, message: string) => () => Response.json({ statusCode: status, message }, { status });
@@ -36,6 +39,7 @@ beforeEach(() => {
     if (String(input) !== "https://api.resend.com/emails") return realFetch(input, init);
     const email = JSON.parse(String(init?.body)) as (typeof resend.outbox)[number];
     resend.outbox.push(email);
+    resend.headers = new Headers(init?.headers);
     return resend.answer(email.to[0]!);
   });
   for (const level of ["info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => undefined);
@@ -67,7 +71,9 @@ describe("staff notices", () => {
   afterAll(() => t.dispose());
 
   const business = (email: string) => t.request("/api/settings/business", { method: "PUT", cookie: owner, json: { ...defaultBusinessProfile, email } });
-  const inquire = (from: string) => t.request("/api/public/crm/inquiries", { method: "POST", json: { name: "Rasa", email: from, message: "Do you deliver?" } });
+  // Each from its own address: the form takes five an hour from one.
+  let visitor = 0;
+  const inquire = (from: string) => t.request("/api/public/crm/inquiries", { method: "POST", headers: { "cf-connecting-ip": `192.0.2.${(visitor += 1)}` }, json: { name: "Rasa", email: from, message: "Do you deliver?" } });
   const told = async (template: string) => {
     await t.settle();
     const rows = await t.db.prepare("SELECT to_address FROM email_log WHERE template = ? ORDER BY to_address").bind(template).all<{ to_address: string }>();
@@ -114,10 +120,75 @@ describe("staff notices", () => {
       { to_address: "admin@example.com", status: "sent" },
       { to_address: "owner@example.com", status: "failed" },
     ]);
+    await told("crm.inquiry_received");
+  });
+
+  it("fall back to the owners and admins when the company email is refused", async () => {
+    await business("sales@acme.test");
+    t.env.RESEND_API_KEY = "re_test_not_used";
+    t.env.EMAIL_FROM = TEST_SENDER;
+    // As shipped: the test sender reaches the owner's Resend account and nobody else.
+    resend.answer = (to) => (to === "owner@example.com" ? Response.json({ id: "re_1" }) : refuse(403, "You can only send testing emails to your own email address.")());
+    await inquire("petras@example.com");
+    await t.settle();
+    delete t.env.RESEND_API_KEY;
+    expect(resend.outbox.map((email) => email.to[0])).toEqual(["sales@acme.test", "owner@example.com", "admin@example.com"]);
+    expect(resend.outbox[0]!.text).not.toContain("get this because");
+    expect(resend.outbox[1]!.text).toContain("Owners and admins get this because the email in Settings → Company could not be reached.");
+    expect(await told("crm.inquiry_received")).toHaveLength(3);
+    // The owner's own address as the company email is not tried twice.
+    await business("Owner@example.com");
+    t.env.RESEND_API_KEY = "re_test_not_used";
+    resend.outbox = [];
+    resend.answer = refuse(500, "Down");
+    await inquire("greta@example.com");
+    await t.settle();
+    delete t.env.RESEND_API_KEY;
+    expect(resend.outbox.map((email) => email.to[0]!.toLowerCase())).toEqual(["owner@example.com", "admin@example.com"]);
+    await told("crm.inquiry_received");
+    await business("");
+  });
+
+  it("are written to the email log when the hourly limit holds them back", async () => {
+    const hour = Math.floor(Date.now() / 3_600_000) * 3600;
+    await t.db.prepare("INSERT OR REPLACE INTO rate_limits (key, window_start, count) VALUES ('email:system', ?, 299)").bind(hour).run();
+    await inquire("darius@example.com");
+    await t.settle();
+    const rows = await t.db.prepare("SELECT to_address, status, error FROM email_log ORDER BY to_address").all();
+    expect(rows.results).toEqual([
+      { to_address: "admin@example.com", status: "failed", error: "The hourly limit for automatic emails was reached." },
+      { to_address: "owner@example.com", status: "logged", error: null },
+    ]);
+    await t.db.prepare("DELETE FROM rate_limits").run();
+    await told("crm.inquiry_received");
+  });
+
+  it("still reach the next person when the email log cannot be written for one", async () => {
+    await t.db.prepare("CREATE TRIGGER no_owner BEFORE INSERT ON email_log WHEN NEW.to_address = 'owner@example.com' BEGIN SELECT RAISE(ABORT, 'broken'); END").run();
+    await inquire("milda@example.com");
+    await t.settle();
+    await t.db.prepare("DROP TRIGGER no_owner").run();
+    expect(await told("crm.inquiry_received")).toEqual(["admin@example.com"]);
+  });
+
+  it("go to ADMIN_EMAILS before anyone has signed in", async () => {
+    const fresh = await createTestApp({ env: { ...DEPLOYED, ADMIN_EMAILS: "boss@acme.test", RESEND_API_KEY: "re_test_not_used" } });
+    const inquiry = (email: string) => fresh.request("/api/public/crm/inquiries", { method: "POST", json: { name: "Rasa", email, message: "Hello" } });
+    await inquiry("rasa@example.com");
+    await fresh.settle();
+    expect(resend.outbox.map((email) => email.to)).toEqual([["boss@acme.test"]]);
+    expect(resend.outbox[0]!.text).toContain("your address is in ADMIN_EMAILS and nobody has signed in yet");
+    // Someone who was let go does not come back through ADMIN_EMAILS.
+    await addUser(fresh, "boss@acme.test", "owner");
+    await fresh.db.prepare("UPDATE users SET status = 'disabled'").run();
+    await inquiry("jonas@example.com");
+    await fresh.settle();
+    expect(resend.outbox).toHaveLength(1);
+    await fresh.dispose();
   });
 
   it("leave a line in the log when there is nobody to tell", async () => {
-    const empty = await createTestApp();
+    const empty = await createTestApp({ env: { ADMIN_EMAILS: "" } });
     const inquiry = await empty.request("/api/public/crm/inquiries", { method: "POST", json: { name: "Rasa", email: "rasa@example.com", message: "Hello" } });
     expect(inquiry.status).toBe(201);
     await empty.settle();
@@ -193,6 +264,11 @@ describe("a test email", () => {
     expect(resend.outbox[0]!.text).toContain(EMAIL_STATES.test_sender.text);
   });
 
+  it("names itself, because Resend answers 403 to a request without a User-Agent", async () => {
+    await send();
+    expect(resend.headers.get("user-agent")).toBe("sistemele");
+  });
+
   it("says what a refusal means, next to the provider's own words", async () => {
     resend.answer = refuse(403, "The acme.test domain is not verified. Please, add and verify your domain on https://resend.com/domains");
     expect(await json(await send())).toEqual({
@@ -217,6 +293,8 @@ describe("a test email", () => {
       "429 Too many requests. Please limit the number of requests per second.": "Resend got too many requests at once.",
       "500 An unexpected error occurred.": "Resend has a problem of its own.",
       "422 Resend rejected the email": "Resend refused the email.",
+      "403 Resend rejected the email": "Check the API key and the domain of EMAIL_FROM",
+      "The hourly limit for automatic emails was reached.": "The hourly limit for email was reached.",
       "Network error": "Resend could not be reached.",
     };
     for (const [answer, words] of Object.entries(meaning)) expect(explainFailure(answer), answer).toContain(words);
@@ -245,6 +323,38 @@ describe("a test email", () => {
   });
 });
 
+describe("an invitation", () => {
+  it("says whether the email went out, and adds the person either way", async () => {
+    const t = await createTestApp({ env: { EMAIL_FROM: TEST_SENDER } });
+    const cookie = await t.signIn();
+    const invite = async (email: string) => {
+      const response = await t.request("/api/users", { method: "POST", cookie, json: { email } });
+      expect(response.status).toBe(201);
+      return (await json<InviteResult>(response)).email;
+    };
+    expect(await invite("ona@acme.test")).toEqual({ status: "logged", reason: EMAIL_STATES.not_connected.text });
+    t.env.RESEND_API_KEY = "re_test_not_used";
+    expect(await invite("jonas@acme.test")).toEqual({ status: "sent" });
+    resend.answer = refuse(403, "You can only send testing emails to your own email address (me@acme.test).");
+    expect(await invite("rasa@acme.test")).toEqual({ status: "failed", reason: EMAIL_STATES.test_sender.text });
+    // Over the hourly limit the person is still added; a retry would only say they exist.
+    await t.db.prepare("UPDATE rate_limits SET count = 100 WHERE key LIKE 'email:user:%'").run();
+    expect(await invite("petras@acme.test")).toEqual({ status: "failed", reason: "The hourly limit for email was reached. Try again later." });
+    const { items } = await json<{ items: unknown[] }>(await t.request("/api/users", { cookie }));
+    expect(items).toHaveLength(5);
+    await t.dispose();
+  });
+
+  it("shows on the team page why a person got none", () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <InviteNotSent email="rasa@acme.test" reason={EMAIL_STATES.test_sender.text} />
+      </MemoryRouter>,
+    ).replace(/<[^>]+>/g, "");
+    expect(html).toContain("rasa@acme.test is on the team. Resend&#x27;s test address delivers only to your own Resend account.");
+  });
+});
+
 describe("the first sign-in", () => {
   const session = async (t: TestApp) => json<{ user: SessionUser | null; setup?: FirstRun }>(await t.request("/api/auth/session"));
   const health = async (t: TestApp) => json<{ ok: boolean; missing?: string[] }>(await t.request("/health"));
@@ -254,7 +364,12 @@ describe("the first sign-in", () => {
     expect(await session(t)).toEqual({ user: null, demo: false, setup: { missing: ["ADMIN_EMAILS", "RESEND_API_KEY"], email: "not_connected" } });
     expect((await health(t)).missing).toEqual(["ADMIN_EMAILS", "RESEND_API_KEY"]);
 
-    t.env.ADMIN_EMAILS = "owner@example.com";
+    // The placeholder in .dev.vars.example, and what is no address, make nobody an owner.
+    for (const nobody of ["owner@example.com", "me", "acme.test"]) {
+      t.env.ADMIN_EMAILS = nobody;
+      expect((await session(t)).setup?.missing, nobody).toEqual(["ADMIN_EMAILS", "RESEND_API_KEY"]);
+    }
+    t.env.ADMIN_EMAILS = "owner@acme.test";
     expect((await session(t)).setup?.missing).toEqual(["RESEND_API_KEY"]);
     expect(await (await t.request("/api/auth/session")).text()).not.toContain("@");
 
@@ -270,6 +385,19 @@ describe("the first sign-in", () => {
     delete t.env.RESEND_API_KEY;
     expect(await session(t)).toEqual({ user: null, demo: false });
     expect(await health(t)).toEqual({ ok: true, app: "Sistemele Test", environment: "production" });
+    await t.dispose();
+  });
+
+  it("reads ADMIN_EMAILS the way people write it", () => {
+    for (const value of ['"boss@acme.test"', "boss@acme.test; ona@acme.test", "Boss@acme.test ona@acme.test", "Boss <boss@acme.test>, ona@acme.test"]) expect(adminEmails({ ADMIN_EMAILS: value })[0], value).toBe("boss@acme.test");
+    expect(adminEmails({ ADMIN_EMAILS: "boss@acme.test;ona@acme.test,,me" })).toEqual(["boss@acme.test", "ona@acme.test"]);
+  });
+
+  it("says that the migrations never ran instead of failing", async () => {
+    const t = await createTestApp({ env: { ...DEPLOYED, ADMIN_EMAILS: "" } });
+    await t.db.prepare("ALTER TABLE users RENAME TO people").run();
+    expect((await session(t)).setup?.missing).toEqual(["ADMIN_EMAILS", "RESEND_API_KEY", "MIGRATIONS"]);
+    expect((await health(t)).missing).toContain("MIGRATIONS");
     await t.dispose();
   });
 
@@ -371,9 +499,12 @@ describe("the setup checklist", () => {
     await callTool(t, token, "core_whoami");
     expect(await done(t, cookie)).toEqual(["core.agent"]);
 
+    // The name the kit ships with would be on every quote.
     await business({ email: "sales@acme.test", iban: "LT00 0000 0000 0000 0000" });
+    expect(await done(t, cookie)).toEqual(["core.agent"]);
+    await business({ name: "Acme", email: "sales@acme.test", iban: "LT00 0000 0000 0000 0000" });
     expect(await done(t, cookie)).toEqual(["core.company", "core.agent"]);
-    await business({ email: "sales@acme.test", iban: "LT00 0000 0000 0000 0000", legalName: "Acme UAB", address: "Gedimino pr. 1, Vilnius" });
+    await business({ name: "Acme", email: "sales@acme.test", iban: "LT00 0000 0000 0000 0000", legalName: "Acme UAB", address: "Gedimino pr. 1, Vilnius" });
     expect(await done(t, cookie)).toEqual(["core.company", "invoices.details", "core.agent"]);
 
     await t.request("/api/public/crm/inquiries", { method: "POST", json: { name: "Rasa", email: "rasa@example.com", message: "Hello" } });
@@ -395,8 +526,27 @@ describe("the setup checklist", () => {
     t.env.RESEND_API_KEY = "re_test_not_used";
     t.env.EMAIL_FROM = TEST_SENDER;
     expect(await done(t, cookie)).not.toContain("core.email");
+    // A key and a sender that look right are not proof either.
     t.env.EMAIL_FROM = "Acme <office@acme.test>";
+    expect(await done(t, cookie)).not.toContain("core.email");
+    expect((await setup(t, cookie)).email.text).toContain("Send a test email to see that it arrives.");
+    const test = async () => {
+      await t.db.prepare("DELETE FROM rate_limits").run();
+      await t.request("/api/settings/email/test", { method: "POST", cookie, json: {} });
+    };
+    resend.answer = refuse(403, "The acme.test domain is not verified.");
+    await test();
+    expect(await done(t, cookie)).not.toContain("core.email");
+    resend.answer = () => Response.json({ id: "re_1" });
+    await test();
     expect((await setup(t, cookie)).steps.every((step) => step.done)).toBe(true);
+    // One address that bounces says nothing about the setup; a key that stops working does.
+    resend.answer = refuse(422, "Invalid `to` field.");
+    await test();
+    expect(await done(t, cookie)).toContain("core.email");
+    resend.answer = refuse(401, "API key is invalid");
+    await test();
+    expect(await done(t, cookie)).not.toContain("core.email");
     await t.dispose();
   });
 

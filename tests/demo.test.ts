@@ -104,7 +104,7 @@ describe("outside demo mode", () => {
 
   it("has no demo sign-in", async () => {
     expect((await t.request("/api/auth/demo", { method: "POST", browser: true, json: {} })).status).toBe(404);
-    expect(await json(await t.request("/api/auth/session"))).toMatchObject({ user: null, demo: false });
+    expect(await json(await t.request("/api/auth/session"))).toEqual({ user: null, demo: false, setup: { missing: [], email: "not_connected" } });
     const html = await (await t.request("/")).text();
     expect(html).not.toContain("demo-bar");
     expect(html).not.toContain("aimantas.com");

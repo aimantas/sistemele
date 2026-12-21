@@ -20,6 +20,16 @@ export interface EmailSetup {
   from: string;
 }
 
+/** The answer to POST /api/users: the person is added whatever happens to the email. */
+export interface InviteResult {
+  id: string;
+  email: {
+    status: "sent" | "logged" | "failed";
+    /** Why it was not sent, in plain words. */
+    reason?: string;
+  };
+}
+
 /** The answer to "Send a test email to me". */
 export interface TestEmailResult {
   status: "sent" | "logged" | "failed";

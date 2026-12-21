@@ -20,7 +20,9 @@ Email is in one of three states. Settings → Email, the setup checklist,
 **Settings → Email → Send a test email to me** (owners and admins, 5 in 10
 minutes, audited) sends a real email to your own address. It shows what
 Resend answered, what that means and what to do. Agents use
-`core_send_test_email`.
+`core_send_test_email`. The checklist ticks its email step only when the state
+is Ready and Resend has accepted an email since it last refused the key or the
+sender.
 
 Each attempt ends in one of these, in `email_log` and in what `sendEmail` returns:
 
@@ -52,8 +54,13 @@ Locally, put the key in `.dev.vars` only if you really want to send.
 | `quotes.accepted`, `quotes.declined` | The customer answers a quote online | Staff |
 | `invoices.sent` | Invoice sent | Customer contact |
 
-**Staff** is the email in Settings → Company. While that is empty, every active
-owner and admin gets one, so a new installation does not lose its first request.
+**Staff** is the email in Settings → Company. While that is empty, or when it is
+refused, every active owner and admin gets one, and before anyone has signed in
+the addresses in `ADMIN_EMAILS`, so a new installation does not lose its first
+request. The email says why they got it.
+
+Every email that no signed-in person triggers counts toward one limit of 300 an
+hour. What it holds back is in `email_log` as `failed`.
 
 ## Telling staff
 
