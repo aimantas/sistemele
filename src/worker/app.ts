@@ -1,5 +1,7 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { config } from "../../sistemele.config";
+import type { Channel } from "@/shared/audit";
+import type { SessionUser } from "@/shared/auth";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
 import { authRoutes } from "./auth/routes";
 import { bearerToken, hasSessionCookie, TOKEN_CHALLENGE, userFromApiToken, userFromSession } from "./auth/sessions";
@@ -36,10 +38,17 @@ function refuseToken(c: Context<AppEnv>): Response {
   throw unauthorized(message);
 }
 
+/** The way in, for the audit log. */
+function channelOf(c: Context<AppEnv>, user: SessionUser | null): Channel {
+  if (!user) return "public";
+  if (c.req.path === "/mcp") return "mcp";
+  return user.via === "token" ? "api" : "dashboard";
+}
+
 /** Resolves the user (API token first, then session cookie) and builds the module context. */
 function contextMiddleware(modules: readonly ServerModule[]): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    let user = null;
+    let user: SessionUser | null = null;
     if (isApi(c.req.path) || c.req.path === "/mcp") {
       const db = new Db(c.env.DB);
       // A request that sends a bearer token is judged by it alone: a bad token
@@ -51,7 +60,7 @@ function contextMiddleware(modules: readonly ServerModule[]): MiddlewareHandler<
       if (token !== null && !user) return refuseToken(c);
     }
     c.set("user", user);
-    c.set("moduleContext", createModuleContext({ env: c.env, user, modules, waitUntil: waitUntilFor(c) }));
+    c.set("moduleContext", createModuleContext({ env: c.env, user, channel: channelOf(c, user), modules, waitUntil: waitUntilFor(c) }));
     await next();
   };
 }

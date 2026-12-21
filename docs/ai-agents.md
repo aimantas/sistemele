@@ -86,7 +86,11 @@ can do once connected:
 - “Receive 200 pcs of SKU BR-12 into stock and tell me what is still below reorder point.”
 - “Draft a blog post answering the three questions customers asked most this month.” (A member token drafts; an owner or admin publishes it in Website → Posts.)
 
-Writes are audited under the token owner's name, with the token's role.
+Every write is in the audit log with the token owner, the name of the token and
+the channel (`mcp` or `api`). Give each agent its own token and Settings → Audit
+log → Agents and scripts shows what each one did. An agent reads the same list
+with `core_list_audit_log`: `tokenId` for its own work, `since` for what changed
+after a time.
 
 ### What a client can rely on
 

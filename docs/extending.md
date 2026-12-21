@@ -17,7 +17,7 @@ change, a new field or a new screen on an existing module.
 | --- | --- |
 | Sign-in, users, roles, API tokens | Core (`src/worker/auth`, `ctx.requireRole`, Settings → Team, Settings → API & agents) |
 | Who owns a record | `assertTeamMember` + `GET /api/team` (`src/worker/lib/team.ts`), `OwnerSelect` in the CRM client |
-| History of changes | `ctx.audit({...})` on every write; Settings → Audit log |
+| History of changes | `ctx.audit({...})` on every write (it adds the person, token and channel); Settings → Audit log, `GET /api/audit`, `core_list_audit_log` |
 | People and companies | CRM contacts (`requires: ["crm"]`, `ContactPicker`) |
 | Incoming requests | CRM leads; `POST /api/public/crm/inquiries` |
 | A sales process | CRM pipeline stages (Pipeline → Stages), not a new status column |

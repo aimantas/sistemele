@@ -20,6 +20,7 @@ import { sanitizeSvg } from "../lib/svg";
 import { listTeam } from "../lib/team";
 import { logoUrl } from "../site/brand";
 import { readJson, readQuery } from "../lib/validate";
+import { auditQuerySchema, listAudit } from "./audit";
 import { readMetrics, searchModules } from "./service";
 
 const userInviteSchema = z.object({
@@ -211,27 +212,7 @@ export function coreRoutes(modules: readonly ServerModule[]) {
     })
 
     // Audit trail
-    .get("/audit", async (c) => {
-      const ctx = getContext(c);
-      ctx.requireRole("admin");
-      const query = readQuery(c, z.object({ entityType: z.string().max(40).optional(), entityId: z.string().max(80).optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }));
-      const where: string[] = [];
-      const params: string[] = [];
-      if (query.entityType) {
-        where.push("entity_type = ?");
-        params.push(query.entityType);
-      }
-      if (query.entityId) {
-        where.push("entity_id = ?");
-        params.push(query.entityId);
-      }
-      const items = await ctx.db.all(
-        `SELECT id, actor_label AS actor, action, entity_type AS entityType, entity_id AS entityId, summary, created_at AS createdAt
-         FROM audit_log ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC LIMIT ${query.limit}`,
-        params,
-      );
-      return c.json({ items });
-    })
+    .get("/audit", async (c) => c.json({ items: await listAudit(getContext(c), readQuery(c, auditQuerySchema)) }))
 
     // Event deliveries (retries of cross-module reactions)
     .get("/events", async (c) => {

@@ -118,11 +118,13 @@ export const coreDevPages: DevPage[] = [
   {
     path: "settings/audit",
     title: "Settings: audit log",
-    summary: "Who changed what and when, for every write in every module.",
+    summary: "Who changed what and when, for every write in every module: the person, the API token and the channel.",
     files: [
       { path: "src/app/pages/SettingsPages.tsx", note: "Audit list and filters" },
       { path: "src/worker/context.ts", note: "ctx.audit()" },
+      { path: "src/worker/core/audit.ts", note: "Filters and the list" },
     ],
+    tools: ["core_list_audit_log"],
     prompts: ["Add filters by person and by date range to the audit log, and a CSV export for owners."],
   },
   {

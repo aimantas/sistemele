@@ -33,7 +33,7 @@ route, the MCP tool, event handlers and tests:
 | `db` | `Db` wrapper over D1: `all`, `first`, `value`, `run`, `batch`, `prepare`. |
 | `user` | `SessionUser` or `null` on public routes. |
 | `requireRole(min)` | Throws 401/403; returns the user. |
-| `audit(entry)` | Appends to `audit_log`. |
+| `audit(entry)` | Appends to `audit_log`, with the person, the API token and the channel of the request. |
 | `emit(event, payload)` | Records a delivery per handling module, then calls each handler in module order. Errors are logged, audited and retried by the Cron Trigger, never thrown back. |
 | `business()` | Seller profile from Settings (cached per request). |
 | `sendEmail(email)` | Resend, or console in development; always logged. |

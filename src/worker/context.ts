@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { config } from "../../sistemele.config";
+import type { Channel } from "@/shared/audit";
 import { roleAtLeast, type Role, type SessionUser } from "@/shared/auth";
 import { newId } from "@/shared/ids";
 import type { EventName, SistemeleEvents } from "@/modules/events";
@@ -15,11 +16,20 @@ import { getBusinessProfile } from "./lib/settings";
 export interface ContextInput {
   env: Env;
   user: SessionUser | null;
+  /** The way in, recorded with every audit entry. */
+  channel?: Channel;
   modules: readonly ServerModule[];
   waitUntil?: (promise: Promise<unknown>) => void;
 }
 
+/** Without a request to go by, the person says how they came in; with nobody there it is the system. */
+function defaultChannel(user: SessionUser | null): Channel {
+  if (!user) return "system";
+  return user.via === "token" ? "api" : "dashboard";
+}
+
 export function createModuleContext(input: ContextInput): ModuleContext {
+  const channel = input.channel ?? defaultChannel(input.user);
   const db = new Db(input.env.DB);
   let businessCache: ReturnType<ModuleContext["business"]> | null = null;
 
@@ -39,12 +49,15 @@ export function createModuleContext(input: ContextInput): ModuleContext {
 
     async audit(entry: AuditEntry): Promise<void> {
       await db.run(
-        `INSERT INTO audit_log (id, actor_id, actor_label, action, entity_type, entity_id, summary, data)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO audit_log (id, actor_id, actor_label, channel, token_id, token_name, action, entity_type, entity_id, summary, data)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           newId("aud"),
           input.user?.id ?? null,
-          input.user ? input.user.name || input.user.email : "Public",
+          input.user ? input.user.name || input.user.email : channel === "public" ? "Public" : "System",
+          channel,
+          input.user?.token?.id ?? null,
+          input.user?.token?.name ?? null,
           entry.action,
           entry.entityType,
           entry.entityId ?? null,
@@ -58,7 +71,7 @@ export function createModuleContext(input: ContextInput): ModuleContext {
       // Recorded first, so a handler that fails (or a Worker that dies) is
       // retried by the Cron Trigger instead of lost. See ./events/deliveries.ts.
       // If the record cannot be written, the handlers still run once, as before the outbox.
-      const deliveries = await recordDeliveries(db, { event, payload, modules: input.modules, actor: input.user }).catch((error: unknown) => {
+      const deliveries = await recordDeliveries(db, { event, payload, modules: input.modules, actor: input.user, channel }).catch((error: unknown) => {
         console.error(`[events] could not record ${event}; delivering without retries`, error);
         return input.modules.filter((module) => module.events?.[event]).map((module) => ({ id: "", module, deferred: false }));
       });

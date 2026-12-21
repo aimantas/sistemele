@@ -68,7 +68,16 @@ curl -X POST https://your-domain/api/public/crm/inquiries \
 - Issued invoices are immutable; numbering is gap-free inside one D1 transaction, and in date order: an issue date cannot be in the future, more than 31 days back, or before the last issued invoice.
 - Document totals are capped (100 billion in cents) so every amount stays a safe integer.
 - What the public site shows is published by owners and admins: content pages and posts, and public products (members can keep products off the website).
-- Every write is in `audit_log` with the actor (or "Public").
+- Every write is in `audit_log` with who did it, how it came in (`channel`) and, for an agent or a script, which API token:
+
+  | Channel | Who | Actor | Token |
+  | --- | --- | --- | --- |
+  | `dashboard` | A person in the admin panel | The person | – |
+  | `api`, `mcp` | An agent or a script | The token's owner | Its id and its name at the time, kept after it is revoked |
+  | `public` | A website visitor or a customer with a document link | Public | – |
+  | `system` | The Cron Trigger, when nobody caused it | System | – |
+
+  What another module does in response is recorded like the action that caused it, also when it is retried later. Entries from before channels were recorded have none.
 
 ## Public demo
 

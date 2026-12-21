@@ -54,7 +54,7 @@ export async function processDeliveries(
         continue;
       }
       const module = modules.find((candidate) => candidate.id === row.moduleId) ?? { id: row.moduleId, name: row.moduleId, description: "" };
-      const ctx = createModuleContext({ env, user: await deliveryActor(db, row), modules, waitUntil: options.waitUntil });
+      const ctx = createModuleContext({ env, user: await deliveryActor(db, row), channel: row.actorChannel ?? undefined, modules, waitUntil: options.waitUntil });
       const ok = await runDelivery(ctx, { id: row.id, event: row.event, module, payload: JSON.parse(row.payload), attempts: row.attempts });
       if (ok) result.delivered++;
       else {
@@ -81,7 +81,7 @@ async function deliveryActor(db: Db, row: DeliveryRow): Promise<SessionUser | nu
     [row.actorId],
   );
   if (!user) return null;
-  return { ...user, role: roleAtLeast(user.role, row.actorRole) ? row.actorRole : user.role, via: row.actorVia ?? "session" };
+  return { ...user, role: roleAtLeast(user.role, row.actorRole) ? row.actorRole : user.role, via: row.actorVia ?? "session", ...(row.actorTokenId ? { token: { id: row.actorTokenId, name: row.actorTokenName ?? "" } } : {}) };
 }
 
 /** Puts a delivery back in the queue for an immediate attempt. Returns false when there is nothing to retry. */
@@ -107,7 +107,7 @@ export interface DeliverySummary {
 }
 
 function summary(row: DeliveryRow): DeliverySummary {
-  const { payload, actorId: _actorId, actorRole: _actorRole, actorVia: _actorVia, ...rest } = row;
+  const { payload, actorId: _actorId, actorRole: _actorRole, actorVia: _actorVia, actorChannel: _actorChannel, actorTokenId: _actorTokenId, actorTokenName: _actorTokenName, ...rest } = row;
   return { ...rest, payload: parseJsonColumn<unknown>(payload, null) };
 }
 

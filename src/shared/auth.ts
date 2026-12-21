@@ -15,4 +15,6 @@ export interface SessionUser {
   role: Role;
   /** "session" for the browser, "token" for API tokens used by agents and scripts. */
   via: "session" | "token";
+  /** The API token, when the request carries one. */
+  token?: { id: string; name: string };
 }

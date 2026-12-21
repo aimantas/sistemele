@@ -84,8 +84,8 @@ export function bearerToken(header: string | undefined): string | null {
 
 export async function userFromApiToken(db: Db, token: string): Promise<SessionUser | null> {
   if (!/^sk_[A-Za-z0-9_-]{20,}$/u.test(token)) return null;
-  const row = await db.first<UserRow & { token_id: string; token_role: Role }>(
-    `SELECT u.id, u.email, u.name, u.role, u.status, t.id AS token_id, t.role AS token_role
+  const row = await db.first<UserRow & { token_id: string; token_name: string; token_role: Role }>(
+    `SELECT u.id, u.email, u.name, u.role, u.status, t.id AS token_id, t.name AS token_name, t.role AS token_role
      FROM api_tokens t JOIN users u ON u.id = t.user_id
      WHERE t.token_hash = ? AND t.revoked_at IS NULL`,
     [await sha256Hex(token)],
@@ -95,7 +95,7 @@ export async function userFromApiToken(db: Db, token: string): Promise<SessionUs
   // A token never grants more than its owner currently has.
   const rank = { member: 1, admin: 2, owner: 3 } as const;
   const role = rank[row.token_role] <= rank[row.role] ? row.token_role : row.role;
-  return { id: row.id, email: row.email, name: row.name, role, via: "token" };
+  return { id: row.id, email: row.email, name: row.name, role, via: "token", token: { id: row.token_id, name: row.token_name } };
 }
 
 export async function destroySession(c: Context<AppEnv>, db: Db): Promise<void> {

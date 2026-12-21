@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineTool, type ServerModule, type ToolDefinition, VISITOR_TEXT } from "@/modules/types.server";
+import { auditQuerySchema, listAudit } from "../core/audit";
 import { readMetrics, searchModules } from "../core/service";
 import { listDeliveries, retryDelivery } from "../events/process";
 import { listTeam } from "../lib/team";
@@ -59,6 +60,18 @@ export function coreTools(modules: readonly ServerModule[]): ToolDefinition[] {
       async run({ keys }, ctx) {
         const { items, failed } = await readMetrics(ctx, modules, keys);
         return { items, failed };
+      },
+    }),
+    defineTool({
+      name: "core_list_audit_log",
+      title: "Read the audit log",
+      description:
+        'Lists who changed what, newest first: the person, the API token and its name when an agent or a script did it, the channel (dashboard, api, mcp, public, system), the action and the record. Use `by` ("people", "agents", "visitors", "system") to tell them apart, `tokenId` for one token (your own is in core_whoami, user.token.id), `entityType` and `entityId` for the history of one record, `since` for what changed after a time. Admins only. ' + VISITOR_TEXT,
+      input: auditQuerySchema.extend({ limit: z.number().int().min(1).max(200).default(50) }),
+      readOnly: true,
+      minRole: "admin",
+      async run(input, ctx) {
+        return { items: await listAudit(ctx, input) };
       },
     }),
     defineTool({
