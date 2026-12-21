@@ -221,9 +221,9 @@ describe("taking over", () => {
 describe("creating a token", () => {
   it("refuses modules that do not exist, and an empty choice", async () => {
     const create = (modules: unknown) => t.request("/api/api-tokens", { method: "POST", cookie: owner, json: { name: "Agent", modules } });
-    const unknown = await create(["crm", "payroll"]);
+    const unknown = await create(["crm", "nomodule"]);
     expect(unknown.status).toBe(400);
-    expect(await json(unknown)).toEqual({ error: { code: "bad_request", message: "There is no module called payroll.", issues: { modules: "Use one of: crm, catalog, quotes, invoices, content." } } });
+    expect(await json(unknown)).toEqual({ error: { code: "bad_request", message: "There is no module called nomodule.", issues: { modules: `Use one of: ${serverModules.map((module) => module.id).join(", ")}.` } } });
     expect(await json(await create([]))).toMatchObject({ error: { issues: { modules: "Choose at least one module." } } });
   });
 
