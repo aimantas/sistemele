@@ -1,28 +1,64 @@
 # AI agents
 
-Sistemėlė is a practical starter kit and admin panel for AI-native projects: coding agents extend it, and AI agents operate a running installation. Don't ask them to reinvent the wheel; point them at what exists. Best practices for extending: [extending.md](extending.md).
+Coding agents extend Sistemėlė, and AI agents operate a running installation. What to reuse when extending: [extending.md](extending.md).
 
 ## 1. Agents that change the code
 
 | Agent | Reads |
 | --- | --- |
-| Codex, Cursor, Copilot, Gemini CLI … | `AGENTS.md` |
-| Claude Code | `CLAUDE.md` → `AGENTS.md`, project skill `.claude/skills/sistemele`, commands in `.claude/commands/` |
-| Any skills-compatible agent | `npx skills add aimantas/sistemele` installs `skills/sistemele` |
+| Codex | `AGENTS.md`, and the skills in `.agents/skills/` |
+| Claude Code | `CLAUDE.md` → `AGENTS.md`, the skills in `.claude/skills/`, the commands in `.claude/commands/` |
+| Cursor, Copilot, Gemini CLI … | `AGENTS.md` |
+| Any skills-compatible agent, in any folder | `npx skills add aimantas/sistemele` installs `skills/sistemele` |
 
-Every module has a README with its tables, API, tools, metrics, widgets and
-events, so an agent can work on one module without reading the whole repo.
+`AGENTS.md` holds the rules and says which guide fits a task. Every module has a
+README with its tables, API, tools, metrics, widgets and events, so an agent can
+work on one module without reading the whole repo.
 
 Claude Code commands:
 
 | Command | Does |
 | --- | --- |
-| `/new-module <id> <Name>` | Scaffolds, implements and tests a module end to end. |
-| `/add-widget <module> <description>` | Adds a dashboard widget (+ endpoint/metric if needed). |
-| `/add-dashboard-template <name> <purpose>` | Adds a template from existing widgets and metrics. |
+| `/new-module <id> <Name>` | Builds a module end to end. |
+| `/add-widget <module> <description>` | Adds a dashboard card, with its endpoint or metric if needed. |
+| `/add-dashboard-template <name> <purpose>` | Adds a template from existing cards. |
 | `/add-mcp-tool <module> <description>` | Adds a service-backed MCP tool with a test. |
 | `/seo-check` | Audits public pages against docs/seo.md. |
-| `/ship-check` | Runs typecheck, lint, tests, build and reports delivery state. |
+| `/ship-check` | Checks the current change and reports its delivery state. |
+
+In other agents, ask for the same thing in words: `AGENTS.md` leads to the same guides.
+
+### Continuous improvement
+
+The `improve` skill runs one cycle: it picks the most valuable open item (a
+broken check, work that never landed, then the [roadmap](roadmap.md)), builds
+it, proves it and opens one pull request. It never merges or deploys.
+
+- **One cycle:** `/improve` in Claude Code, `$improve` in Codex.
+- **On one topic:** `/improve invoices` or `$improve invoices`.
+- **Again and again while the session is open:** `/loop 4h /improve` in Claude Code.
+
+It stops when three of its pull requests wait for review, so the queue stays
+short enough to read. The text is in `.agents/skills/improve/SKILL.md`.
+
+### Keeping the agent files short
+
+Every line of `AGENTS.md` is read on every task, and current models follow each
+one closely. A rule that is out of date or said twice costs more than a missing
+one.
+
+- **One home per fact.** Rules in `AGENTS.md`, recipes in `docs/`, a module's facts in its README, the look in `DESIGN.md`. The skill and the commands point there and repeat nothing that can change.
+- **Say when to read, not what to read first.** Name the task next to the guide, as the recipes table does.
+- **State the result, not the steps**, unless the order matters. Give the reason for a limit.
+- **Name the actions that need approval.** "Ask first" without a list stops routine work.
+- **Leave out what the model does anyway:** plan, be careful, test often. Say which checks count as finished, once.
+- **Check in code what code can check.** A test, a lint rule or `npm run doctor` is better than a sentence. `tests/agent-files.test.ts` fails when an agent file names a path, script or command that does not exist, or when `AGENTS.md` grows past 120 lines.
+
+These follow the vendors' own guides, read in December 2026:
+[Claude Code: memory](https://code.claude.com/docs/en/memory),
+[Prompting Claude Opus 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6),
+[Codex: AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md) and
+[Rethinking skills and prompts for GPT-6 Astra](https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra).
 
 ### Developer mode: briefs from the page you are on
 
@@ -139,9 +175,5 @@ does any write a browser sends from another website. The full rule is in
 
 ## Writing tools well
 
-- Name: `<module>_<verb>_<noun>`. Description: what it does, when to use it, units (cents, bps, YYYY-MM-DD), what it returns.
-- Wrap a service; never put SQL in a tool.
-- Mark read-only tools `readOnly: true`. Use `minRole` for admin actions.
-- Every tool that writes says `destructive: true` or `false`. Add `idempotent: true` when a repeat is safe and `openWorld: true` when it emails, calls another service or changes the public website. What each one means: [extending.md](extending.md), section 4.
-- End the description with `VISITOR_TEXT` when the result can hold text typed on the website.
-- Return plain JSON objects; errors become `isError` results with a code and field messages.
+The recipe and the meaning of each hint are in
+[Adding an MCP tool](extending.md#adding-an-mcp-tool).

@@ -116,167 +116,116 @@ components:
 
 # Design System: Sistemėlė
 
+The values are in the front matter above and in `src/app/styles.css`. This page
+says how to use them. Building with the kit: `docs/design-system.md`. Live
+reference: `/app/design`.
+
 ## Overview
 
 **Creative North Star: "The Well-Made Tool"**
 
 Sistemėlė looks like the tools its audience already trusts: Linear's density
-and restraint, Resend's quiet confidence. It is deliberately category-standard.
-A developer opening the demo should feel at home in a second, and an agent
-adding a screen should have nothing to invent. Character comes from precision,
-not decoration: exact spacing, tabular numbers, crisp 1px lines, a single
-brand colour used sparingly, and real product screenshots instead of
-illustrations.
+and restraint, Resend's quiet confidence. It is category-standard on purpose, so
+a developer feels at home and an agent adding a screen has nothing to invent.
+Character comes from precision: exact spacing, tabular numbers, crisp 1px lines,
+one brand colour used sparingly, real product screenshots.
 
-The admin panel is an Operate surface: dense enough to scan, calm, obvious
-about the next action. The public starter home is a Persuade surface built
-from the same tokens: a large tight headline, the product itself as the hero
-image, ruled rows instead of feature-card grids. Both are light by default;
-only the admin panel offers dark, by an explicit switch.
-
-**Key Characteristics:**
-
-- shadcn/ui token names and components, owned in `src/app/ui`.
-- Cool neutral ground (hue 264, near-zero chroma), white cards, one brand green.
-- Inter Variable, self-hosted; one family, weight and size carry hierarchy.
-- Lines structure; shadows only lift slightly or float.
-- Light by default; the admin panel has a dark mode switch (`.dark` class). The public site is always light.
-- The mark: a wheel of six modules around a hub on a brand tile, one module tinted. The name is set beside it in Inter, never drawn into the logo.
-- Brand colour, surfaces and corners are runtime settings, never hard-coded.
+- **Admin panel:** for operating. Dense enough to scan, calm, obvious about the next action.
+- **Public site:** for persuading, with the same tokens. A large tight headline, the product itself as the hero image, ruled rows.
+- **Light by default.** Only the admin panel offers dark, by an explicit switch (`.dark` class). The public site is always light.
+- **Every copy is its own brand.** Settings → Brand changes the primary colour, surfaces, corners and logo at run time.
 
 ## Colors
 
-A near-monochrome cool-grey system with one brand accent and four status hues.
+Cool neutral ground (hue 264, near-zero chroma), white cards, one brand accent
+and four status hues.
 
-### Primary
+- **Primary** (Forest Green): the one primary action per screen, links, focus ring (55%), the active nav icon, the logo tile. Dark mode keeps the brand's hue and saturation and lightens it to 5:1 on the dark ground.
+- **Neutrals:** `background` is the page, `card` holds cards, tables, inputs and popovers, `muted` and `accent` are quiet fills, `muted-foreground` is secondary text, `border` is every divider, `input` is a control's edge.
+- **Status:** `success` is paid, won, accepted, in stock. `warning` is sent, due soon, low stock. `destructive` is overdue, void, delete, errors. `info` is new and neutral notices. Show them as text or as `/10` tints behind text, never as large fills.
 
-- **Forest Green** (`#1f5f4a`; dark `#319574`): the one primary action per screen, links, focus ring (at 55%), the active nav icon, the brand logo tile. Settings → Brand replaces it; dark mode keeps its hue and saturation and lightens it until it reaches 5:1 on the dark ground, so the primary still reads as active.
-
-### Neutral
-
-- **Cool Paper** (`oklch(0.985 0.002 264)`): page ground. Settings → Brand can switch it to warm or white.
-- **Card White** (`oklch(1 0 0)`; dark `oklch(0.19 0.005 264)`): cards, tables, inputs, popovers.
-- **Graphite** (`oklch(0.205 0.006 264)`): body text and strong icons.
-- **Slate Meta** (`oklch(0.51 0.012 264)`; dark `oklch(0.71 …)`): secondary text, labels, table headers.
-- **Mist** (`oklch(0.962 0.003 264)`): quiet fills, table header, secondary buttons.
-- **Hairline** (`oklch(0.915 0.004 264)`; dark `oklch(1 0 0 / 9%)`): every divider and card edge.
-- **Control Edge** (`oklch(0.88 0.006 264)`): input and outline-button borders.
-
-### Status
-
-- **Success** (`oklch(0.5 0.12 155)`): paid, won, accepted, in stock.
-- **Warning** (`oklch(0.55 0.13 62)`): sent, due soon, low stock.
-- **Destructive** (`oklch(0.545 0.2 27)`; dark `oklch(0.7 0.18 24)`): overdue, void, delete, errors. Text on a fill of it is `destructive-foreground`: white in light mode, near-black in dark mode, where the red is light enough to read as text.
-- **Info** (`oklch(0.5 0.15 258)`): new, neutral notices.
-
-Status colours appear as text or as `/10` tints behind text (badges, alerts),
-never as large fills.
-
-### Named Rules
-
-**The One Voice Rule.** Primary green marks one action per screen plus links
-and focus. If two things on a screen are green buttons, one of them is wrong.
+**The One Voice Rule.** If two things on a screen are green buttons, one of them is wrong.
 
 **The Token Rule.** Components use token classes (`bg-card`,
 `text-muted-foreground`), never hex values, `white` or Tailwind palette colours.
-`tests/tokens.test.ts` enforces the shared token copy, no `white`, no retired
-names, and 4.5:1 for text on `primary`, `destructive` and `muted`.
+Text on a `destructive` fill is `destructive-foreground`. `tests/tokens.test.ts`
+checks this and 4.5:1 contrast.
 
 ## Typography
 
-**Font:** Inter Variable (self-hosted, latin + latin-ext, OFL) with the system
-UI stack as fallback. Features `cv11` and `ss01` on.
-**Mono:** the platform monospace stack, only for code, commands and paths.
+Inter Variable, self-hosted, with features `cv11` and `ss01`. One family:
+hierarchy comes from size and weight. The platform monospace stack is for code,
+commands and paths.
 
-**Character:** one neutral grotesque, tightened at large sizes. Hierarchy comes
-from size and weight steps (400 / 500 / 600 / 650), never from a second family.
+- **Display** is for the landing headline only, **headline** for landing sections and public page titles, **page-title** for admin pages, **title** for cards and table identifiers.
+- **Body** is 14px in the panel and 16px on the site, at most about 62 characters wide.
+- **Label** is for field labels, meta, badges and table heads.
 
-### Hierarchy
+**The Tabular Rule.** Money and quantities use `tabular-nums` and align right in tables.
 
-- **Display** (680, clamp up to 4.5rem, 1.04, -0.04em): the landing headline only.
-- **Headline** (650, clamp up to 2.25rem, 1.12, -0.03em): landing section titles, public page titles.
-- **Page title** (600, 24px, -0.015em): admin page headers.
-- **Title** (600, 14px): card titles, table identifiers.
-- **Body** (400, 14px / 1.5 in the panel; 16px / 1.6 on the site, max ~62ch).
-- **Label** (500, 12px, sentence case): field labels, meta, badges, table heads.
-
-### Named Rules
-
-**The Tabular Rule.** Money and quantities use `tabular-nums` and align right
-in tables.
-
-**The Sentence Case Rule.** Labels, headings, buttons and nav groups are
-sentence case. No uppercase tracking labels, no eyebrows above headings.
-Printed documents (quotes, invoices) keep their small uppercase column heads.
+**The Sentence Case Rule.** Labels, headings, buttons and nav are sentence case.
+No uppercase tracking labels and no eyebrows above headings. Printed quotes and
+invoices keep their small uppercase column heads.
 
 ## Layout
 
-The admin panel is a 240px sidebar plus a content column (16px gutters on
-phones, 40px on desktop); below `lg` the sidebar becomes a top bar with a
-sheet. In both, only the navigation list scrolls: search stays on top,
-Settings and the account controls at the bottom. Cards stack in grids that
-drop to one column on phones; secondary table columns hide below `md` and wide
-tables scroll inside their card, never the page. The dashboard is a 4 / 2 / 1
-column card grid.
+**Admin panel:** a 240px sidebar and a content column. Below `lg` the sidebar
+becomes a top bar with a sheet. Only the navigation list scrolls: search stays on
+top, Settings and the account at the bottom. Grids drop to one column on phones.
+Secondary table columns hide below `md`, and a wide table scrolls inside its
+card, never the page. The dashboard grid is 4 / 2 / 1 columns.
 
-The public site centres a 1180px wrap with 16px minimum gutters. Sections are
-separated by a 1px hairline and generous vertical padding (56–96px). The
-landing alternates full-width product screenshots in browser frames with
-two-column text/visual rows; lists are ruled rows (module index, blog posts),
-not card grids.
+**Public site:** a centred 1180px wrap with 16px minimum gutters. A 1px hairline
+and 56–96px of padding separate sections. The landing alternates full-width
+screenshots in browser frames with two-column text and visual rows. Lists are
+ruled rows, not card grids.
 
 ## Elevation & Depth
 
-Flat by default with three shadow steps tinted by `--shadow-color`.
-
-### Shadow Vocabulary
-
-- **xs** (`0 1px 2px 0 hsl(var(--shadow-color) / 0.05)`): controls and resting cards.
-- **sm** (`0 1px 2px 0 … / 0.06, 0 1px 3px 0 … / 0.08`): raised cards, hover.
-- **lg** (`0 4px 6px -2px … / 0.06, 0 16px 32px -8px … / 0.16`): dialogs, menus, command palette, landing screenshots.
-
-### Named Rules
-
 **The Lines Before Shadows Rule.** Borders structure the page. A shadow lifts a
-card a pixel or floats an overlay; it never separates sections.
+card a pixel or floats an overlay; it never separates sections. `shadow-xs` is
+for controls and resting cards, `shadow-sm` for raised cards and hover,
+`shadow-lg` for dialogs, menus, the command palette and landing screenshots.
 
 ## Shapes
 
-One radius variable (`--radius`, 10px soft by default; 4px sharp, 16px round
-via Settings → Brand). Controls and badges use `md` (radius − 2px), cards and
-browser frames `xl` (radius + 4px), pills and step numbers `full`. Every
-edge is a 1px hairline.
+One variable, `--radius`: 10px by default, 4px or 16px through Settings → Brand.
+Controls and badges use `md`, cards and browser frames `xl`, pills and step
+numbers `full`. Every edge is a 1px hairline.
 
 ## Components
 
-- **Buttons** (`Button`): default (primary fill), outline (card fill, control edge, xs shadow), secondary (mist fill), ghost, destructive, link. Sizes sm 32px, default 36px, lg 40px, icon. `loading` swaps the icon for a spinner and disables the button. Icon-only buttons are `IconButton` with a label.
-- **Inputs** (`Input`, `Textarea`, `Select`, `NumberInput`, `MoneyInput`): card fill, control edge, 36px, focus shows a 3px ring at the brand colour. Labels above, hints and server messages below. Numbers keep the text as typed and are tidied when the field is left.
-- **Cards** (`Card`): card fill, hairline edge, xl radius, xs shadow; `CardHeader` is a ruled row with title, description and actions.
-- **Code blocks** (`CodeBlock`): mist fill, hairline edge, lg radius; a ruled row with a 12px title and a Copy button over 12px mono text. Long lines wrap.
-- **Tables**: inside a card; header row on mist with 12px muted labels; 1px row rules; hover tints rows with muted at 50%. On phones the details of the hidden columns go under the name, and the row's action stays in view.
-- **Badges**: md radius, 12px 500, tone tints (`bg-success/10 text-success`); `outline` for archived.
-- **Dialogs** (Radix): popover fill, lg shadow, black/50 overlay, focus trap, Escape closes, footer actions right-aligned.
-- **Sheets** (`Sheet`, Radix): a dialog docked to an edge, hairline on the open side, 40px close button. The phone menu is one.
-- **Sidebar nav**: 32px items (40px in the phone menu), muted text, active item on `sidebar-accent` with the icon in primary.
-- **Section tabs** (`ScrollTabs` in `src/app/components`): links in one row on a hairline, the open one with a 2px primary underline. Where they do not fit, the row scrolls, the open tab moves to the middle and the edge fades while more tabs wait there.
-- **Brand lockup** (`BrandLockup`): a square logo is a mark, 28–30px, with the business name beside it in Inter 650 at a gap of a third of the mark; a wide logo shows alone. Clear space is a quarter of the mark; smallest sizes are 16px (favicon) and 24px (interface).
-- **Edit this page** (public site, demo and local development only): a dashed brand-tinted card at the end of the page naming the admin screen and the repository files behind it.
-- **Empty states**: dashed hairline box, icon in a mist tile, one sentence on what to do, one action.
+- **Buttons:** primary fill, outline, secondary, ghost, destructive, link; 32, 36 or 40px high. `loading` swaps the icon for a spinner. An icon-only button has a label.
+- **Inputs:** 36px, label above, hint and error below, a 3px focus ring in the brand colour.
+- **Cards:** hairline edge, `xl` radius. The header is a ruled row with title, description and actions.
+- **Code blocks:** a ruled row with a title and a Copy button over 12px mono text. Long lines wrap.
+- **Tables:** inside a card, header row on `muted`, 1px row rules, rows tint on hover. On phones the hidden columns' details go under the name and the row's action stays in view.
+- **Badges:** a status with a tone tint (`bg-success/10 text-success`). `outline` means archived.
+- **Dialogs and sheets:** focus trap, Escape closes, actions bottom right. A sheet is a dialog docked to an edge; the phone menu is one.
+- **Sidebar nav:** 32px items, 40px in the phone menu. The active one sits on `sidebar-accent` with its icon in primary.
+- **Section tabs:** one row on a hairline with a 2px primary underline. Where they do not fit, the row scrolls, the open tab moves to the middle and the edge fades.
+- **Empty states:** a dashed hairline box, an icon, one sentence on what to do, one action.
+- **Edit this page** (demo and local only): a dashed brand-tinted card naming the admin screen and the files behind a public page.
+
+**The mark** is a wheel of six modules around a hub on a brand tile, one module
+tinted. A square logo is a mark, 28–30px, with the business name beside it in
+Inter 650 at a gap of a third of the mark; a wide logo stands alone. Clear space
+is a quarter of the mark. Smallest sizes are 16px (favicon) and 24px (interface).
 
 ## Do's and Don'ts
 
 **Do**
 
-- Build screens from `@/app/ui`; add missing pieces with `npx shadcn@latest add` and show them on `/app/design`.
+- Build screens from `@/app/ui`. Add missing pieces with `npx shadcn@latest add` and show them on `/app/design`.
 - Show the product: real light-mode screenshots over illustrations.
-- Keep one primary action per screen, top right.
-- Check every screen at 375px and desktop; admin screens also in dark mode.
+- Put the one primary action top right.
+- Look at every screen at 375px and desktop, and at admin screens in dark mode too.
 
 **Don't**
 
-- Don't recolour, rotate, stretch or add effects to the mark, or drop its tile; don't draw the business name into it as SVG text.
-- Don't switch the public site to dark or bring back `prefers-color-scheme`; dark is the admin panel's opt-in.
 - Don't hard-code colours, fonts or radii; Settings → Brand must keep working.
-- Don't use eyebrows/kickers, gradient text, glow halos, hard offset shadows or emoji icons.
+- Don't switch the public site to dark or bring back `prefers-color-scheme`.
+- Don't recolour, rotate, stretch or add effects to the mark, drop its tile, or draw the business name into it as SVG text.
+- Don't use eyebrows, gradient text, glow halos, hard offset shadows or emoji icons.
 - Don't build same-size icon-card grids for features; use ruled rows or a product shot.
-- Don't add a second typeface or a monospace "developer" costume for prose.
+- Don't add a second typeface, or monospace for prose.

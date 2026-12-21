@@ -167,10 +167,10 @@ export function ToolChart({ modules }: { modules: readonly ServerModule[] }) {
 }
 
 const AGENT_LOOP = [
-  { title: "Read AGENTS.md", text: "Rules, the map and recipes.", href: "/docs/agents" },
+  { title: "Read AGENTS.md", text: "Rules, the map and which guide fits the task.", href: "/docs/agents" },
   { title: "Read the module README", text: "src/modules/<id>/README.md for the part you touch.", href: "/docs/modules" },
   { title: "Reuse before writing", text: "docs/extending.md maps needs to existing pieces.", href: "/docs/extending" },
-  { title: "Follow a recipe", text: "Module, endpoint, tool, widget, page, email.", href: "/docs/agents#recipes" },
+  { title: "Open the guide for the task", text: "Module, tool, card, screen, page, email.", href: "/docs/agents#recipes" },
   { title: "Test and check", text: "Tests in tests/, then npm run check and npm run build.", href: "/docs/testing" },
 ];
 
@@ -229,7 +229,7 @@ export function RuleGrid() {
 
 /** The skill's files: SKILL.md plus the references it loads on demand. */
 export function SkillFiles() {
-  const references = ["module", "mcp", "dashboard", "seo", "deploy"].flatMap((slug) => {
+  const references = ["mcp"].flatMap((slug) => {
     const doc = findDoc(`skill/${slug}`);
     return doc ? [doc] : [];
   });
@@ -242,7 +242,7 @@ export function SkillFiles() {
       <ul className="plain dv-tree">
         <li>
           <code>skills/sistemele/SKILL.md</code>
-          <span>Loaded when a task matches: orient, rules, task → recipe, done</span>
+          <span>Loaded when a task matches: start a project, change one, or run one</span>
         </li>
         {references.map((doc) => (
           <li key={doc.slug} className="nested">
@@ -253,7 +253,7 @@ export function SkillFiles() {
           </li>
         ))}
       </ul>
-      <figcaption id="dv-skill-caption">The skill is the portable version of AGENTS.md: it works before the repository exists (to start a project) and points back to AGENTS.md inside one.</figcaption>
+      <figcaption id="dv-skill-caption">The skill works before the repository exists, to start a project. Inside one it points to AGENTS.md.</figcaption>
     </figure>
   );
 }

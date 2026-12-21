@@ -20,7 +20,8 @@ D1 database (and writes its id into the copy's `wrangler.jsonc`), asks for the
 secrets in `.dev.vars.example` — `ADMIN_EMAILS` (your email; it becomes the
 owner on first sign-in) and `RESEND_API_KEY` — and deploys with Workers Builds.
 The `deploy` script applies D1 migrations before every deploy, and every push
-to the copy redeploys.
+to the copy redeploys. The button asks for every entry in `.dev.vars.example`,
+so keep that file to secrets.
 
 After the first deploy: open `<your Worker URL>/app/login`, sign in, and fill in
 Settings → Business. Until you verify a domain in Resend, `EMAIL_FROM` uses
@@ -55,6 +56,7 @@ npx wrangler login
 
 4. **Deploy**: `npm run deploy` (builds the client and Worker, applies D1 migrations, then `wrangler deploy`).
 5. **Sign in** at `<your Worker URL>/app/login` with an `ADMIN_EMAILS` address. Fill in Settings → Business (legal name, VAT code, IBAN) before issuing invoices.
+6. **Check** the deployed URL: `/health`, `/`, `/sitemap.xml` and `/robots.txt` answer, and Settings → Email says "Connected".
 
 ## Anti-spam check on the contact form
 

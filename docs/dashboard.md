@@ -41,6 +41,8 @@ Cards load on their own, so one failure never empties the page.
 
 ## Recipe: add a KPI
 
+The key is `<module>.<snake_name>` and stays the same forever. `format` is
+`number`, `money` (cents) or `percent` (a ratio from 0 to 1). In
 `src/modules/invoices/server/index.ts`:
 
 ```ts
@@ -62,7 +64,7 @@ metrics: [
 
 ## Recipe: add a widget
 
-1. Component in `src/modules/<id>/client/widgets.tsx`. Fetch with the module's hooks and start with `if (!leads.data) return <WidgetFallback query={leads} />;` (a spinner, then an error with Try again), then a one-line empty state. Keep it small: a few rows and a link to the full screen. Name it `…Widget`: `tests/dashboard-ui.test.tsx` then checks that it survives a failed request.
+1. Component in `src/modules/<id>/client/widgets.tsx`. Fetch with the module's hooks and start with `if (!leads.data) return <WidgetFallback query={leads} />;` (a spinner, then an error with Try again), then a one-line empty state. Keep it small: a few rows, a link to the full screen, no page heading. Name it `…Widget`: `tests/dashboard-ui.test.tsx` then checks that it survives a failed request.
 2. Register it in `src/modules/<id>/client/index.tsx`:
 
    ```ts
@@ -77,15 +79,17 @@ metrics: [
    ],
    ```
 
-3. If it needs new data, add a service + route on the server (or a metric).
+3. If it needs new data, add a service + route on the server (or a metric), not a client-side sum over all records.
 4. Optional: put it in a template.
+5. In the browser: Customize → Add card, drag, resize, Save layout, reload. Look at it at 375px width too.
 
 Widget props: `{ config, size }`. `config` is per-card settings saved in the
 layout (the Note card stores its text there; KPI cards store `metric`).
 
 ## Recipe: add a template
 
-Append to `dashboardTemplates` in `src/app/dashboard/templates.ts`:
+Append to `dashboardTemplates` in `src/app/dashboard/templates.ts`. Six to ten
+cards work well, with the KPI cards first in a row of four:
 
 ```ts
 {

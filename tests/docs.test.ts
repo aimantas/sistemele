@@ -109,6 +109,9 @@ describe("docs pages", () => {
     expect(skill).toContain("npx skills add aimantas/sistemele");
     expect(skill).toContain('href="/docs/skill/mcp"');
     expect((await t.request("/docs/skill/mcp")).status).toBe(200);
+    // Moved into the guides; old links still land somewhere useful.
+    const moved = await t.request("/docs/skill/module");
+    expect([moved.status, moved.headers.get("location")]).toEqual([301, "/docs/skill"]);
     expect((await t.request("/docs/nothing-here")).status).toBe(404);
   });
 

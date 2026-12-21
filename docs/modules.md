@@ -1,5 +1,9 @@
 # Modules
 
+A capability is a module: one folder with a clear contract. Before you create
+one, check [extending.md](extending.md): the need may already be covered.
+`src/modules/crm/` is the reference. Copy its shape.
+
 ## Anatomy
 
 ```text
@@ -22,8 +26,7 @@ tests/<id>.test.ts
 
 A larger module may split its services by entity, as CRM does
 (`server/leads.ts`, `server/stages.ts` next to `server/service.ts`). Keep one
-direction of imports between them. Before creating a module, check
-[extending.md](extending.md): the need may already be covered.
+direction of imports between them.
 
 ## Create one
 
@@ -31,31 +34,49 @@ direction of imports between them. Before creating a module, check
 npm run module:new bookings "Bookings"
 ```
 
-The script creates the folders above with working placeholders, a migration
-file, a seed file and a test, registers the module in `src/modules/server.ts`
-and `client.ts`, and enables it in `sistemele.config.ts`. Then:
+The script creates these files with working placeholders, registers the module
+in `src/modules/server.ts` and `client.ts`, and enables it in
+`sistemele.config.ts`. Replace the placeholders with the real domain:
 
-1. Write the tables in the new migration; `npm run db:migrate`.
-2. Define Zod schemas and types in `shared/schema.ts`.
-3. Implement services. Pattern for a write:
+- **Tables.** TEXT ids (`newId("<prefix>")`), `created_at` and `updated_at` as ISO text with a `strftime('%Y-%m-%dT%H:%M:%fZ','now')` default, cents and bps as integers, CHECK constraints for enums, indexes for list filters. Then `npm run db:migrate`.
+- **Schemas.** `.trim()`, `.max()` and messages a customer understands. Response types in camelCase.
+- **Services.** One exported function per use case. Reads check the role, alias columns to camelCase and return `{ items, total }` for lists; search uses `likePattern()` with `ESCAPE '\'`. Multi-row writes go in one `ctx.db.batch([...])`. Errors are `notFound("Booking")`, `conflict("…")`, `badRequest("…")` and `forbidden()` from `@/worker/lib/errors`. A write looks like this:
 
-   ```ts
-   export async function createBooking(ctx: ModuleContext, raw: BookingInput) {
-     const user = ctx.requireRole("member");
-     const input = bookingInputSchema.parse(raw);
-     const id = newId("bk");
-     await ctx.db.run("INSERT INTO bookings (id, …) VALUES (?, …)", [id, …]);
-     await ctx.audit({ action: "booking.created", entityType: "booking", entityId: id, summary: `Booked ${input.service}` });
-     await ctx.emit("booking.created", { bookingId: id }); // after adding it to events.ts
-     return getBooking(ctx, id);
-   }
-   ```
+  ```ts
+  export async function createBooking(ctx: ModuleContext, raw: BookingInput) {
+    const user = ctx.requireRole("member");
+    const input = bookingInputSchema.parse(raw);
+    const id = newId("bk");
+    await ctx.db.run("INSERT INTO bookings (id, …) VALUES (?, …)", [id, …]);
+    await ctx.audit({ action: "booking.created", entityType: "booking", entityId: id, summary: `Booked ${input.service}` });
+    await ctx.emit("booking.created", { bookingId: id }); // after adding it to events.ts
+    return getBooking(ctx, id);
+  }
+  ```
 
-4. Expose it: route in `routes.ts`, tool in `tools.ts`, metric/search in `index.ts`.
-5. Build screens with the UI kit (`@/app/ui`) and hooks in `client/api.ts`.
-6. Add a widget if the module has a number or a list worth seeing daily.
-7. Tests: copy `tests/crm.test.ts`; the harness gives you a real D1 with every migration.
-8. Document it in the module README.
+- **Routes and tools.** Both call services with `getContext(c)` or `ctx` and hold no logic or SQL. Signed-in routes go in `api`. Anonymous ones go in `publicApi` with `enforceRateLimit`. Tools: [Adding an MCP tool](extending.md#adding-an-mcp-tool).
+- **Screens.** The kit in `@/app/ui`, hooks in `client/api.ts`, `fieldError(error, "field")` in forms, a back link on detail pages. Write a note in `client/dev.ts` for every route.
+- **Dashboard.** A [widget or metric](dashboard.md) if there is a number or a list worth seeing daily.
+- **Seed, tests, README.** Fictional data with `INSERT OR IGNORE`; tests as in [testing.md](testing.md); a README with tables, API, tools, metrics, widgets and events.
+
+## Change the schema
+
+Add the next numbered file in `migrations/` and run `npm run db:migrate`. A
+migration that production has applied never changes.
+
+SQLite cannot drop a CHECK constraint in place: add a new column, copy, drop
+the old one (see `migrations/0007_crm_leads_stages.sql`). Never drop and
+recreate a table that others reference with `ON DELETE CASCADE`.
+
+A new field also needs the Zod schema, the SQL aliases, the form, the list
+column, the MCP tool's input and a test.
+
+## React to another module
+
+Add the event and its payload to `src/modules/events.ts`, call `ctx.emit` after
+the write, and handle it in the other module's `events`. Handlers must be
+idempotent, because a failed delivery runs again
+([deliveries and retries](architecture.md#deliveries-and-retries)).
 
 ## The contract
 
@@ -87,9 +108,7 @@ widgets, metrics, tools and public pages disappear. Tables stay (migrations are
 append-only), so switching back on loses nothing. A module that others
 `require` cannot be switched off alone; the Worker refuses to start and says why.
 
-## Rules
+## Boundaries
 
-- No server imports across modules. Use events.
 - Read another module's tables only for snapshots (e.g. invoices copy the contact's details when issuing). Never write them.
 - Every public endpoint is rate-limited and returns the same answer whether or not a record exists, where that matters.
-- Event handlers are idempotent; they may run again after a retry.

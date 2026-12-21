@@ -33,7 +33,27 @@ GitHub; a live site never shows it. Every core and module page sets one.
 | `/robots.txt` | Production, or any environment with `ALLOW_INDEXING=1` (e.g. a public demo): allow all, disallow `/app`, `/api/`, `/q/`, `/i/`, link to sitemap. Otherwise: disallow all, and every response carries `X-Robots-Tag: noindex, nofollow`. |
 | `/llms.txt` | Business summary, public pages, how to send a request, MCP tool list. |
 
-## Rules for new pages
+## Add a page
+
+A public page is a `site` Hono route that returns `renderPage`:
+
+```tsx
+.get("/services/:slug", async (c) => {
+  const item = await getPublicService(getContext(c), c.req.param("slug"));
+  if (!item) return c.notFound();
+  return renderPage(c, {
+    meta: {
+      title: item.name,
+      description: item.summary,
+      path: `/services/${item.slug}`, // canonical path
+      jsonLd: [breadcrumbJsonLd(origin, [{ name: "Home", path: "/" }, { name: item.name, path: `/services/${item.slug}` }])],
+    },
+    markdown: `# ${item.name}\n\n${item.summary}\n`,
+    body: <section className="section"><div className="wrap"><h1>{item.name}</h1>…</div></section>,
+  });
+})
+```
+
 
 1. One clear purpose and one `h1`.
 2. Title under ~60 characters, description 120–160, both unique and written for the searcher.

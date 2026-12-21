@@ -13,3 +13,6 @@ coverage
 
 # Impeccable decision-page runtime state
 .impeccable/questions/
+
+# Working copies that agents make for themselves
+.claude/worktrees/
