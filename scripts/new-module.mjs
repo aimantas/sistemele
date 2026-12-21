@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { FieldError, planModule, TYPES } from "./module-fields.mjs";
-import { moduleFiles } from "./module-files.mjs";
+import { moduleFiles, withSafeNames } from "./module-files.mjs";
 
 const USAGE = `Usage: npm run module:new <id> "<Name>" "<fields>"
 
@@ -31,7 +31,10 @@ const [id, rawName, rawFields, ...rest] = process.argv.slice(2);
 if (!id || id.startsWith("-")) stop(USAGE);
 if (rest.length) stop(`Put the fields in one pair of quotes.\n\n${USAGE}`);
 
-const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : "");
+/** Line endings as \n; `save` puts Windows ones back. */
+const read = (path) => (existsSync(path) ? readFileSync(path, "utf8").replaceAll("\r\n", "\n") : "");
+/** Blanks out comments, so a word or bracket in one is not taken for code. Positions stay the same. */
+const code = (text) => text.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gmu, (comment) => comment.replace(/./gu, " "));
 const sources = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts")).map((file) => read(`${dir}/${file}`)).join("\n") : "");
 const matches = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[1]);
 /** One more than the highest number in use, so a gap never leads to the same number twice. */
@@ -40,15 +43,15 @@ const next = (dir, width) => String(Math.max(0, ...readdirSync(dir).map((file) =
 const migrations = readdirSync("migrations").filter((file) => file.endsWith(".sql")).map((file) => read(`migrations/${file}`)).join("\n");
 let plan;
 try {
-  plan = planModule({
+  plan = withSafeNames(planModule({
     id,
     rawName,
     rawFields,
     taken: {
       tables: matches(migrations, /CREATE TABLE (?:IF NOT EXISTS )?(\w+)/giu),
-      prefixes: matches(sources("src"), /newId\("([a-z]+)"\)/gu),
+      prefixes: matches(sources("src"), /newId\("([a-z0-9]+)"\)/gu),
     },
-  });
+  }));
 } catch (error) {
   if (error instanceof FieldError) stop(error.message);
   throw error;
@@ -56,21 +59,43 @@ try {
 
 const config = read("sistemele.config.ts");
 const files = moduleFiles(plan, { migration: next("migrations", 4), seed: next("seed", 2) });
-const inTheWay = [`src/modules/${id}`, ...Object.keys(files)].find((path) => existsSync(path));
+const named = (dir) => readdirSync(dir).filter((file) => new RegExp(`^\\d+_${id}\\.sql$`, "u").test(file)).map((file) => `${dir}/${file}`);
+const inTheWay = [`src/modules/${id}`, `tests/${id}.test.ts`, ...named("migrations"), ...named("seed")].find((path) => existsSync(path));
 if (inTheWay) stop(`${inTheWay} already exists. Nothing was changed.`);
-if (plan.contacts.length && !/modules:\s*\[[^\]]*"crm"/u.test(config)) stop(`${plan.contacts[0].label}: a contact comes from CRM, which is switched off in sistemele.config.ts. Nothing was changed.`);
+if (plan.contacts.length && !/\bmodules:\s*\[[^\]]*["']crm["']/u.test(code(config))) stop(`${plan.contacts[0].label}: a contact comes from CRM, which is switched off in sistemele.config.ts. Nothing was changed.`);
 
-function register(path, importLine, entry) {
+const insert = (text, at, added) => text.slice(0, at) + added + text.slice(at);
+const cannot = (path, what) => stop(`Could not find ${what} in ${path}, so the module could not be registered. Nothing was changed.`);
+
+function register(path, name, from) {
   let source = read(path);
-  const last = [...source.matchAll(/^import .*;$/gmu)].at(-1);
-  source = source.slice(0, last.index + last[0].length) + `\n${importLine}` + source.slice(last.index + last[0].length);
-  return [path, source.replace(/(const available: Record<string, \w+> = \{\n)([\s\S]*?)(\n\};)/u, (_match, open, body, close) => `${open}${body}\n  ${entry}${close}`)];
+  if (new RegExp(`\\b${name}\\b`, "u").test(code(source))) stop(`${path} still has ${name}. Take it out first. Nothing was changed.`);
+  const map = /const available\b[^=]*= \{[\s\S]*?\n\};/u.exec(code(source));
+  if (!map) cannot(path, "the list of available modules");
+  source = insert(source, map.index + map[0].length - 2, `  ${id}: ${name},\n`);
+  const before = map[0].slice(0, -3).trimEnd();
+  if (!/[,{]$/u.test(before)) source = insert(source, map.index + before.length, ",");
+  const lastImport = [...source.matchAll(/^import .*;$/gmu)].at(-1);
+  if (!lastImport) cannot(path, "the imports");
+  return [path, insert(source, lastImport.index + lastImport[0].length, `\nimport { ${name} } from "${from}";`)];
 }
+
+function enable(path) {
+  const list = /\bmodules:\s*\[([^\]]*)\]/u.exec(code(config));
+  if (!list) cannot(path, "the list of modules");
+  const ids = [...list[1].matchAll(/["']([\w-]+)["']/gu)];
+  if (ids.some((match) => match[1] === id)) stop(`${path} still has "${id}". Take it out first. Nothing was changed.`);
+  const start = list.index + list[0].length - 1 - list[1].length;
+  const last = ids.at(-1);
+  return [path, last ? insert(config, start + last.index + last[0].length, `, "${id}"`) : insert(config, start, `"${id}"`)];
+}
+
 const registered = [
-  register("src/modules/server.ts", `import { ${id}Module } from "./${id}/server";`, `${id}: ${id}Module,`),
-  register("src/modules/client.ts", `import { ${id}Client } from "./${id}/client";`, `${id}: ${id}Client,`),
-  ["sistemele.config.ts", config.replace(/modules:\s*\[([^\]]*)\]/u, (_match, list) => `modules: [${[list.trim().replace(/,\s*$/u, ""), `"${id}"`].filter(Boolean).join(", ")}]`)],
+  register("src/modules/server.ts", `${id}Module`, `./${id}/server`),
+  register("src/modules/client.ts", `${id}Client`, `./${id}/client`),
+  enable("sistemele.config.ts"),
 ];
+const save = (path, content) => writeFileSync(path, existsSync(path) && readFileSync(path, "utf8").includes("\r\n") ? content.replaceAll("\n", "\r\n") : content);
 
 for (const [path, content] of Object.entries(files)) {
   mkdirSync(dirname(path), { recursive: true });
@@ -78,14 +103,18 @@ for (const [path, content] of Object.entries(files)) {
   console.log(`created ${path}`);
 }
 for (const [path, content] of registered) {
-  writeFileSync(path, content);
+  save(path, content);
   console.log(`registered in ${path}`);
 }
 
 console.log(`
+One of them is called "${plan.one}". If that is wrong, or to change a field before you
+migrate: delete src/modules/${id} and the three files named after it, take ${id} out of
+the three files above, and run this again, with the name as "${plan.name}/Its name".
+
 Next:
   npm run db:migrate
   npm test -- tests/${id}.test.ts
   npm run dev   → http://localhost:5173/app/${id}
-To change a field before you migrate, delete src/modules/${id} and the three files named after it, take ${id} out of the three files above, and run this again.
+  npm run db:seed for demo data${plan.teammates.some((field) => !field.optional) ? `, after signing in: every ${plan.one} needs a person` : ""}
 What to do next: docs/modules.md`);

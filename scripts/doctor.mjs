@@ -34,7 +34,10 @@ if (siteKey && !secretKey) warnings.push("TURNSTILE_SITE_KEY is set, but .dev.va
 const migrations = readdirSync("migrations").filter((f) => f.endsWith(".sql")).sort();
 const numbers = migrations.map((f) => Number(f.slice(0, 4)));
 numbers.forEach((n, i) => {
-  if (n !== i + 1) problems.push(`Migration numbering gap or duplicate at ${migrations[i]} (expected ${String(i + 1).padStart(4, "0")})`);
+  const expected = (numbers[i - 1] ?? 0) + 1;
+  if (n < expected) problems.push(`${migrations[i - 1]} and ${migrations[i]} have the same number`);
+  // Fine to run: another branch may hold the missing one.
+  if (n > expected) warnings.push(`No migration ${String(expected).padStart(4, "0")} before ${migrations[i]}. If a branch still adds it, installations that already have ${migrations[i]} run it later`);
 });
 ok.push(`${migrations.length} migrations`);
 

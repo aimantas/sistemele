@@ -29,10 +29,9 @@ const SQL_KEYWORDS = new Set(
   "abort action add after all alter always analyze and as asc attach autoincrement before begin between by cascade case cast check collate column commit conflict constraint create cross current current_date current_time current_timestamp database default deferrable deferred delete desc detach distinct do drop each else end escape except exclude exclusive exists explain fail filter first following for foreign from full generated glob group groups having if ignore immediate in index indexed initially inner insert instead intersect into is isnull join key last left like limit match materialized natural no not nothing notnull null nulls of offset on or order others outer over partition plan pragma preceding primary query raise range recursive references regexp reindex release rename replace restrict returning right rollback row rows savepoint select set table temp temporary then ties to transaction trigger unbounded union unique update using vacuum values view virtual when where window with without".split(" "),
 );
 
-// Names the generated files import or that TypeScript owns.
-const TAKEN_TYPES = new Set(
-  "Array Badge Boxes Button Card Contact ContactPicker Date Dialog Error Event Field File Function Input Item Link Map Node Number Object Page Plus Product Promise Record Request Response Role Search Select Set Spinner SqlValue String Symbol Table Td Th Tr".split(" "),
-);
+/** What a name may hold. It ends up in code, SQL and Markdown, so no quotes, brackets or backslashes. */
+const NAME = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} '’&()./%+–_-]{0,59}$/u;
+const NAME_RULE = "Use up to 60 letters, digits and spaces";
 
 const ascii = (text) => text.normalize("NFD").replace(/\p{M}/gu, "");
 /** "Start date", "start_date" and "startDate" are the same three ways to write one name. */
@@ -48,9 +47,11 @@ const camel = (list) => list[0] + pascal(list.slice(1));
 
 /** What one of them is called, for regular English plurals. Others are given as "Staff/Employee". */
 export function singular(name) {
+  if (/(?:news|series|species)$/iu.test(name)) return name;
   if (/people$/iu.test(name)) return name.replace(/people$/iu, (match) => (match[0] === "P" ? "Person" : "person"));
+  if (/(?:brown|calor|cook|mov|rook|self|\b[a-z])ies$/iu.test(name)) return name.slice(0, -1);
   if (/[^aeiou]ies$/iu.test(name)) return name.replace(/ies$/iu, "y");
-  if (/(?:ss|x|ch|sh)es$/iu.test(name)) return name.slice(0, -2);
+  if (/(?:ss|x|ch|sh|status|bonus|virus|campus)es$/iu.test(name)) return name.slice(0, -2);
   return /[^s]s$/iu.test(name) && !/(?:us|is)$/iu.test(name) ? name.slice(0, -1) : name;
 }
 
@@ -64,7 +65,10 @@ function parseField(text) {
   const type = match[2].trim();
   const optional = Boolean(match[3]);
   if (!parts.length || !/^[a-z]/u.test(parts[0])) throw new FieldError(`"${match[1].trim()}" cannot be a field name. Start with a letter from a to z.`);
-  const label = capital(parts.join(" "));
+  const raw = match[1].trim();
+  if (!NAME.test(raw)) throw new FieldError(`"${raw}" cannot be a field name. ${NAME_RULE}.`);
+  // As it was written, so "VAT code" and "Būsena" stay; only startDate and start_date become words.
+  const label = capital(raw.replace(/([a-z0-9])([A-Z])/gu, (_match, before, letter) => `${before} ${letter.toLowerCase()}`).replace(/[\s_]+/gu, " "));
   const field = { name: camel(parts), column: parts.join("_"), label, type, optional };
 
   if (type.includes("|")) {
@@ -82,10 +86,12 @@ function parseField(text) {
   return check(field);
 }
 
-const OWN = new Set(["id", "createdAt", "updatedAt", "createdBy", "q", "limit", "offset"]);
+// "new" is the address of the empty form, ?new=1.
+const OWN = new Set(["id", "createdAt", "updatedAt", "createdBy", "q", "limit", "offset", "new"]);
 
 function check(field) {
-  if (OWN.has(field.name)) throw new FieldError(`${field.label}: every record already has ${field.name}, or lists use it. Choose another name.`);
+  if (field.name in {}) throw new FieldError(`${field.label}: JavaScript keeps ${field.name} for itself. Choose another name.`);
+  if (OWN.has(field.name)) throw new FieldError(`${field.label}: every record or list already has ${field.name}. Choose another name.`);
   if (SQL_KEYWORDS.has(field.column)) throw new FieldError(`${field.label}: "${field.column}" is a word SQL keeps for itself. Try ${field.column}_name or ${field.column}_no.`);
   return field;
 }
@@ -112,7 +118,7 @@ export function planModule({ id, rawName, rawFields, taken }) {
   if (RESERVED_IDS.includes(id)) throw new FieldError(`"${id}" is a path of the core. Choose another id.`);
   const [name, one] = (rawName?.trim() || capital(id)).split("/").map((part) => part.trim());
   if (!name || one === "") throw new FieldError('Write the name as "Bookings", or as "Staff/Employee" when one of them has another name.');
-  for (const part of [name, one ?? name]) if (/["\\`$<>{}]/u.test(part)) throw new FieldError(`Use letters, digits and spaces in the name, not ${part}.`);
+  for (const part of [name, one ?? name]) if (!NAME.test(part)) throw new FieldError(`"${part}" cannot be a name. ${NAME_RULE}.`);
 
   const fields = parseFields(rawFields?.trim() || "name:text, notes:long?");
   const title = fields.find((field) => field.type === "text" && !field.optional);
@@ -120,8 +126,6 @@ export function planModule({ id, rawName, rawFields, taken }) {
 
   const record = one ?? singular(name);
   const recordWords = words(record).length ? words(record) : [id];
-  const one_ = pascal(recordWords);
-  const type = TAKEN_TYPES.has(one_) || !/^[A-Z]/u.test(one_) ? `${capital(id)}Entry` : one_;
   const many = words(name).length ? words(name) : [id];
 
   const wanted = many.join("_");
@@ -139,11 +143,9 @@ export function planModule({ id, rawName, rawFields, taken }) {
     one: lower(record),
     many: lower(name),
     record: capital(record),
-    type,
+    ...codeNames(/^[a-z]/u.test(recordWords[0]) ? pascal(recordWords) : `${capital(id)}Record`, pascal(many)),
     /** In the audit log: "booking" in booking.created. */
     entity: recordWords.join("_"),
-    variable: type[0].toLowerCase() + type.slice(1),
-    plural: `${pascal(many)}` === type || !/^[A-Z]/u.test(pascal(many)) ? `${type}List` : pascal(many),
     table,
     prefix,
     fields,
@@ -155,8 +157,13 @@ export function planModule({ id, rawName, rawFields, taken }) {
   };
 }
 
+/** What the code calls one of them and several: Booking, booking, Bookings. */
+export function codeNames(type, plural) {
+  return { type, variable: type[0].toLowerCase() + type.slice(1), plural: plural === type || !/^[A-Z]/u.test(plural) ? `${type}List` : plural };
+}
+
 /** Lowercase, except for words that are abbreviations: "VAT returns". */
-function lower(name) {
+export function lower(name) {
   return name
     .split(" ")
     .map((word) => (/^\p{Lu}{2,}/u.test(word) ? word : word.toLowerCase()))

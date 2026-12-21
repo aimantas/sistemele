@@ -1,5 +1,6 @@
 // Turns a plan from module-fields.mjs into the files of a working module.
 // Returns { path: content } and writes nothing.
+import { codeNames, lower } from "./module-fields.mjs";
 
 const NUMBERS = ["integer", "number", "money", "percent"];
 const SEARCHED = ["text", "email", "phone"];
@@ -8,7 +9,8 @@ const NOT_LISTED = ["long", "url"];
 
 const lines = (items, separator = "\n") => items.filter(Boolean).join(separator);
 const q = (value) => JSON.stringify(value);
-const sentence = (field) => field.label.toLowerCase();
+const sentence = (field) => lower(field.label);
+const sql = (text) => `'${text.replaceAll("'", "''")}'`;
 
 // Per type: the column, the Zod schema, the TypeScript type and the form control.
 
@@ -89,8 +91,10 @@ function zod(field, plan) {
 }
 
 const constant = (field, plan) => `${snake(plan.type)}_${field.column.toUpperCase()}_OPTIONS`;
-const optionType = (field, plan) => plan.type + field.name[0].toUpperCase() + field.name.slice(1);
-const optionIds = (field, plan) => `${plan.variable}${optionType(field, plan).slice(plan.type.length)}Ids`;
+const upper = (name) => name[0].toUpperCase() + name.slice(1);
+/** "BookingStatus". A field called input or form would give a name that something else in the module has. */
+const optionType = (field, plan) => `${plan.type}${upper(field.name)}${["input", "patch", "query", "form", "list"].includes(field.name) ? "Choice" : ""}`;
+const optionIds = (field, plan) => `${plan.variable}${upper(field.name)}Ids`;
 const snake = (name) => name.replace(/([a-z0-9])([A-Z])/gu, "$1_$2").toUpperCase();
 
 function tsType(field, plan) {
@@ -120,7 +124,7 @@ function control(field, plan) {
       </Field>`;
   const input = (attributes = "") => `<Input {...props}${attributes}${required} value={values.${name}} onChange={(event) => set({ ${name}: event.target.value })} />`;
   const orNull = (attributes) => `<Input {...props}${attributes}${required} value={values.${name} ?? ""} onChange={(event) => set({ ${name}: event.target.value || null })} />`;
-  const number = `<NumberInput {...props} data-field="${name}"${required} value={values.${name}} onValueChange={(${name}) => set({ ${name} })} />`;
+  const number = `<NumberInput {...props} data-field="${name}"${required} value={values.${name}} onValueChange={(value) => set({ ${name}: value })} />`;
   switch (type) {
     case "text":
       return wrap(input());
@@ -140,15 +144,15 @@ function control(field, plan) {
     case "number":
       return wrap(number);
     case "money":
-      return wrap(`<MoneyInput {...props} data-field="${name}"${required} value={values.${name}} onValueChange={(${name}) => set({ ${name} })} placeholder="0.00" />`);
+      return wrap(`<MoneyInput {...props} data-field="${name}"${required} value={values.${name}} onValueChange={(value) => set({ ${name}: value })} placeholder="0.00" />`);
     case "percent":
       return `      <Field label=${q(`${label} %`)} error={error("${name}")}>
         {(props) => (
-          <NumberInput {...props} data-field="${name}"${required} min={0} max={100} value={bpsToPercent(values.${name})} onValueChange={(percent) => set({ ${name}: percentToBps(percent) })} />
+          <NumberInput {...props} data-field="${name}"${required} min={0} max={100} value={bpsToPercent(values.${name})} onValueChange={(value) => set({ ${name}: percentToBps(value) })} />
         )}
       </Field>`;
     case "boolean":
-      return `      <CheckboxField label=${q(label)} checked={values.${name}} onChange={(${name}) => set({ ${name} })} />`;
+      return `      <CheckboxField label=${q(label)} checked={values.${name}} onChange={(value) => set({ ${name}: value })} />`;
     case "choice":
       return `      <Field label=${q(label)} error={error("${name}")}>
         {(props) => (
@@ -182,6 +186,8 @@ function control(field, plan) {
         {(props) => (
           <Select {...props}${required} value={values.${name} ?? ""} disabled={team.isLoading} onChange={(event) => set({ ${name}: event.target.value || null })}>
             <option value="">${optional ? "Nobody" : "Choose a person"}</option>
+            {/* Someone who has left the team is not in the list, but stays here until another person is chosen. */}
+            {values.${name} && !team.data?.some((member) => member.id === values.${name}) ? <option value={values.${name}}>{${plan.variable}?.${field.joined}}</option> : null}
             {team.data?.map((member) => (
               <option key={member.id} value={member.id}>
                 {member.name}
@@ -202,7 +208,7 @@ function shown(field, plan, record) {
     case "money":
       return `format.money(${value})`;
     case "percent":
-      return field.optional ? `${value} === null ? "—" : format.vat(${value})` : `format.vat(${value})`;
+      return `${field.optional ? `${value} === null ? "—" : ` : ""}\`\${format.number(${value} / 100)}%\``;
     case "integer":
     case "number":
       return field.optional ? `${value} === null ? "—" : format.number(${value})` : `format.number(${value})`;
@@ -246,7 +252,7 @@ function sample(field, known) {
 /** A value for the demo data, as SQL. */
 function seedValue(field, index) {
   const values = {
-    text: `'Example ${sentence(field)} ${index}'`,
+    text: sql(`Example ${sentence(field)} ${index}`),
     long: index === 1 ? "'Fictional demo data.'" : "''",
     email: `'person${index}@example.com'`,
     phone: `'+370 600 0000${index}'`,
@@ -292,11 +298,11 @@ ${fields.map((field) => `  ${column(field)},`).join("\n")}
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
-CREATE INDEX ${table}_created_idx ON ${table}(created_at);
+CREATE INDEX ${table}_created_at_idx ON ${table}(created_at);
 ${contactIndexes ? `${contactIndexes}\n` : ""}`;
 
   files[`seed/${seed}_${id}.sql`] = `-- Fictional demo data for ${name} (local development only).
-INSERT OR IGNORE INTO ${table} (id, ${fields.map((field) => field.column).join(", ")}) VALUES
+${teammates.some((field) => !field.optional) ? `-- Every ${one} needs a person, so this adds nothing until someone has signed in. Then run npm run db:seed again.\n` : ""}INSERT OR IGNORE INTO ${table} (id, ${fields.map((field) => field.column).join(", ")}) VALUES
 ${[1, 2, 3].map((index) => ` ('${prefix}_demo_${index}', ${fields.map((field) => seedValue(field, index)).join(", ")})`).join(",\n")};
 `;
 
@@ -642,7 +648,9 @@ ${fields.map((field) => `  ${field.name}: ${valueType(field)};`).join("\n")}
 }
 
 const empty: Values = { ${fields.map((field) => `${field.name}: ${blank(field)}`).join(", ")} };
-const toValues = ({ ${fields.map((field) => field.name).join(", ")} }: ${type}): Values => ({ ${fields.map((field) => field.name).join(", ")} });
+const toValues = (${variable}: ${type}): Values => ({ ${fields.map((field) => `${field.name}: ${variable}.${field.name}`).join(", ")} });
+/** The values that differ from earlier ones. */
+const changed = (values: Values, earlier: Values): Partial<Values> => Object.fromEntries(Object.entries(values).filter(([field, value]) => value !== earlier[field as keyof Values]));
 ${
   numbers
     ? `
@@ -660,7 +668,7 @@ ${numbers ? "  const [unread, setUnread] = useState<string>();\n" : ""}${teammat
   const set = (change: Partial<Values>) => setValues((current) => ({ ...current, ...change }));
   const error = (field: keyof Values) => ${numbers ? '(unread === field ? "Enter a number, such as 12.5." : fieldError(save.error, field))' : "fieldError(save.error, field)"};
   // Only what this person changed is sent, so a colleague's edit of another field stays.
-  const changes = Object.fromEntries(Object.entries(values).filter(([field, value]) => value !== saved[field as keyof Values]));
+  const changes = changed(values, saved);
   const dirty = Object.keys(changes).length > 0;
 
   return (
@@ -678,7 +686,8 @@ ${
 }        save.mutate((${variable} ? changes : values) as ${type}Input, {
           onSuccess: (next) => {
             setSaved(toValues(next));
-            setValues(toValues(next));
+            // What was typed while it was saving stays.
+            setValues((current) => ({ ...toValues(next), ...changed(current, values) }));
             onSaved(next);
           },
         });
@@ -688,7 +697,7 @@ ${fields.map((field) => control(field, plan)).join("\n")}
       <div className="grid gap-4 sm:col-span-2">
         <FormError error={save.error} />
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="default" loading={save.isPending} disabled={Boolean(${variable}) && !dirty}>
+          <Button type="submit" variant="default" loading={save.isPending}>
             {${variable} ? "Save changes" : ${q(`Create ${one}`)}}
           </Button>
           {${variable} && dirty ? (
@@ -711,9 +720,8 @@ export function New${type}Dialog({ open, onClose, onCreated }: { open: boolean; 
 }
 `;
 
-  const label = "label";
   const helper = `/** The name of a choice. */
-const ${label} = (options: ReadonlyArray<{ id: string; label: string }>, id: string) => options.find((option) => option.id === id)?.label ?? id;
+const label = (options: ReadonlyArray<{ id: string; label: string }>, id: string) => options.find((option) => option.id === id)?.label ?? id;
 `;
   const listedChoices = [...(status ? [status] : []), ...listed.filter((field) => field.type === "choice")];
   const right = (field) => (NUMBERS.includes(field.type) ? ' align="right"' : "");
@@ -721,11 +729,17 @@ const ${label} = (options: ReadonlyArray<{ id: string; label: string }>, id: str
     const value = shown(field, plan, variable);
     return value.startsWith("<") ? value : `{${value}}`;
   };
+  /** For the line under the title on phones, where an empty value is left out. */
+  const brief = (field) => {
+    const value = `${variable}.${field.joined ?? field.name}`;
+    const text = shown({ ...field, optional: false }, plan, variable);
+    return text === value || !field.optional ? text : `${value} !== null && ${text}`;
+  };
   const summary = listed.filter((field) => field.type !== "boolean" && field.type !== "choice").slice(0, 2);
   const kitList = ["Button", listedChoices.length && "Badge", "EmptyState", "ErrorState", "Input", "PageHeader", status && "Select", "Spinner", "Table", "Td", "Th", "Tr"].filter(Boolean).sort();
 
   files[`${base}/client/${type}ListPage.tsx`] = `import { Boxes, Plus, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 ${needsFormat ? 'import { useFormat } from "@/app/lib/format";\n' : ""}import { ${kitList.join(", ")} } from "@/app/ui";
 ${listedChoices.length ? `import { ${listedChoices.map((field) => constant(field, plan)).join(", ")} } from "../shared/schema";\n` : ""}import { use${type}List } from "./api";
@@ -737,33 +751,38 @@ export default function ${type}ListPage() {
 ${needsFormat ? "  const format = useFormat();\n" : ""}  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
-${status ? `  const ${status.name} = ${constant(status, plan)}.find((option) => option.id === params.get("${status.name}"))?.id;\n` : ""}  const offset = Number(params.get("offset")) || 0;
+${status ? `  const filter = ${constant(status, plan)}.find((option) => option.id === params.get("${status.name}"))?.id;\n` : ""}  const offset = Number(params.get("offset")) || 0;
   const [term, setTerm] = useState(q);
-  const list = use${type}List({ q: q || undefined, ${status ? `${status.name}, ` : ""}limit: PAGE_SIZE, offset });
-  const filtered = Boolean(q${status ? ` || ${status.name}` : ""});
-  const creating = params.get("new") === "1";
+  const list = use${type}List({ q: q || undefined, ${status ? `${status.name}: filter, ` : ""}limit: PAGE_SIZE, offset });
+  const filtered = Boolean(q${status ? " || filter" : ""});
+  // ?new=1 opens the empty form from elsewhere, such as the quick actions.
+  const linked = params.get("new") === "1";
+  const [creating, setCreating] = useState(false);
 
-  const setParam = (key: string, value: string | null) =>
-    setParams((current) => {
-      const next = new URLSearchParams(current);
-      if (value) next.set(key, value);
-      else next.delete(key);
-      if (key !== "new" && key !== "offset") next.delete("offset");
-      return next;
-    });
+  const setParam = useCallback(
+    (key: string, value: string | null, options?: { replace: boolean }) =>
+      setParams((current) => {
+        const next = new URLSearchParams(current);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        if (key !== "offset") next.delete("offset");
+        return next;
+      }, options),
+    [setParams],
+  );
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (term !== q) setParam("q", term || null);
+      // Replaced, so Back leaves the list instead of going through every search.
+      if (term !== q) setParam("q", term || null, { replace: true });
     }, 250);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- setParam is recreated each render; only the text matters
-  }, [term, q]);
+  }, [term, q, setParam]);
 
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   const create = (
-    <Button variant="default" icon={<Plus />} onClick={() => setParam("new", "1")}>
+    <Button variant="default" icon={<Plus />} onClick={() => setCreating(true)}>
       New ${one}
     </Button>
   );
@@ -778,7 +797,7 @@ ${status ? `  const ${status.name} = ${constant(status, plan)}.find((option) => 
         </div>
 ${
   status
-    ? `        <Select aria-label=${q(status.label)} className="w-auto" value={${status.name} ?? ""} onChange={(event) => setParam("${status.name}", event.target.value || null)}>
+    ? `        <Select aria-label=${q(status.label)} className="w-auto" value={filter ?? ""} onChange={(event) => setParam("${status.name}", event.target.value || null)}>
           <option value="">${status.label}: all</option>
           {${constant(status, plan)}.map((option) => (
             <option key={option.id} value={option.id}>
@@ -788,12 +807,20 @@ ${
         </Select>
 `
     : ""
-}        <p className="ml-auto text-sm text-muted-foreground">{list.data ? \`\${total} \${total === 1 ? ${q(one)} : ${q(many)}}\` : null}</p>
+}        <p className="ml-auto text-sm text-muted-foreground">{list.data ? \`\${total} in total\` : null}</p>
       </div>
 
       {list.error ? <ErrorState error={list.error} retry={() => list.refetch()} /> : null}
       {list.isLoading ? <Spinner /> : null}
-      {list.data && items.length === 0 ? (
+      {list.data && items.length === 0 && total > 0 ? (
+        <EmptyState
+          icon={<Boxes />}
+          title="Nothing on this page"
+          description=${q(`There are fewer ${many} than before.`)}
+          action={<Button onClick={() => setParam("offset", null)}>Go to the first page</Button>}
+        />
+      ) : null}
+      {list.data && total === 0 ? (
         <EmptyState
           icon={<Boxes />}
           title={filtered ? ${q(`No ${many} match`)} : ${q(`No ${many} yet`)}}
@@ -819,7 +846,7 @@ ${lines([...listed.map((field) => `              <Th${right(field)} className="h
 ${
   summary.length
     ? `                  <p className="text-xs text-muted-foreground sm:hidden">
-                    ${summary.map((field) => cell(field)).join(" · ")}
+                    {${summary.length > 1 ? `[${summary.map(brief).join(", ")}].filter(Boolean).join(" · ")` : brief(summary[0])}}
                   </p>
 `
     : ""
@@ -830,7 +857,7 @@ ${lines([...listed.map((field) => `                <Td${right(field)} className=
           </tbody>
         </Table>
       ) : null}
-      {total > PAGE_SIZE ? (
+      {items.length > 0 && total > PAGE_SIZE ? (
         <div className="mt-4 flex items-center justify-end gap-2">
           <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setParam("offset", String(Math.max(0, offset - PAGE_SIZE)))}>
             Previous
@@ -843,7 +870,14 @@ ${lines([...listed.map((field) => `                <Td${right(field)} className=
           </Button>
         </div>
       ) : null}
-      <New${type}Dialog open={creating} onClose={() => setParam("new", null)} onCreated={(${variable}) => navigate(\`/app/${id}/\${${variable}.id}\`)} />
+      <New${type}Dialog
+        open={creating || linked}
+        onClose={() => {
+          setCreating(false);
+          if (linked) setParam("new", null, { replace: true });
+        }}
+        onCreated={(${variable}) => navigate(\`/app/${id}/\${${variable}.id}\`, { replace: linked })}
+      />
     </div>
   );
 }
@@ -1125,6 +1159,38 @@ ${
 `;
 
   return files;
+}
+
+// https://tc39.es/ecma262/#prod-ReservedWord, and what modules and TypeScript add.
+const RESERVED_WORDS = new Set(
+  "arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof undefined var void while with yield".split(" "),
+);
+
+/**
+ * Gives the record another name in the code when its own would clash there:
+ * "Cases" would need a variable called case, "Queries" a second useQuery. Finds
+ * it by looking at the files themselves, so there is no list to keep up to date.
+ */
+export function withSafeNames(plan) {
+  // Words people read are left out, so a page that says "New booking" does not clash with a variable called booking.
+  const words = { id: "zz", name: "0", one: "0", many: "0", record: "0", entity: "0", table: "zz" };
+  const files = Object.entries(moduleFiles({ ...plan, ...words, type: "Zqx", variable: "zqx", plural: "Zqxes" }, { migration: "0000", seed: "00" })).filter(([path]) => /\.tsx?$/u.test(path));
+  const labels = new Set(plan.fields.map((field) => field.label));
+  const clashes = files.some(([, content]) => {
+    const code = content
+      .replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$|"(?:[^"\\\n]|\\.)*"/gmu, "")
+      .replace(/(?<=>)[^<>{}\n]+(?=<\/)/gu, (text) => (labels.has(text) ? "" : text))
+      // Properties live in their object, not next to a variable.
+      .replace(/(?<!\.)\.[A-Za-z_$][\w$]*|[A-Za-z_$][\w$]*\??:/gu, " ");
+    const names = [...new Set(code.match(/[A-Za-z_$][\w$]*/gu))];
+    const others = new Set(names.filter((name) => !/zqx/iu.test(name)));
+    return names.some((name) => {
+      if (!/zqx/iu.test(name)) return false;
+      const actual = name.replaceAll("Zqxes", plan.plural).replaceAll("Zqx", plan.type).replaceAll("zqx", plan.variable);
+      return others.has(actual) || RESERVED_WORDS.has(actual);
+    });
+  });
+  return clashes ? { ...plan, ...codeNames(`${plan.type}Record`, `${plan.type}Records`) } : plan;
 }
 
 function linkHint({ contacts, teammates }) {

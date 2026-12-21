@@ -53,9 +53,11 @@ and `npm run dev`.
 
 - A field is needed unless it ends in `?`: `price:money?`.
 - The first needed `text` field is what lists, search and the audit log call a record by, so there must be one.
-- When one of them is not the name without its s, give both: `"Staff/Employee"`.
+- The script says what it calls one of them ("booking"). When that is wrong, give both: `"Staff/Employee"`.
+- A name the code around it already uses gets another one there: "Cases" becomes `CaseRecord`, because `case` is a JavaScript word. People still read "case".
 - Without fields you get `name:text, notes:long?`.
-- Everything is checked before the first file is written, and existing files are never overwritten.
+- Everything is checked before the first file is written, and existing files are never overwritten. To start over, delete what the script made and take the module out of the three files it is registered in; it refuses to run on leftovers.
+- The migration gets the number after the highest one in use.
 
 What it does not write is what only you know: rules between fields, who may do
 what beyond "members may", events, public pages. Continue there:
