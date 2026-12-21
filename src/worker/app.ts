@@ -40,9 +40,10 @@ function refuseToken(c: Context<AppEnv>): Response {
 
 /** The way in, for the audit log. */
 function channelOf(c: Context<AppEnv>, user: SessionUser | null): Channel {
-  if (!user) return "public";
   if (c.req.path === "/mcp") return "mcp";
-  return user.via === "token" ? "api" : "dashboard";
+  if (user?.via === "token") return "api";
+  // Signed in or not: the contact form is the website, not the admin panel.
+  return user && !isPublicApi(c.req.path) ? "dashboard" : "public";
 }
 
 /** Resolves the user (API token first, then session cookie) and builds the module context. */

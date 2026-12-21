@@ -270,6 +270,15 @@ export async function moveDeal(ctx: ModuleContext, id: string, raw: DealMove): P
   return getDeal(ctx, id);
 }
 
+/** Runs an update of a deal's stage that an event asks for, and audits it if it changed something (a repeated event does not). */
+export async function moveDealByEvent(ctx: ModuleContext, id: string, because: string, sql: string, params: SqlValue[]): Promise<void> {
+  const read = () => ctx.db.first<{ title: string; label: string }>("SELECT d.title, s.label FROM deals d JOIN pipeline_stages s ON s.id = d.stage WHERE d.id = ?", [id]);
+  const before = await read();
+  const { meta } = await ctx.db.run(sql, params);
+  const after = meta.changes ? await read() : null;
+  if (before && after) await ctx.audit({ action: "deal.stage_changed", entityType: "deal", entityId: id, summary: `${after.title}: ${before.label} → ${after.label} (${because})` });
+}
+
 /** Open deals, their value and the value weighted by each stage's probability. */
 export async function openPipeline(ctx: ModuleContext): Promise<{ count: number; valueCents: number; weightedCents: number }> {
   const row = await ctx.db.first<{ count: number; value: number; weighted: number }>(

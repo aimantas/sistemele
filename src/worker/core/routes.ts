@@ -212,7 +212,7 @@ export function coreRoutes(modules: readonly ServerModule[]) {
     })
 
     // Audit trail
-    .get("/audit", async (c) => c.json({ items: await listAudit(getContext(c), readQuery(c, auditQuerySchema)) }))
+    .get("/audit", async (c) => c.json(await listAudit(getContext(c), readQuery(c, auditQuerySchema))))
 
     // Event deliveries (retries of cross-module reactions)
     .get("/events", async (c) => {

@@ -1,6 +1,6 @@
 import { roleAtLeast, type SessionUser } from "@/shared/auth";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
-import { createModuleContext } from "../context";
+import { type ContextInput, createModuleContext } from "../context";
 import type { Env } from "../env";
 import { Db, parseJsonColumn } from "../lib/db";
 import { conflict, notFound } from "../lib/errors";
@@ -54,7 +54,7 @@ export async function processDeliveries(
         continue;
       }
       const module = modules.find((candidate) => candidate.id === row.moduleId) ?? { id: row.moduleId, name: row.moduleId, description: "" };
-      const ctx = createModuleContext({ env, user: await deliveryActor(db, row), channel: row.actorChannel ?? undefined, modules, waitUntil: options.waitUntil });
+      const ctx = createModuleContext({ env, ...(await deliveryActor(db, row)), modules, waitUntil: options.waitUntil });
       const ok = await runDelivery(ctx, { id: row.id, event: row.event, module, payload: JSON.parse(row.payload), attempts: row.attempts });
       if (ok) result.delivered++;
       else {
@@ -71,17 +71,23 @@ export async function processDeliveries(
 
 /**
  * The person whose action raised the event, so handlers record the same
- * author. Never more than they had then or have now; nobody if they were
- * disabled since.
+ * author. As `user` never more than they had then or have now, and nobody if
+ * they were disabled since; `author` still names them in the audit log.
  */
-async function deliveryActor(db: Db, row: DeliveryRow): Promise<SessionUser | null> {
-  if (!row.actorId || !row.actorRole) return null;
-  const user = await db.first<{ id: string; email: string; name: string; role: SessionUser["role"] }>(
-    "SELECT id, email, name, role FROM users WHERE id = ? AND status = 'active'",
-    [row.actorId],
-  );
-  if (!user) return null;
-  return { ...user, role: roleAtLeast(user.role, row.actorRole) ? row.actorRole : user.role, via: row.actorVia ?? "session", ...(row.actorTokenId ? { token: { id: row.actorTokenId, name: row.actorTokenName ?? "" } } : {}) };
+async function deliveryActor(db: Db, row: DeliveryRow): Promise<Pick<ContextInput, "user" | "author" | "channel">> {
+  // From before channels were recorded: unknown, not guessed.
+  const channel = row.actorChannel;
+  if (!row.actorId) return { user: null, channel };
+  const found = await db.first<{ id: string; email: string; name: string; role: SessionUser["role"]; status: string }>("SELECT id, email, name, role, status FROM users WHERE id = ?", [row.actorId]);
+  const token = row.actorTokenId ? { id: row.actorTokenId, name: row.actorTokenName ?? "" } : null;
+  const author = { id: row.actorId, label: found ? found.name || found.email : "Someone who left", token };
+  if (!found || found.status !== "active" || !row.actorRole) return { user: null, author, channel };
+  const { status: _status, ...user } = found;
+  return {
+    user: { ...user, role: roleAtLeast(user.role, row.actorRole) ? row.actorRole : user.role, via: row.actorVia ?? "session", ...(token ? { token } : {}) },
+    author,
+    channel,
+  };
 }
 
 /** Puts a delivery back in the queue for an immediate attempt. Returns false when there is nothing to retry. */

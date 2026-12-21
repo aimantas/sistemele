@@ -71,7 +71,7 @@ export interface RecordedDelivery {
 /** Writes one pending delivery per module that handles `event`. */
 export async function recordDeliveries(
   db: Db,
-  input: { event: string; payload: unknown; modules: readonly ServerModule[]; actor: SessionUser | null; channel: Channel; now?: number },
+  input: { event: string; payload: unknown; modules: readonly ServerModule[]; actor: SessionUser | null; author: { id: string | null; token: { id: string; name: string } | null }; channel: Channel | null; now?: number },
 ): Promise<RecordedDelivery[]> {
   const handlers = input.modules.filter((module) => typeof (module.events as Record<string, unknown> | undefined)?.[input.event] === "function");
   if (!handlers.length) return [];
@@ -95,12 +95,12 @@ export async function recordDeliveries(
           input.event,
           delivery.module.id,
           payload,
-          input.actor?.id ?? null,
+          input.author.id,
           input.actor?.role ?? null,
           input.actor?.via ?? null,
           input.channel,
-          input.actor?.token?.id ?? null,
-          input.actor?.token?.name ?? null,
+          input.author.token?.id ?? null,
+          input.author.token?.name ?? null,
           iso(delivery.deferred ? now : now + INLINE_LEASE_MS),
           iso(now),
         ],

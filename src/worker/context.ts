@@ -16,8 +16,10 @@ import { getBusinessProfile } from "./lib/settings";
 export interface ContextInput {
   env: Env;
   user: SessionUser | null;
-  /** The way in, recorded with every audit entry. */
-  channel?: Channel;
+  /** The way in, recorded with every audit entry. Null when it is not known. */
+  channel?: Channel | null;
+  /** Who the audit log names when that is not `user`: a person who may no longer act, but whose action this still is. */
+  author?: { id: string; label: string; token: { id: string; name: string } | null };
   modules: readonly ServerModule[];
   waitUntil?: (promise: Promise<unknown>) => void;
 }
@@ -29,7 +31,9 @@ function defaultChannel(user: SessionUser | null): Channel {
 }
 
 export function createModuleContext(input: ContextInput): ModuleContext {
-  const channel = input.channel ?? defaultChannel(input.user);
+  const channel = input.channel === undefined ? defaultChannel(input.user) : input.channel;
+  const { user } = input;
+  const author = input.author ?? (user ? { id: user.id, label: user.name || user.email, token: user.token ?? null } : { id: null, label: channel === "system" ? "System" : "Public", token: null });
   const db = new Db(input.env.DB);
   let businessCache: ReturnType<ModuleContext["business"]> | null = null;
 
@@ -53,11 +57,11 @@ export function createModuleContext(input: ContextInput): ModuleContext {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           newId("aud"),
-          input.user?.id ?? null,
-          input.user ? input.user.name || input.user.email : channel === "public" ? "Public" : "System",
+          author.id,
+          author.label,
           channel,
-          input.user?.token?.id ?? null,
-          input.user?.token?.name ?? null,
+          author.token?.id ?? null,
+          author.token?.name ?? null,
           entry.action,
           entry.entityType,
           entry.entityId ?? null,
@@ -71,7 +75,7 @@ export function createModuleContext(input: ContextInput): ModuleContext {
       // Recorded first, so a handler that fails (or a Worker that dies) is
       // retried by the Cron Trigger instead of lost. See ./events/deliveries.ts.
       // If the record cannot be written, the handlers still run once, as before the outbox.
-      const deliveries = await recordDeliveries(db, { event, payload, modules: input.modules, actor: input.user, channel }).catch((error: unknown) => {
+      const deliveries = await recordDeliveries(db, { event, payload, modules: input.modules, actor: input.user, author, channel }).catch((error: unknown) => {
         console.error(`[events] could not record ${event}; delivering without retries`, error);
         return input.modules.filter((module) => module.events?.[event]).map((module) => ({ id: "", module, deferred: false }));
       });

@@ -517,12 +517,12 @@ export function EventsSettingsPage() {
 
 const CHANNEL_NAMES: Record<Channel, string> = { dashboard: "Admin panel", api: "API", mcp: "MCP", public: "Website", system: "System" };
 
+/** "system" has no entry here: nothing in the kit writes on its own yet. The API takes it. */
 const AUDIT_FILTERS: Array<[by: AuditActors | "", label: string, empty: string]> = [
   ["", "Everyone", "Nothing has been changed yet"],
-  ["people", "People", "No person has changed anything yet"],
-  ["agents", "Agents and scripts", "No agent has changed anything yet"],
-  ["visitors", "Website visitors", "No visitor has sent or answered anything yet"],
-  ["system", "System", "The system has not changed anything on its own yet"],
+  ["people", "People", "Nothing recorded for people yet"],
+  ["agents", "Agents and scripts", "Nothing recorded for agents and scripts yet"],
+  ["visitors", "Website visitors", "Nothing recorded for website visitors yet"],
 ];
 
 export function AuditSettingsPage() {
@@ -532,22 +532,22 @@ export function AuditSettingsPage() {
   const tokenId = params.get("token") ?? "";
   const log = useQuery({
     queryKey: ["audit", { by, tokenId }],
-    queryFn: () => api.get<{ items: AuditItem[] }>(`/api/audit?${new URLSearchParams({ limit: "200", ...(by ? { by } : {}), ...(tokenId ? { tokenId } : {}) }).toString()}`),
+    queryFn: () => api.get<{ items: AuditItem[] }>(`/api/audit?${new URLSearchParams({ limit: "200", ...(tokenId ? { tokenId } : by ? { by } : {}) }).toString()}`),
   });
   const filter = (next: Record<string, string>) => setParams(next, { replace: true });
   const items = log.data?.items ?? [];
   /** Which token and which way in. A person in the admin panel needs no explanation. */
-  const through = ({ token, channel }: AuditItem) =>
+  const through = ({ token, channel, actorId }: AuditItem) =>
     token ? (
-      <span className="inline-flex max-w-full items-center gap-1">
+      <span className="flex min-w-0 items-center gap-1">
         <Bot className="size-3.5 shrink-0" aria-hidden />
         <button type="button" className="truncate font-medium text-primary underline-offset-4 hover:underline" title={`Show only what ${token.name} did`} onClick={() => filter({ token: token.id })}>
           {token.name}
         </button>
         {channel ? <span className="shrink-0">· {CHANNEL_NAMES[channel]}</span> : null}
       </span>
-    ) : channel === "mcp" ? (
-      CHANNEL_NAMES.mcp
+    ) : actorId && channel && channel !== "dashboard" ? (
+      CHANNEL_NAMES[channel]
     ) : null;
 
   return (
@@ -561,8 +561,8 @@ export function AuditSettingsPage() {
           ))}
         </Select>
         {tokenId ? (
-          <Button size="sm" variant="secondary" icon={<X />} onClick={() => filter({ by: "agents" })}>
-            Only {items[0]?.token?.name ?? "one token"}
+          <Button size="sm" variant="secondary" className="max-w-full" icon={<X />} onClick={() => filter({ by: "agents" })}>
+            <span className="truncate">Only {items[0]?.token?.name ?? "one token"}</span>
           </Button>
         ) : null}
       </div>
@@ -585,7 +585,7 @@ export function AuditSettingsPage() {
                   <p className="truncate">{item.actor}</p>
                   <div className="text-xs text-muted-foreground">{through(item)}</div>
                 </Td>
-                <Td className="max-md:wrap-anywhere">
+                <Td className="max-md:w-full max-md:max-w-0 max-md:wrap-anywhere">
                   <p>{item.summary}</p>
                   <p className="text-xs text-muted-foreground md:hidden">
                     {format.dateTime(item.createdAt)} · {item.actor}
@@ -598,7 +598,7 @@ export function AuditSettingsPage() {
           </tbody>
         </Table>
       ) : log.isSuccess ? (
-        <EmptyState title={tokenId ? "This token has not changed anything yet" : empty} />
+        <EmptyState title={tokenId ? "This token has not changed anything yet" : empty} description={by && !tokenId ? "Older entries do not say how a change was made. Find them under Everyone." : undefined} />
       ) : null}
     </div>
   );

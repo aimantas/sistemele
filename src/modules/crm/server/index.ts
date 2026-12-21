@@ -4,7 +4,7 @@ import type { ServerModule } from "@/modules/types.server";
 import { likePattern } from "@/worker/lib/db";
 import { QUOTE_SENT_STAGE_ID } from "../shared/schema";
 import { crmApi, crmPublicApi } from "./routes";
-import { addSystemActivity, openPipeline } from "./service";
+import { addSystemActivity, moveDealByEvent, openPipeline } from "./service";
 import { crmTools } from "./tools";
 
 /**
@@ -119,7 +119,10 @@ export const crmModule: ServerModule = {
     // A sent quote moves the deal to the "proposal" stage when it exists and the deal sits in an earlier open stage.
     async "quote.sent"({ contactId, dealId, number }, ctx) {
       if (dealId) {
-        await ctx.db.run(
+        await moveDealByEvent(
+          ctx,
+          dealId,
+          `quote ${number} sent`,
           `UPDATE deals SET stage = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?2
              AND stage IN (SELECT s.id FROM pipeline_stages s, pipeline_stages target WHERE target.id = ?1 AND target.kind = 'open' AND s.kind = 'open' AND s.position < target.position)`,
           [QUOTE_SENT_STAGE_ID, dealId],
@@ -129,7 +132,10 @@ export const crmModule: ServerModule = {
     },
     async "quote.accepted"({ contactId, dealId, number, totalCents }, ctx) {
       if (dealId) {
-        await ctx.db.run(
+        await moveDealByEvent(
+          ctx,
+          dealId,
+          `quote ${number} accepted`,
           `UPDATE deals SET stage = won.id, value_cents = CASE WHEN value_cents = 0 THEN ? ELSE value_cents END, lost_reason = '',
              closed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
            FROM (SELECT id FROM pipeline_stages WHERE kind = 'won' ORDER BY position LIMIT 1) AS won

@@ -88,8 +88,8 @@ can do once connected:
 
 Every write is in the audit log with the token owner, the name of the token and
 the channel (`mcp` or `api`). Give each agent its own token and Settings → Audit
-log → Agents and scripts shows what each one did. An agent reads the same list
-with `core_list_audit_log`: `tokenId` for its own work, `since` for what changed
+log → Agents and scripts shows what each one did. An agent with an admin token
+reads the same list with `core_list_audit_log`: `tokenId` for its own work, `since` for what changed
 after a time.
 
 ### What a client can rely on
