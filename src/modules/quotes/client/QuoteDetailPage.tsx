@@ -247,7 +247,7 @@ function QuoteView({ quote }: { quote: QuoteDetail }) {
               loading={mark.isPending}
               onClick={() => {
                 const answer = dialog === "declined" ? "declined" : "accepted";
-                mark.mutate({ status: answer }, { onSuccess: () => (close(), setSent(null), toast(`Quote ${quote.number} marked ${answer}`)) });
+                mark.mutate({ status: answer, updatedAt: quote.updatedAt }, { onSuccess: () => (close(), setSent(null), toast(`Quote ${quote.number} marked ${answer}`)) });
               }}
             >
               {dialog === "declined" ? "Mark declined" : "Mark accepted"}
@@ -338,7 +338,7 @@ function SendDialog({ quote, send, open, onClose }: { quote: QuoteDetail; send: 
   if (open && resend !== alreadySent) setResend(alreadySent);
   const email = quote.contact.email;
   // Nobody got the message if the email failed, so it stays for the next try.
-  const submit = () => send.mutate({ message }, { onSuccess: (result) => setMessage((typed) => (result.email.status === "failed" ? typed : "")) });
+  const submit = () => send.mutate({ message, updatedAt: quote.updatedAt }, { onSuccess: (result) => setMessage((typed) => (result.email.status === "failed" ? typed : "")) });
   return (
     <Dialog
       open={open}

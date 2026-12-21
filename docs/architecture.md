@@ -34,6 +34,7 @@ route, the MCP tool, event handlers and tests:
 | `user` | `SessionUser` or `null` on public routes. |
 | `requireRole(min)` | Throws 401/403; returns the user. |
 | `audit(entry)` | Appends to `audit_log`. |
+| `auditStatement(entry, onlyIf?)` | The same entry as a statement for `db.batch`, so the change and its audit row are saved together or not at all. `onlyIf` is a condition that holds only when the change took effect. |
 | `emit(event, payload)` | Records a delivery per handling module, then calls each handler in module order. Errors are logged, audited and retried by the Cron Trigger, never thrown back. |
 | `business()` | Seller profile from Settings (cached per request). |
 | `emailCapReached()` | True when this person's hourly email cap is used up. Ask before a write that ends in an email. |

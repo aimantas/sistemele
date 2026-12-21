@@ -3,7 +3,7 @@ import { config } from "../../sistemele.config";
 import { roleAtLeast, type Role, type SessionUser } from "@/shared/auth";
 import { newId } from "@/shared/ids";
 import type { EventName, SistemeleEvents } from "@/modules/events";
-import type { AuditEntry, ModuleContext, ServerModule } from "@/modules/types.server";
+import type { ModuleContext, ServerModule } from "@/modules/types.server";
 import { EMAIL_CAP_REASON, sendEmail } from "./email/send";
 import { recordDeliveries, runDelivery } from "./events/deliveries";
 import type { AppEnv, Env } from "./env";
@@ -41,10 +41,14 @@ export function createModuleContext(input: ContextInput): ModuleContext {
       return input.user;
     },
 
-    async audit(entry: AuditEntry): Promise<void> {
-      await db.run(
+    async audit(entry) {
+      await ctx.auditStatement(entry).run();
+    },
+
+    auditStatement(entry, onlyIf) {
+      return db.prepare(
         `INSERT INTO audit_log (id, actor_id, actor_label, action, entity_type, entity_id, summary, data)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?${onlyIf ? ` WHERE ${onlyIf.sql}` : ""}`,
         [
           newId("aud"),
           input.user?.id ?? null,
@@ -54,6 +58,7 @@ export function createModuleContext(input: ContextInput): ModuleContext {
           entry.entityId ?? null,
           entry.summary.slice(0, 500),
           entry.data === undefined ? null : JSON.stringify(entry.data),
+          ...(onlyIf?.params ?? []),
         ],
       );
     },

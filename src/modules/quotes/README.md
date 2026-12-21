@@ -69,11 +69,11 @@ the amounts of a sent quote never change. An invoice made from the quote copies 
 | GET    | `/`               | `status` (draft, sent, accepted, declined, expired, or `awaiting` = sent + expired, oldest sent first), `contactId`, `dealId`, `q` (number or contact name), `limit`, `offset` | `{ items, total }` with `contactName`, `dealTitle` |
 | POST   | `/`               | `{ contactId, dealId?, issueDate?, validUntil?, notes, terms, lines }`          | `201` quote detail |
 | GET    | `/:id`            |                                                                                  | quote + `lines`, `vatGroups`, `contact`, `seller`, `buyer`, `invoiceId` |
-| PATCH  | `/:id`            | any create field; `lines` replaces all lines                                    | detail; `409` unless draft, or if the quote changed while it was being saved |
+| PATCH  | `/:id`            | any create field, `updatedAt?`; `lines` replaces all lines                                    | detail; `409` unless draft, or if the quote changed while it was being saved |
 | DELETE | `/:id`            |                                                                                  | `{ ok }`; `409` unless draft |
-| POST   | `/:id/send`       | `{ message? }`                                                                   | `{ quote, publicUrl, email, summary }`, see Sending; `422` without contact email or with a past valid-until date, `429` at the hourly email cap |
+| POST   | `/:id/send`       | `{ message?, updatedAt? }`                                                                   | `{ quote, publicUrl, email, summary }`, see Sending; `422` without contact email or with a past valid-until date, `429` at the hourly email cap |
 | POST   | `/:id/revise`     |                                                                                  | detail (draft, link cleared) |
-| POST   | `/:id/mark`       | `{ status: "accepted" \| "declined" }`                                           | detail; emits the event; `409` if already answered, or if the quote changed while it was being marked |
+| POST   | `/:id/mark`       | `{ status: "accepted" \| "declined", updatedAt? }`                                           | detail; emits the event; `409` if already answered, or if the quote changed while it was being marked |
 | POST   | `/:id/duplicate`  |                                                                                  | `201` new draft |
 
 Validation errors are `422` with `error.issues` keyed by path, e.g.
@@ -83,9 +83,14 @@ in the catalog is `lines.N.productId`, checked before a number is used
 
 An edit replaces the lines only while the quote is still the draft that was
 read: every statement in the batch checks the status and `updated_at`, so an
-edit that loses to a send or to another edit changes nothing. An answer, from
-the customer or marked by staff, checks the same, so it never lands on lines
-or a total that were replaced meanwhile.
+edit that loses to a send or to another edit changes nothing. Send, revise and
+mark check the same. The customer's answer also checks its own link, so it
+never lands on a version that was sent after it.
+
+`PATCH`, `send` and `mark` take an optional `updatedAt`: the version the person
+or agent has in front of them. If the quote changed since, the answer is `409`
+and nothing happens. The dashboard always sends it; agents should too.
+Without it, only a change during the request itself is caught.
 
 ## Sending
 
@@ -93,11 +98,11 @@ or a total that were replaced meanwhile.
 
 1. Everything that can fail: the checks, the hourly email cap, the email text.
    An error up to here means nothing changed and the previous link still works.
-2. One write: status, link and `sent_at`, only for the version that was read.
-   An edit or another send in between is a `409`.
-3. The audit row and the `quote.sent` event.
-4. The email. From step 2 on the quote is sent, so a failed email is part of
-   the result, not an error.
+2. One batch: status, link, `sent_at` and the audit row, only for the version
+   that was read. An edit or another send in between is a `409`.
+3. The `quote.sent` event.
+4. The email. From step 2 on the quote is sent and nothing throws, so a failed
+   email is part of the result, not an error.
 
 `email.status` is `sent`, `logged` (no email delivery, or the demo) or
 `failed`. `email.reason` says why it was not sent, and `summary` says the
@@ -121,8 +126,9 @@ goes away when the quote was sent again elsewhere.
 - `POST /api/public/quotes/:token/accept` and `/decline`: form posts get a
   `303` back to `/q/:token?done=…` (or `?error=closed|rate_limited`), JSON gets
   `{ ok, status, number }`. Rate-limited to 20 answers per IP per hour.
-  Repeating the same answer is a no-op; a different answer on a closed quote, or
-  one that crosses a revision or a new send, is `409`. Sets `responded_at`,
+  Repeating the same answer is a no-op; a different answer on a closed quote is
+  `409`. An answer that crosses a revision or a new send is `404`, like any
+  other use of a replaced link. Sets `responded_at`,
   emits the event and emails the business address (Settings → Business) when
   one is set.
 

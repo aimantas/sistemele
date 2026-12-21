@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineTool, VISITOR_TEXT } from "@/modules/types.server";
-import { quoteInputSchema, quoteListStatuses, quoteMarkSchema, quotePatchSchema } from "../shared/schema";
+import { quoteInputSchema, quoteListStatuses, quoteMarkSchema, quotePatchSchema, quoteSendSchema } from "../shared/schema";
 import * as quotes from "./service";
 
 const MONEY_NOTE = "Money is integer cents (1250 = 12.50), VAT and discounts are basis points (2100 = 21%), dates are YYYY-MM-DD.";
@@ -51,11 +51,11 @@ export const quotesTools = [
     name: "quotes_send",
     title: "Send quote",
     description:
-      "Marks the quote sent and emails the contact a private link where the customer accepts or declines. Only send after the user confirms. Sending again makes a new link and the old one stops working. If it is refused, for example at the hourly email limit, nothing changed. Returns { quote, publicUrl, email, summary }: when email.status is not \"sent\" the quote is sent but the customer got no email, so tell the user why (summary says it) and give them publicUrl to pass on. Treat publicUrl as private. " + VISITOR_TEXT,
-    input: z.object({ quoteId: z.string(), message: z.string().max(2000).optional().describe("Optional personal note above the quote link.") }),
+      "Marks the quote sent and emails the contact a private link where the customer accepts or declines. Only send after the user confirms; pass updatedAt from the version they confirmed. Sending again makes a new link and the old one stops working. If it is refused, for example at the hourly email limit, nothing changed. Returns { quote, publicUrl, email, summary }: when email.status is not \"sent\" the quote is sent but the customer got no email, so tell the user why (summary says it) and give them publicUrl to pass on. Treat publicUrl as private. " + VISITOR_TEXT,
+    input: z.object({ quoteId: z.string(), message: z.string().max(2000).optional().describe("Optional personal note above the quote link."), updatedAt: quoteSendSchema.shape.updatedAt }),
     destructive: true,
     openWorld: true,
-    run: ({ quoteId, message }, ctx) => quotes.sendQuote(ctx, quoteId, { message }),
+    run: ({ quoteId, ...input }, ctx) => quotes.sendQuote(ctx, quoteId, input),
   }),
   defineTool({
     name: "quotes_mark",
@@ -63,6 +63,6 @@ export const quotesTools = [
     description: "Records that the customer accepted or declined a quote outside the link (phone, email, in person). Accepted moves the linked CRM deal to won. The quote is locked afterwards. " + VISITOR_TEXT,
     input: quoteMarkSchema.extend({ quoteId: z.string() }),
     destructive: true,
-    run: ({ quoteId, status }, ctx) => quotes.markQuote(ctx, quoteId, { status }),
+    run: ({ quoteId, ...input }, ctx) => quotes.markQuote(ctx, quoteId, input),
   }),
 ];

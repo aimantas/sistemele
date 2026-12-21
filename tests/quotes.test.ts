@@ -9,12 +9,13 @@ import type { SessionUser } from "@/shared/auth";
 import { addDays } from "@/shared/dates";
 import { documentTotals } from "@/shared/money";
 import type { Contact, ContactDetail, Deal } from "@/modules/crm/shared/schema";
-import { answerByToken, markQuote, sendQuote, updateQuote } from "@/modules/quotes/server/service";
+import { answerByToken, markQuote, reviseQuote, sendQuote, updateQuote } from "@/modules/quotes/server/service";
 import type { Quote, QuoteDetail, QuoteSendResult } from "@/modules/quotes/shared/schema";
 import { serverModules } from "@/modules/server";
 import type { ModuleContext } from "@/modules/types.server";
 import { createModuleContext } from "@/worker/context";
 import type { Env } from "@/worker/env";
+import { Db } from "@/worker/lib/db";
 import { createTestApp, json, raceBeforeWrite, type TestApp } from "./helpers";
 
 let t: TestApp;
@@ -246,7 +247,16 @@ describe("sending and the customer link", () => {
   });
 });
 
+const CHANGED = "This quote changed in the meantime. Check the current version, then try again.";
+
 describe("edits and sends at the same moment", () => {
+  /** Returns the quote to draft, makes it 1000 times bigger and sends it again. */
+  async function replaceVersion(id: string): Promise<string> {
+    await t.request(`/api/quotes/${id}/revise`, { method: "POST", cookie: owner });
+    await patch(id, { lines: [{ ...line, quantity: 5000 }] });
+    return (await send(id)).publicUrl;
+  }
+
   it("leaves a quote alone that was sent while an edit was being saved", async () => {
     const quote = await createQuote();
     let link = "";
@@ -263,7 +273,7 @@ describe("edits and sends at the same moment", () => {
   it("keeps the first of two edits whole and refuses the second", async () => {
     const quote = await createQuote();
     const ctx = raceBeforeWrite(await ownerContext(), () => patch(quote.id, { lines: [{ ...line, quantity: 10 }] }));
-    await expect(updateQuote(ctx, quote.id, { notes: "Second", lines: [line, line] })).rejects.toMatchObject({ status: 409, message: "This quote changed while it was being saved. Reload and try again." });
+    await expect(updateQuote(ctx, quote.id, { notes: "Second", lines: [line, line] })).rejects.toMatchObject({ status: 409, message: CHANGED });
 
     const stored = await getQuote(quote.id);
     expect(stored).toMatchObject({ status: "draft", notes: "", subtotalCents: documentTotals(stored.lines).subtotalCents });
@@ -304,12 +314,19 @@ describe("edits and sends at the same moment", () => {
     const { publicUrl } = await send(quote.id);
     let newer = "";
     const customer = createModuleContext({ env: t.env, user: null, modules: serverModules });
-    const ctx = raceBeforeWrite(customer, async () => {
-      await t.request(`/api/quotes/${quote.id}/revise`, { method: "POST", cookie: owner });
-      await patch(quote.id, { lines: [{ ...line, quantity: 5000 }] });
-      newer = (await send(quote.id)).publicUrl;
-    });
-    await expect(answerByToken(ctx, tokenOf(publicUrl), "accepted")).rejects.toMatchObject({ status: 409 });
+    const beforeTheWrite = raceBeforeWrite(customer, async () => void (newer = await replaceVersion(quote.id)));
+    await expect(answerByToken(beforeTheWrite, tokenOf(publicUrl), "accepted")).rejects.toMatchObject({ status: 404 });
+
+    // The same between finding the quote by its link and reading it.
+    const db = new Db(t.db);
+    const findId = db.value.bind(db);
+    db.value = async (...args) => {
+      const id = await findId(...args);
+      db.value = findId;
+      newer = await replaceVersion(quote.id);
+      return id as never;
+    };
+    await expect(answerByToken({ ...customer, db }, tokenOf(newer), "accepted")).rejects.toMatchObject({ status: 404 });
 
     expect(await getQuote(quote.id)).toMatchObject({ status: "sent", respondedAt: null });
     expect(await linkStatus(newer)).toBe(200);
@@ -317,10 +334,44 @@ describe("edits and sends at the same moment", () => {
     expect((await json<Deal>(await t.request(`/api/crm/deals/${deal.id}`, { cookie: owner }))).stage).toBe("proposal");
   });
 
+  it("counts the same answer given twice at once as one", async () => {
+    const quote = await createQuote();
+    const token = tokenOf((await send(quote.id)).publicUrl);
+    const customer = createModuleContext({ env: t.env, user: null, modules: serverModules });
+    const answer = await answerByToken(raceBeforeWrite(customer, () => t.request(`/api/public/quotes/${token}/decline`, { method: "POST", json: {} })), token, "declined");
+    expect(answer).toMatchObject({ outcome: "unchanged", quote: { status: "declined" } });
+    expect((await auditOf(quote.id)).filter((action) => action === "quote.declined")).toHaveLength(1);
+  });
+
+  it("does not take back a link that was sent while a revision was being saved", async () => {
+    const quote = await createQuote();
+    await send(quote.id);
+    let link = "";
+    const ctx = raceBeforeWrite(await ownerContext(), async () => void (link = (await send(quote.id)).publicUrl));
+    await expect(reviseQuote(ctx, quote.id)).rejects.toMatchObject({ status: 409, message: CHANGED });
+    expect(await linkStatus(link)).toBe(200);
+  });
+
+  it("refuses to edit, send or mark a version that is no longer the one on screen", async () => {
+    const seen = await createQuote();
+    const current = await json<QuoteDetail>(await patch(seen.id, { lines: [{ ...line, quantity: 5000 }] }));
+    const post = (action: string, body: object) => t.request(`/api/quotes/${seen.id}/${action}`, { method: "POST", cookie: owner, json: body });
+    for (const response of [await patch(seen.id, { notes: "Stale", updatedAt: seen.updatedAt }), await post("send", { updatedAt: seen.updatedAt }), await post("mark", { status: "accepted", updatedAt: seen.updatedAt })]) {
+      expect(response.status).toBe(409);
+      expect((await json<{ error: { message: string } }>(response)).error.message).toBe(CHANGED);
+    }
+    expect(await getQuote(seen.id)).toEqual(current);
+
+    const edited = await json<QuoteDetail>(await patch(seen.id, { notes: "Fresh", updatedAt: current.updatedAt }));
+    const sent = await json<QuoteSendResult>(await post("send", { updatedAt: edited.updatedAt }));
+    expect(sent.quote).toEqual(await getQuote(seen.id));
+    expect((await post("mark", { status: "accepted", updatedAt: sent.quote.updatedAt })).status).toBe(200);
+  });
+
   it("does not mark a version that an edit has just replaced", async () => {
     const quote = await createQuote();
     const ctx = raceBeforeWrite(await ownerContext(), () => patch(quote.id, { lines: [{ ...line, quantity: 10 }] }));
-    await expect(markQuote(ctx, quote.id, { status: "accepted" })).rejects.toMatchObject({ status: 409, message: "This quote changed in the meantime. Reload it and check it before you answer." });
+    await expect(markQuote(ctx, quote.id, { status: "accepted" })).rejects.toMatchObject({ status: 409, message: CHANGED });
     expect(await getQuote(quote.id)).toMatchObject({ status: "draft", respondedAt: null });
   });
 });
@@ -359,7 +410,7 @@ describe("a send whose email does not go out", () => {
     for (const id of [draft.id, quote.id]) {
       const response = await t.request(`/api/quotes/${id}/send`, { method: "POST", cookie: owner, json: {} });
       expect(response.status).toBe(429);
-      expect((await json<{ error: { message: string } }>(response)).error.message).toBe(`${capReason} This quote was not sent. Try again later.`);
+      expect((await json<{ error: { message: string } }>(response)).error.message).toBe(`${capReason} Nothing was sent or changed. Try again later.`);
     }
     expect(await getQuote(draft.id)).toEqual(draft);
     expect(await getQuote(quote.id)).toEqual(first.quote);
@@ -425,6 +476,24 @@ describe("a send whose email does not go out", () => {
     expect(sent.email).toEqual({ status: "logged", reason: "This demo never sends email." });
   });
 
+  it("saves the send and its audit entry together, and keeps the link when a later entry fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const quote = await createQuote();
+    const first = await send(quote.id);
+    const withoutAudit = async <T>(action: string, run: () => Promise<T>) => {
+      await t.db.prepare(`CREATE TRIGGER no_audit BEFORE INSERT ON audit_log WHEN NEW.action = '${action}' BEGIN SELECT RAISE(ABORT, 'no audit'); END`).run();
+      return run().finally(() => t.db.prepare("DROP TRIGGER no_audit").run());
+    };
+
+    await expect(withoutAudit("quote.sent", async () => sendQuote(await ownerContext(), quote.id))).rejects.toThrow("no audit");
+    expect(await getQuote(quote.id)).toEqual(first.quote);
+    expect(await linkStatus(first.publicUrl)).toBe(200);
+
+    const sent = await withoutAudit("quote.email_failed", async () => sendQuote(raceBeforeWrite(await ownerContext(), () => setEmailsSent(100)), quote.id));
+    expect(sent.email.status).toBe("failed");
+    expect(await linkStatus(sent.publicUrl)).toBe(200);
+  });
+
   it("changes nothing when the email cannot be written", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const quote = await createQuote();
@@ -457,7 +526,7 @@ describe("a send whose email does not go out", () => {
     await setEmailsSent(100);
     const refused = await callSend();
     expect(refused.isError).toBe(true);
-    expect(refused.content[0].text).toContain("This quote was not sent.");
+    expect(refused.content[0].text).toContain("Nothing was sent or changed.");
     expect(await linkStatus(sent.structuredContent!.publicUrl)).toBe(200);
   });
 });

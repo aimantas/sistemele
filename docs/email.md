@@ -65,7 +65,7 @@ saved change into an error. Do what can fail first, write, then send:
 ```ts
 if (await ctx.emailCapReached()) throw tooManyRequests(`${EMAIL_CAP_REASON} Nothing was changed. Try again later.`);
 const content = renderEmail({ … });
-// … write, ctx.audit, ctx.emit …
+// … one ctx.db.batch with the write and ctx.auditStatement(…), then ctx.emit …
 const { status, reason } = await ctx.sendEmail({ to, subject, template, ...content }).catch(emailFailure);
 return { booking, email: { status, reason } };
 ```

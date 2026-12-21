@@ -6,7 +6,7 @@ import type { Role, SessionUser } from "@/shared/auth";
 import type { BusinessProfile } from "@/shared/business";
 import type { EmailResult, OutgoingEmail } from "@/worker/email/send";
 import type { AppEnv, Env } from "@/worker/env";
-import type { Db } from "@/worker/lib/db";
+import type { Db, SqlValue } from "@/worker/lib/db";
 import type { EventName, SistemeleEvents } from "./events";
 
 export interface AuditEntry {
@@ -33,6 +33,12 @@ export interface ModuleContext {
   /** Throws 401/403 unless the acting user has at least this role. Returns the user. */
   requireRole(minimum: Role): SessionUser;
   audit(entry: AuditEntry): Promise<void>;
+  /**
+   * The same entry as a statement for `db.batch`, so a change and its audit row
+   * are saved together or not at all. `onlyIf` is a SQL condition that is true
+   * only when the change in the same batch took effect.
+   */
+  auditStatement(entry: AuditEntry, onlyIf?: { sql: string; params: SqlValue[] }): D1PreparedStatement;
   emit<E extends EventName>(event: E, payload: SistemeleEvents[E]): Promise<void>;
   business(): Promise<BusinessProfile>;
   /** True when this person's hourly email cap is used up. Ask before a write that ends in an email. */

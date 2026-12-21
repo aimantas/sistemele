@@ -6,8 +6,8 @@ Pick an open item, give its line to a coding agent together with `AGENTS.md`, an
 
 | Group | Items | Done |
 | --- | --- | --- |
-| Must | 52 | 9 |
-| Should | 135 | 7 |
+| Must | 52 | 10 |
+| Should | 135 | 8 |
 | Could | 59 | 0 |
 | Won't | 18 | – |
 
@@ -63,7 +63,7 @@ Without these the kit gives wrong results, loses work or is unsafe to hand to an
 ### Quotes
 
 - [x] **Sending tells the truth**: the customer link always appears, and a failed email says so. [#19](https://github.com/aimantas/sistemele/pull/19)
-- [ ] **A sent quote cannot change by accident**, even when two people act at once.
+- [x] **A sent quote cannot change by accident**, even when two people act at once. [#26](https://github.com/aimantas/sistemele/pull/26)
 
 ### Invoices
 
@@ -186,7 +186,7 @@ What a small business or a team building its own tools will miss in the first we
 
 ### Quotes
 
-- [ ] **An unknown product is a clear error on its line**, not a server error.
+- [x] **An unknown product is a clear error on its line**, not a server error. [#26](https://github.com/aimantas/sistemele/pull/26)
 - [ ] **Readable on a phone**, for the customer first.
 - [ ] **Revise, duplicate and delete drafts over MCP.**
 - [ ] **Freeze seller and buyer details when a quote is sent.**
