@@ -38,7 +38,7 @@ route, the MCP tool, event handlers and tests:
 | `emit(event, payload)` | Records a delivery per handling module, then calls each handler in module order. Errors are logged, audited and retried by the Cron Trigger, never thrown back. |
 | `business()` | Seller profile from Settings (cached per request). |
 | `emailCapReached()` | True when this person's hourly email cap is used up. Ask before a write that ends in an email. |
-| `sendEmail(email)` | Resend, or console in development; always logged. Returns the status and, if it was not sent, the reason. See [email.md](email.md). |
+| `sendEmail(email)` | Resend, or console in development; always logged. Returns the status and, if it was not sent, the reason. To tell staff, use `notifyStaff(ctx, message)` from `src/worker/email/staff.ts`. See [email.md](email.md). |
 | `waitUntil(promise)` | Work after the response (emails). |
 
 ## Modules

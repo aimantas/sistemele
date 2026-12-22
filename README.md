@@ -80,7 +80,7 @@ Prompts that work:
 | **Invoices** | Gap-free numbering, immutable once issued, partial payments, overdue tracking, bank-transfer details, a private invoice link. |
 | **Website pages & blog** | Pages and posts in Markdown with drafts, scheduling, a site-menu position, RSS and BlogPosting data. Agents draft; owners and admins publish. |
 | **Dashboard** | Drag-and-drop cards, KPI metrics from every module, templates (Owner, Sales, Operations, Minimal), layouts saved per user. |
-| **Core** | Passwordless sign-in, owner/admin/member roles, team list for assignments, API tokens, audit log, CSRF protection, security headers, rate limits, email log, brand settings (SVG logo, colours, corners) with no code. |
+| **Core** | Passwordless sign-in, owner/admin/member roles, team list for assignments, API tokens, audit log, CSRF protection, security headers, rate limits, email log with a test email, a setup checklist, brand settings (SVG logo, colours, corners) with no code. |
 | **For agents** | Every module exposes typed services, a REST API and MCP tools at `/mcp`; `llms.txt` and Markdown responses for public pages; tests against a real D1. |
 
 Modules are switched on in `sistemele.config.ts` and talk through typed

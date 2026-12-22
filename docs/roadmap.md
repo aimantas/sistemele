@@ -6,8 +6,8 @@ Pick an open item, give its line to a coding agent together with `AGENTS.md`, an
 
 | Group | Items | Done |
 | --- | --- | --- |
-| Must | 52 | 10 |
-| Should | 135 | 8 |
+| Must | 52 | 13 |
+| Should | 135 | 9 |
 | Could | 59 | 0 |
 | Won't | 18 | – |
 
@@ -36,9 +36,9 @@ Without these the kit gives wrong results, loses work or is unsafe to hand to an
 - [ ] **Errors you can trace**: every failure is logged with an id that the person sees too, without personal data.
 - [ ] **Role, validation and audit tests for every route**, made from the registry, so a new route cannot slip through.
 - [ ] **A mode without a public website** for internal tools: the address opens the dashboard, nothing is indexed, customer links still work.
-- [ ] **No lost first lead.** New leads and quote answers reach every owner by email when no business address is set.
-- [ ] **Email says honestly whether it works**: not connected, test sender only, or ready, with a test email to yourself.
-- [ ] **The first sign-in explains itself** when setup is unfinished, instead of 'Check your email' for a link that never comes.
+- [x] **No lost first lead.** New leads and quote answers reach every owner by email when no business address is set. [#27](https://github.com/aimantas/sistemele/pull/27)
+- [x] **Email says honestly whether it works**: not connected, test sender only, or ready, with a test email to yourself. [#27](https://github.com/aimantas/sistemele/pull/27)
+- [x] **The first sign-in explains itself** when setup is unfinished, instead of 'Check your email' for a link that never comes. [#27](https://github.com/aimantas/sistemele/pull/27)
 
 ### Dashboard and interface
 
@@ -145,7 +145,7 @@ What a small business or a team building its own tools will miss in the first we
 - [ ] **Connections to outside data**: fetch on a schedule, keep the last good answer, show how old it is.
 - [ ] **Company sign-in through Cloudflare Access** (Google, Microsoft and others).
 - [ ] **Sample data in one click**, removed as easily, without touching the number series.
-- [ ] **A setup checklist that follows your modules** and ends in a first real result.
+- [x] **A setup checklist that follows your modules** and ends in a first real result. [#27](https://github.com/aimantas/sistemele/pull/27)
 
 ### Dashboard and interface
 

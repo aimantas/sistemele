@@ -8,16 +8,13 @@ import { randomToken, sha256Hex } from "../lib/crypto";
 import { badRequest, notFound, unauthorized } from "../lib/errors";
 import { clientAddressKey, enforceRateLimit } from "../lib/rate-limit";
 import { readJson } from "../lib/validate";
+import { adminEmails, firstRun } from "./first-run";
 import { createSession, destroySession } from "./sessions";
 
 const LINK_MINUTES = 15;
 
 /** The shared account behind "Open the demo". `.invalid` can never receive email. */
 export const DEMO_EMAIL = "demo@sistemele.invalid";
-
-export function adminEmails(env: Pick<Env, "ADMIN_EMAILS">): string[] {
-  return (env.ADMIN_EMAILS ?? "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
-}
 
 /** Only on a local machine in development without email configured. Never on a deployed Worker. */
 function canShowDevLink(env: Env, requestUrl: string): boolean {
@@ -44,7 +41,8 @@ export const authRoutes = new Hono<AppEnv>()
     await enforceRateLimit(ctx.db, `login:email:${(await sha256Hex(email)).slice(0, 32)}`, 5, 900);
 
     const user = await ctx.db.first<{ id: string; status: string }>("SELECT id, status FROM users WHERE email = ?", [email]);
-    const allowed = user ? user.status === "active" : adminEmails(c.env).includes(email);
+    const admins = adminEmails(c.env);
+    const allowed = user ? user.status === "active" : admins.includes(email);
     let devLink: string | undefined;
 
     if (allowed) {
@@ -73,6 +71,10 @@ export const authRoutes = new Hono<AppEnv>()
         await work;
         devLink = url;
       } else ctx.waitUntil(work);
+    } else {
+      // The page cannot say why without telling strangers who has access. The log can, without the address.
+      const reason = user ? "the account is disabled" : admins.length ? "the address is not on the team or in ADMIN_EMAILS" : "the address is not on the team, and ADMIN_EMAILS is not set";
+      console.warn(`[email:auth.sign_in_link] not sent: ${reason}`);
     }
 
     // Same answer whether or not the address exists, so emails cannot be probed.
@@ -124,4 +126,7 @@ export const authRoutes = new Hono<AppEnv>()
     return c.json({ ok: true });
   })
 
-  .get("/session", (c) => c.json({ user: c.get("user"), demo: isDemo(c.env) }));
+  .get("/session", async (c) => {
+    const user = c.get("user");
+    return c.json({ user, demo: isDemo(c.env), setup: user ? undefined : await firstRun(c.env, getContext(c).db) });
+  });

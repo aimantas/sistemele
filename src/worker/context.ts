@@ -4,7 +4,7 @@ import { roleAtLeast, type Role, type SessionUser } from "@/shared/auth";
 import { newId } from "@/shared/ids";
 import type { EventName, SistemeleEvents } from "@/modules/events";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
-import { EMAIL_CAP_REASON, sendEmail } from "./email/send";
+import { EMAIL_CAP_REASON, recordUnsent, sendEmail } from "./email/send";
 import { recordDeliveries, runDelivery } from "./events/deliveries";
 import type { AppEnv, Env } from "./env";
 import { Db } from "./lib/db";
@@ -90,8 +90,7 @@ export function createModuleContext(input: ContextInput): ModuleContext {
       // Sign-in links have their own per-address limits.
       if (!email.template.startsWith("auth.") && !(await consumeRateLimit(db, ...emailCap))) {
         if (input.user) throw tooManyRequests(`${EMAIL_CAP_REASON} Try again later.`);
-        console.warn(`[email:${email.template}] not sent: the hourly limit for automatic emails was reached`);
-        return { status: "failed", id: "", reason: "The hourly limit for automatic emails was reached." };
+        return recordUnsent(db, email, "The hourly limit for automatic emails was reached.");
       }
       return sendEmail(input.env, db, email);
     },

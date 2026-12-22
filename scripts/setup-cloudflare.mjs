@@ -49,7 +49,7 @@ ${warnings.map((w) => `  - ${w}`).join("\n")}
   - npx wrangler secret put ADMIN_EMAILS     (your email; it becomes the owner)
   - npx wrangler secret put RESEND_API_KEY
   - npm run deploy                         (builds, applies migrations, deploys)
-  - Sign in at <your Worker URL>/app/login and fill in Settings → Business.
+  - Sign in at <your Worker URL>/app/login and fill in Settings → Company.
   - With a custom domain, set vars.APP_URL to it.`);
 } finally {
   rl.close();

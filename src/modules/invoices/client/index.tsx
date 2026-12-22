@@ -24,5 +24,6 @@ export const invoicesClient: ClientModule = {
     },
   ],
   quickActions: [{ label: "New invoice", to: "/app/invoices/new", icon: FilePlus2 }],
+  setupSteps: [{ id: "invoices.details", title: "Complete your invoice details", text: "Legal name, address and IBAN are printed on every invoice.", href: "/app/settings" }],
   dev: invoicesDev,
 };

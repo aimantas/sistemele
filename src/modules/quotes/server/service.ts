@@ -7,6 +7,7 @@ import { formatMoney, vatByRate } from "@/shared/money";
 import type { ModuleContext } from "@/modules/types.server";
 import { renderEmail } from "@/worker/email/layout";
 import { EMAIL_CAP_REASON, emailFailure } from "@/worker/email/send";
+import { notifyStaff } from "@/worker/email/staff";
 import { appOrigin } from "@/worker/env";
 import { randomToken, sha256Hex } from "@/worker/lib/crypto";
 import { likePattern, type SqlValue } from "@/worker/lib/db";
@@ -503,37 +504,27 @@ export async function answerByToken(ctx: ModuleContext, token: string, status: "
   }
   await ctx.audit({ action: `quote.${status}`, entityType: "quote", entityId: quote.id, summary: `${quote.contactName} ${status} ${quote.number} online` });
 
-  const business = await ctx.business();
-  if (business.email) {
-    const total = formatMoney(quote.totalCents, quote.currency, ctx.locale);
-    const verb = status === "accepted" ? "accepted" : "declined";
-    const content = renderEmail({
-      preheader: `${quote.contactName} ${verb} quote ${quote.number} (${total}).`,
-      heading: `Quote ${quote.number} ${verb}`,
-      paragraphs: [
-        status === "accepted"
-          ? `${quote.contactName} accepted the quote online. Confirm the order and plan the next step.`
-          : `${quote.contactName} declined the quote online. Follow up to learn why, or duplicate it with a new offer.`,
-      ],
-      facts: [
-        ["Customer", quote.contactName],
-        ["Quote", quote.number],
-        ["Total", total],
-      ],
-      action: { label: "Open the quote", url: `${appOrigin(ctx.env)}/app/quotes/${quote.id}` },
-      footer: `${ctx.env.APP_NAME} · ${appOrigin(ctx.env)}`,
-    });
-    ctx.waitUntil(
-      ctx.sendEmail({
-        to: business.email,
-        replyTo: quote.contact.email || undefined,
-        subject: `${quote.contactName} ${verb} quote ${quote.number}`,
-        template: `quotes.${verb}`,
-        related: { type: "quote", id: quote.id },
-        ...content,
-      }),
-    );
-  }
+  const total = formatMoney(quote.totalCents, quote.currency, ctx.locale);
+  const verb = status === "accepted" ? "accepted" : "declined";
+  notifyStaff(ctx, {
+    subject: `${quote.contactName} ${verb} quote ${quote.number}`,
+    template: `quotes.${verb}`,
+    related: { type: "quote", id: quote.id },
+    replyTo: quote.contact.email || undefined,
+    preheader: `${quote.contactName} ${verb} quote ${quote.number} (${total}).`,
+    heading: `Quote ${quote.number} ${verb}`,
+    paragraphs: [
+      status === "accepted"
+        ? `${quote.contactName} accepted the quote online. Confirm the order and plan the next step.`
+        : `${quote.contactName} declined the quote online. Follow up to learn why, or duplicate it with a new offer.`,
+    ],
+    facts: [
+      ["Customer", quote.contactName],
+      ["Quote", quote.number],
+      ["Total", total],
+    ],
+    action: { label: "Open the quote", url: `${appOrigin(ctx.env)}/app/quotes/${quote.id}` },
+  });
   return { outcome: "recorded", quote: await loadDetail(ctx, quote.id) };
 }
 

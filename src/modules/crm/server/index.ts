@@ -167,4 +167,6 @@ export const crmModule: ServerModule = {
       ...leads.map((row): SearchResult => ({ module: "crm", type: "lead", id: row.id, title: row.name, subtitle: [row.company, `${row.status} lead`].filter(Boolean).join(" · "), href: `/app/crm/leads/${row.id}` })),
     ];
   },
+
+  setup: async (ctx) => [{ id: "crm.first-lead", done: Boolean(await ctx.db.value("SELECT 1 FROM leads LIMIT 1")) }],
 };

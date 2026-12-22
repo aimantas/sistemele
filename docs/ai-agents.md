@@ -85,6 +85,7 @@ can do once connected:
 - “Which invoices are overdue more than 14 days? Add a follow-up task for each customer.”
 - “Receive 200 pcs of SKU BR-12 into stock and tell me what is still below reorder point.”
 - “Draft a blog post answering the three questions customers asked most this month.” (A member token drafts; an owner or admin publishes it in Website → Posts.)
+- “What is left to set up here? Send me a test email and tell me what Resend answered.” (`core_setup_status` and `core_send_test_email`, with an admin token.)
 
 Writes are audited under the token owner's name, with the token's role.
 

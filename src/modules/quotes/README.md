@@ -128,9 +128,9 @@ goes away when the quote was sent again elsewhere.
   `{ ok, status, number }`. Rate-limited to 20 answers per IP per hour.
   Repeating the same answer is a no-op; a different answer on a closed quote is
   `409`. An answer that crosses a revision or a new send is `404`, like any
-  other use of a replaced link. Sets `responded_at`,
-  emits the event and emails the business address (Settings → Business) when
-  one is set.
+  other use of a replaced link. Sets `responded_at`, emits the event and emails
+  staff (`notifyStaff`): the address in Settings → Company or, while it is
+  empty, every owner and admin.
 
 The token is the only permission: 32 random bytes, looked up by hash, so one
 link never reveals another quote.
@@ -158,6 +158,8 @@ stay in the dashboard on purpose.
   answered in the last 90 days.
 - Widget `quotes.awaiting`: sent quotes oldest first with days waiting and
   expiry warnings (3 days or less, or expired). Used by the Sales template.
+- Setup step `quotes.first-quote`: done once a quote has been sent. Revising the
+  only one makes it a draft again and reopens the step.
 
 ## Search and navigation
 
