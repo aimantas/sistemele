@@ -191,7 +191,7 @@ code { font-family: var(--font-mono); font-size: 0.875em; }
 .notice[tabindex]:focus-visible { outline: none; }
 
 /* Documents (quote and invoice links) */
-.doc { background: var(--card); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); padding: clamp(20px, 4vw, 44px); box-shadow: var(--shadow-sm); }
+.doc { overflow-wrap: break-word; background: var(--card); border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); padding: clamp(20px, 4vw, 44px); box-shadow: var(--shadow-sm); }
 .doc-logo { margin-bottom: 24px; }
 .doc-logo .brand-logo { height: 36px; max-width: 240px; }
 .doc-logo .brand-mark { width: 36px; height: 36px; }
@@ -203,6 +203,7 @@ code { font-family: var(--font-mono); font-size: 0.875em; }
 .doc .totals td { border: 0; padding: 4px 8px; }
 .doc .totals tr:last-child td { font-weight: 650; font-size: 1.125rem; border-top: 1px solid var(--foreground); padding-top: 10px; }
 .meta-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin: 16px 0 24px; }
+.meta-grid > * { min-width: 0; }
 .meta-grid h3 { font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); letter-spacing: 0; margin-bottom: 4px; }
 .meta-grid p { margin: 0; white-space: pre-line; }
 .table-scroll { overflow-x: auto; }

@@ -13,7 +13,7 @@ function Party({ label, party }: { label: string; party: PartySnapshot }) {
         {party.companyCode ? <p>Company code {party.companyCode}</p> : null}
         {party.vatCode ? <p>VAT {party.vatCode}</p> : null}
         {party.address ? <p>{party.address}</p> : null}
-        {party.email ? <p className="break-words">{party.email}</p> : null}
+        {party.email ? <p>{party.email}</p> : null}
         {party.phone ? <p>{party.phone}</p> : null}
       </div>
     </div>
@@ -25,7 +25,7 @@ export function QuoteDocument({ quote }: { quote: QuoteDetail }) {
   const format = useFormat();
   const money = (cents: number) => formatMoney(cents, quote.currency, format.locale);
   return (
-    <article data-print-root className="rounded-xl border border-border bg-card p-5 sm:p-8" aria-label={`Quote ${quote.number}`}>
+    <article data-print-root className="min-w-0 rounded-xl border border-border bg-card p-5 break-words sm:p-8" aria-label={`Quote ${quote.number}`}>
       <DocumentLogo />
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="text-xl font-semibold">Quote {quote.number}</h2>
@@ -41,7 +41,7 @@ export function QuoteDocument({ quote }: { quote: QuoteDetail }) {
         <Party label="To" party={quote.buyer} />
       </div>
       <div className="mt-6 overflow-x-auto">
-        <table className="w-full min-w-[560px] border-collapse text-sm">
+        <table className="w-full min-w-[520px] border-collapse text-sm">
           <thead>
             <tr className="border-b border-border text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase">
               <th scope="col" className="py-2 pr-3">
