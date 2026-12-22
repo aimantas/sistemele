@@ -154,7 +154,7 @@ function Party({ label, party }: { label: string; party: PartySnapshot }) {
         {party.companyCode ? <p>Company code {party.companyCode}</p> : null}
         {party.vatCode ? <p>VAT {party.vatCode}</p> : null}
         {party.address ? <p className="whitespace-pre-line">{party.address}</p> : null}
-        {party.email ? <p className="break-words">{party.email}</p> : null}
+        {party.email ? <p>{party.email}</p> : null}
         {party.phone ? <p>{party.phone}</p> : null}
       </div>
     </div>
@@ -166,7 +166,7 @@ function InvoiceDocument({ invoice }: { invoice: InvoiceDetail }) {
   const format = useFormat();
   const money = (cents: number) => format.money(cents, invoice.currency);
   return (
-    <Card className="min-w-0 p-5 sm:p-8 print:border-0 print:p-0">
+    <Card className="min-w-0 p-5 break-words sm:p-8 print:border-0 print:p-0">
       <DocumentLogo />
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="text-xl font-semibold">{invoice.number ? `Invoice ${invoice.number}` : "Draft invoice"}</h2>
