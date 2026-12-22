@@ -32,6 +32,13 @@ Each attempt ends in one of these, in `email_log` and in what `sendEmail` return
 | `logged` | Email is not connected, so nothing was sent. |
 | `failed` | Resend refused it or could not be reached. The error is stored. The calling action still succeeds unless the caller decides otherwise. |
 
+The result is `{ status, id, reason?, error? }`. `reason` is a sentence for the
+person who sent the email ("Email delivery is not set up."); `error` is what
+Resend answered.
+
+One signed-in person can send 100 emails an hour. After that `ctx.sendEmail()`
+throws a 429 and nothing is written to `email_log`. Sign-in links do not count.
+
 ## Setup
 
 1. Create a Resend account, add your domain, add the DNS records it shows (SPF, DKIM; DMARC recommended).
@@ -104,3 +111,22 @@ ctx.waitUntil(ctx.sendEmail({ to, subject: "Booking confirmed", template: "booki
 `renderEmail` escapes all text, produces table-based HTML that survives
 Outlook, and a plain-text part. Keep emails short: what happened, what to do,
 one button.
+
+## Email after a change
+
+When an action saves something and then emails it, the email must not turn the
+saved change into an error. Do what can fail first, write, then send:
+
+```ts
+if (await ctx.emailCapReached()) throw tooManyRequests(`${EMAIL_CAP_REASON} Nothing was changed. Try again later.`);
+const content = renderEmail({ … });
+// … one ctx.db.batch with the write and ctx.auditStatement(…), then ctx.emit …
+const { status, reason } = await ctx.sendEmail({ to, subject, template, ...content }).catch(emailFailure);
+return { booking, email: { status, reason } };
+```
+
+`ctx.sendEmail()` only throws before the email goes out, at the cap or when the
+database does not answer. `emailFailure` (`src/worker/email/send.ts`) turns that
+into a `failed` result with a reason. Show the person both halves: what was
+saved, and that the email was not sent and why. `sendQuote` in
+`src/modules/quotes/server/service.ts` is the example.

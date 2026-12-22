@@ -3,13 +3,13 @@ import { config } from "../../sistemele.config";
 import { roleAtLeast, type Role, type SessionUser } from "@/shared/auth";
 import { newId } from "@/shared/ids";
 import type { EventName, SistemeleEvents } from "@/modules/events";
-import type { AuditEntry, ModuleContext, ServerModule } from "@/modules/types.server";
-import { recordUnsent, sendEmail } from "./email/send";
+import type { ModuleContext, ServerModule } from "@/modules/types.server";
+import { EMAIL_CAP_REASON, recordUnsent, sendEmail } from "./email/send";
 import { recordDeliveries, runDelivery } from "./events/deliveries";
 import type { AppEnv, Env } from "./env";
 import { Db } from "./lib/db";
 import { forbidden, tooManyRequests, unauthorized } from "./lib/errors";
-import { consumeRateLimit } from "./lib/rate-limit";
+import { consumeRateLimit, rateLimitReached } from "./lib/rate-limit";
 import { getBusinessProfile } from "./lib/settings";
 
 export interface ContextInput {
@@ -22,6 +22,10 @@ export interface ContextInput {
 export function createModuleContext(input: ContextInput): ModuleContext {
   const db = new Db(input.env.DB);
   let businessCache: ReturnType<ModuleContext["business"]> | null = null;
+  // A cap per person (and one for email no one signed in triggered, such as
+  // website-form notifications) keeps a leaked token or a scripted form from
+  // turning the business's domain into a spam relay.
+  const emailCap: [key: string, limit: number, windowSeconds: number] = input.user ? [`email:user:${input.user.id}`, 100, 3600] : ["email:system", 300, 3600];
 
   const ctx: ModuleContext = {
     env: input.env,
@@ -37,10 +41,14 @@ export function createModuleContext(input: ContextInput): ModuleContext {
       return input.user;
     },
 
-    async audit(entry: AuditEntry): Promise<void> {
-      await db.run(
+    async audit(entry) {
+      await ctx.auditStatement(entry).run();
+    },
+
+    auditStatement(entry, onlyIf) {
+      return db.prepare(
         `INSERT INTO audit_log (id, actor_id, actor_label, action, entity_type, entity_id, summary, data)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?${onlyIf ? ` WHERE ${onlyIf.sql}` : ""}`,
         [
           newId("aud"),
           input.user?.id ?? null,
@@ -50,6 +58,7 @@ export function createModuleContext(input: ContextInput): ModuleContext {
           entry.entityId ?? null,
           entry.summary.slice(0, 500),
           entry.data === undefined ? null : JSON.stringify(entry.data),
+          ...(onlyIf?.params ?? []),
         ],
       );
     },
@@ -73,17 +82,15 @@ export function createModuleContext(input: ContextInput): ModuleContext {
       return businessCache;
     },
 
+    emailCapReached() {
+      return rateLimitReached(db, ...emailCap);
+    },
+
     async sendEmail(email) {
-      // A cap per person (and one for email no one signed in triggered, such
-      // as website-form notifications) keeps a leaked token or a scripted
-      // form from turning the business's domain into a spam relay. Sign-in
-      // links have their own per-address limits.
-      if (!email.template.startsWith("auth.")) {
-        const key = input.user ? `email:user:${input.user.id}` : "email:system";
-        if (!(await consumeRateLimit(db, key, input.user ? 100 : 300, 3600))) {
-          if (input.user) throw tooManyRequests("You have sent a lot of email in the last hour. Try again later.");
-          return recordUnsent(db, email, "The hourly limit for automatic emails was reached.");
-        }
+      // Sign-in links have their own per-address limits.
+      if (!email.template.startsWith("auth.") && !(await consumeRateLimit(db, ...emailCap))) {
+        if (input.user) throw tooManyRequests(`${EMAIL_CAP_REASON} Try again later.`);
+        return recordUnsent(db, email, "The hourly limit for automatic emails was reached.");
       }
       return sendEmail(input.env, db, email);
     },
