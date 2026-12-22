@@ -34,9 +34,11 @@ route, the MCP tool, event handlers and tests:
 | `user` | `SessionUser` or `null` on public routes. |
 | `requireRole(min)` | Throws 401/403; returns the user. |
 | `audit(entry)` | Appends to `audit_log`, with the person, the API token and the channel of the request. |
+| `auditStatement(entry, onlyIf?)` | The same entry as a statement for `db.batch`, so the change and its audit row are saved together or not at all. `onlyIf` is a condition that holds only when the change took effect. |
 | `emit(event, payload)` | Records a delivery per handling module, then calls each handler in module order. Errors are logged, audited and retried by the Cron Trigger, never thrown back. |
 | `business()` | Seller profile from Settings (cached per request). |
-| `sendEmail(email)` | Resend, or console in development; always logged. |
+| `emailCapReached()` | True when this person's hourly email cap is used up. Ask before a write that ends in an email. |
+| `sendEmail(email)` | Resend, or console in development; always logged. Returns the status and, if it was not sent, the reason. To tell staff, use `notifyStaff(ctx, message)` from `src/worker/email/staff.ts`. See [email.md](email.md). |
 | `waitUntil(promise)` | Work after the response (emails). |
 
 ## Modules
@@ -104,5 +106,6 @@ when the client sends `Accept: text/markdown`. See [seo.md](seo.md).
 
 Sessions are random 256-bit tokens stored hashed; cookies are HttpOnly,
 SameSite=Lax and `__Host-` prefixed on HTTPS. Cookie-authenticated writes must
-come from the app origin. API tokens are hashed, scoped to a role no higher
-than their owner's, and revocable. See [security.md](security.md).
+come from the app origin. API tokens are hashed, revocable, and limited to
+a role no higher than their owner's, to read or write, to chosen modules and to
+a date. See [security.md](security.md).

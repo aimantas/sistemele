@@ -47,7 +47,7 @@ module's shape. `docs/extending.md` maps needs to existing pieces.
 | Dashboard widget, KPI metric, template | [references/dashboard.md](references/dashboard.md) |
 | MCP tool | [references/mcp.md](references/mcp.md) |
 | Public page / SEO | [references/seo.md](references/seo.md) |
-| Email | `docs/email.md` in the repo (`renderEmail` + `ctx.sendEmail`) |
+| Email | `docs/email.md` in the repo (`renderEmail` + `ctx.sendEmail`; `notifyStaff` for staff) |
 | Deploy | [references/deploy.md](references/deploy.md) |
 
 ## Done means

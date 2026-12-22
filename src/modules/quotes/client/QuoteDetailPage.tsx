@@ -1,3 +1,4 @@
+import { clsx } from "clsx";
 import { ArrowLeft, Check, Copy, CopyPlus, FilePlus2, Pencil, Printer, ReceiptText, RotateCcw, Send, Trash2, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -46,9 +47,7 @@ function QuoteView({ quote }: { quote: QuoteDetail }) {
   const send = useSendQuote(quote.id, (result) => {
     setSent(result);
     close();
-    if (result.emailStatus === "sent") toast(`Quote sent to ${result.quote.contact.email}`);
-    else if (result.emailStatus === "failed") toast("The email could not be sent. Share the customer link yourself.", "danger");
-    else toast("Quote marked sent. Email is not set up, so share the customer link yourself.");
+    toast(result.summary, result.email.status === "failed" ? "danger" : "success");
   });
   const { status } = quote;
   const open = status === "sent" || status === "expired";
@@ -248,7 +247,7 @@ function QuoteView({ quote }: { quote: QuoteDetail }) {
               loading={mark.isPending}
               onClick={() => {
                 const answer = dialog === "declined" ? "declined" : "accepted";
-                mark.mutate({ status: answer }, { onSuccess: () => (close(), setSent(null), toast(`Quote ${quote.number} marked ${answer}`)) });
+                mark.mutate({ status: answer, updatedAt: quote.updatedAt }, { onSuccess: () => (close(), setSent(null), toast(`Quote ${quote.number} marked ${answer}`)) });
               }}
             >
               {dialog === "declined" ? "Mark declined" : "Mark accepted"}
@@ -297,14 +296,9 @@ function Fact({ label, value }: { label: string; value: ReactNode }) {
 
 function CustomerLink({ sent, onDismiss }: { sent: QuoteSendResult; onDismiss: () => void }) {
   const toast = useToast();
-  const { publicUrl: url, emailStatus } = sent;
-  const { email } = sent.quote.contact;
-  const lead =
-    emailStatus === "sent"
-      ? `Emailed to ${email}.`
-      : emailStatus === "failed"
-        ? `The email to ${email} failed. Send this link to the customer yourself.`
-        : "Email delivery is not set up, so nothing was emailed. Send this link to the customer yourself.";
+  const { publicUrl: url, email } = sent;
+  const to = sent.quote.contact.email;
+  const lead = email.status === "sent" ? `Emailed to ${to}.` : `The email to ${to} was not sent. ${email.reason} Send this link to the customer yourself.`;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
@@ -314,7 +308,7 @@ function CustomerLink({ sent, onDismiss }: { sent: QuoteSendResult; onDismiss: (
     }
   };
   return (
-    <Card className="mb-6 border-primary/30 bg-primary/5 print:hidden" role="status">
+    <Card className={clsx("mb-6 print:hidden", email.status === "failed" ? "border-warning/30 bg-warning/5" : "border-primary/30 bg-primary/5")} role="status">
       <div className="grid gap-3 px-5 py-4">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -344,7 +338,7 @@ function SendDialog({ quote, send, open, onClose }: { quote: QuoteDetail; send: 
   if (open && resend !== alreadySent) setResend(alreadySent);
   const email = quote.contact.email;
   // Nobody got the message if the email failed, so it stays for the next try.
-  const submit = () => send.mutate({ message }, { onSuccess: ({ emailStatus }) => setMessage((typed) => (emailStatus === "failed" ? typed : "")) });
+  const submit = () => send.mutate({ message, updatedAt: quote.updatedAt }, { onSuccess: (result) => setMessage((typed) => (result.email.status === "failed" ? typed : "")) });
   return (
     <Dialog
       open={open}

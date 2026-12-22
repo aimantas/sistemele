@@ -1,8 +1,8 @@
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import type { Role, SessionUser } from "@/shared/auth";
+import { roleAtLeast, type Role, type SessionUser, type TokenAccess } from "@/shared/auth";
 import type { AppEnv, Env } from "../env";
-import type { Db } from "../lib/db";
+import { parseJsonColumn, type Db } from "../lib/db";
 import { randomToken, sha256Hex } from "../lib/crypto";
 
 const SESSION_DAYS = 30;
@@ -82,20 +82,46 @@ export function bearerToken(header: string | undefined): string | null {
   return match ? (match[1] ?? "") : null;
 }
 
-export async function userFromApiToken(db: Db, token: string): Promise<SessionUser | null> {
-  if (!/^sk_[A-Za-z0-9_-]{20,}$/u.test(token)) return null;
-  const row = await db.first<UserRow & { token_id: string; token_name: string; token_role: Role }>(
-    `SELECT u.id, u.email, u.name, u.role, u.status, t.id AS token_id, t.name AS token_name, t.role AS token_role
+interface TokenRow extends UserRow {
+  token_id: string;
+  token_name: string;
+  token_role: Role;
+  access: TokenAccess;
+  modules: string | null;
+  expires_at: string | null;
+  can_manage: number;
+}
+
+/** The token's owner with the token's role and limits, or why it is refused. Whoever holds an expired token may know that it expired. */
+export async function userFromApiToken(db: Db, token: string): Promise<SessionUser | "invalid" | "expired"> {
+  if (!/^sk_[A-Za-z0-9_-]{20,}$/u.test(token)) return "invalid";
+  const row = await db.first<TokenRow>(
+    `SELECT u.id, u.email, u.name, u.role, u.status, t.id AS token_id, t.name AS token_name, t.role AS token_role,
+            t.access, t.modules, t.expires_at, t.can_manage
      FROM api_tokens t JOIN users u ON u.id = t.user_id
      WHERE t.token_hash = ? AND t.revoked_at IS NULL`,
     [await sha256Hex(token)],
   );
-  if (!row || row.status !== "active") return null;
+  if (!row || row.status !== "active") return "invalid";
+  if (row.expires_at && row.expires_at <= new Date().toISOString()) return "expired";
   await db.run("UPDATE api_tokens SET last_used_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?", [row.token_id]);
-  // A token never grants more than its owner currently has.
-  const rank = { member: 1, admin: 2, owner: 3 } as const;
-  const role = rank[row.token_role] <= rank[row.role] ? row.token_role : row.role;
-  return { id: row.id, email: row.email, name: row.name, role, via: "token", token: { id: row.token_id, name: row.token_name } };
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    // A token never grants more than its owner currently has.
+    role: roleAtLeast(row.role, row.token_role) ? row.token_role : row.role,
+    via: "token",
+    token: {
+      id: row.token_id,
+      name: row.token_name,
+      access: row.access,
+      // A list that cannot be read opens no module.
+      modules: row.modules === null ? null : parseJsonColumn<string[]>(row.modules, []),
+      canManage: row.can_manage === 1 && row.role === "owner",
+      expiresAt: row.expires_at,
+    },
+  };
 }
 
 export async function destroySession(c: Context<AppEnv>, db: Db): Promise<void> {

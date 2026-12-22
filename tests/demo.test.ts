@@ -37,8 +37,9 @@ describe("demo mode", () => {
     await t.settle();
     const sent = await t.db.prepare("SELECT COUNT(*) AS n FROM email_log WHERE status <> 'logged'").first<{ n: number }>();
     expect(sent?.n).toBe(0);
-    const app = await json<{ emailConfigured: boolean }>(await t.request("/api/app", { cookie }));
-    expect(app.emailConfigured).toBe(false);
+    const app = await json<{ email: unknown }>(await t.request("/api/app", { cookie }));
+    expect(app.email).toMatchObject({ state: "not_connected", text: "The demo sends no email." });
+    expect(await json(await t.request("/api/settings/email/test", { method: "POST", cookie, json: {} }))).toEqual({ status: "logged", message: "The demo sends no email." });
   });
 
   it("marks the public site as a demo and keeps it out of search engines", async () => {
@@ -103,7 +104,7 @@ describe("outside demo mode", () => {
 
   it("has no demo sign-in", async () => {
     expect((await t.request("/api/auth/demo", { method: "POST", browser: true, json: {} })).status).toBe(404);
-    expect(await json(await t.request("/api/auth/session"))).toEqual({ user: null, demo: false });
+    expect(await json(await t.request("/api/auth/session"))).toEqual({ user: null, demo: false, setup: { missing: [], email: "not_connected" } });
     const html = await (await t.request("/")).text();
     expect(html).not.toContain("demo-bar");
     expect(html).not.toContain("aimantas.com");

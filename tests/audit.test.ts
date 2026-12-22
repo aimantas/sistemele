@@ -107,6 +107,13 @@ describe("every change says who, with which token and through what", () => {
     expect(await of("rep_1", "report.sent")).toMatchObject({ actor: "System", actorId: null, channel: "system" });
   });
 
+  it("covers an entry that is saved together with its change, such as a sent quote", async () => {
+    const customer = (await callTool("crm_create_contact", { name: "Baltic Build", email: "orders@balticbuild.test" })).structuredContent as { id: string };
+    const quote = (await callTool("quotes_create", { contactId: customer.id, lines: [{ description: "Work", quantity: 1, unitPriceCents: 10000, vatRateBps: 2100 }] })).structuredContent as { id: string };
+    await callTool("quotes_send", { quoteId: quote.id });
+    expect(await of(quote.id, "quote.sent")).toMatchObject({ actor: "owner", channel: "mcp", token: { id: tokenId, name: "Second agent" } });
+  });
+
   it("covers the deal that a quote moves", async () => {
     const contactId = await contact({ cookie: owner });
     const deal = (await callTool("crm_create_deal", { contactId, title: "Terrace" })).structuredContent as { id: string };

@@ -53,7 +53,7 @@ and `client.ts`, and enables it in `sistemele.config.ts`. Then:
 
 4. Expose it: route in `routes.ts`, tool in `tools.ts`, metric/search in `index.ts`.
 5. Build screens with the UI kit (`@/app/ui`) and hooks in `client/api.ts`.
-6. Add a widget if the module has a number or a list worth seeing daily.
+6. Add a widget if the module has a number or a list worth seeing daily, and a [setup step](dashboard.md#the-setup-checklist) if a new installation has something to do first.
 7. Tests: copy `tests/crm.test.ts`; the harness gives you a real D1 with every migration.
 8. Document it in the module README.
 
@@ -64,7 +64,7 @@ and `client.ts`, and enables it in `sistemele.config.ts`. Then:
 | Field | Mounted at / used by |
 | --- | --- |
 | `requires` | Startup check; also allows importing that module's `shared/` and `client/`. |
-| `api` | `/api/<id>/*`, signed-in users and API tokens. |
+| `api` | `/api/<id>/*`, signed-in users and API tokens. A token's limits (read only, modules, expiry) are checked before your route runs, and the same goes for `tools`. |
 | `publicApi` | `/api/public/<id>/*`, anonymous. Validate, rate-limit, never leak other records. |
 | `site` | Public SSR routes at `/`. |
 | `siteLinks` | Fixed header links on the public site. |
@@ -75,10 +75,12 @@ and `client.ts`, and enables it in `sistemele.config.ts`. Then:
 | `search` | Command palette and `core_search` tool. One that throws is named in `failed`; the others still answer. |
 | `sitemap` | `/sitemap.xml` entries. |
 | `home` | Public home page: an optional hero (headline, lead, description) and sections below it, e.g. the content module's latest posts. Without a hero, `/` is the starter home (`src/worker/site/starter-home.tsx`) and the sections show inside it. |
+| `setup` | Which of the module's [setup steps](dashboard.md#the-setup-checklist) are done: the Getting started card, `/api/setup` and the `core_setup_status` tool. One fast query each. One that throws is named in `failed`; the others still answer. |
 
 `ClientModule`: `nav`, `routes` (relative to `/app`, use `lazy`), `widgets`,
-`quickActions`, `dev` (developer panel notes: for each route, its files, MCP
-tools and starter prompts for a coding agent; required for every route).
+`quickActions`, `setupSteps` (the title, text and link of each setup step),
+`dev` (developer panel notes: for each route, its files, MCP tools and starter
+prompts for a coding agent; required for every route).
 
 ## Switching modules off
 

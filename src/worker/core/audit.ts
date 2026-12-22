@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AUDIT_ACTORS, type AuditActors, type AuditItem, type Channel } from "@/shared/audit";
 import type { ModuleContext } from "@/modules/types.server";
+import { requireEveryModule } from "../auth/token-scope";
 
 /** Filters of GET /api/audit and core_list_audit_log. */
 export const auditQuerySchema = z.object({
@@ -25,7 +26,7 @@ const BY: Record<AuditActors, string> = {
 
 /** The audit log, newest first. Admins only. */
 export async function listAudit(ctx: ModuleContext, query: z.infer<typeof auditQuerySchema>): Promise<{ items: AuditItem[]; hasMore: boolean }> {
-  ctx.requireRole("admin");
+  requireEveryModule(ctx.requireRole("admin"));
   const where: string[] = query.by ? [BY[query.by]] : [];
   const params: Array<string | number> = [];
   const add = (sql: string, value: string | undefined) => {

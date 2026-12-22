@@ -31,6 +31,8 @@ export interface WidgetDefinition {
   minRole?: Role;
   /** Hide the title bar outside Customize mode (KPI cards carry their own label). */
   bare?: boolean;
+  /** Only for setting up: the title bar has a Hide button, and the card goes away once every step of the setup checklist is done. */
+  setup?: boolean;
   /** Lazy-load with React.lazy so the dashboard stays fast. */
   component: ComponentType<WidgetProps>;
 }
@@ -39,6 +41,21 @@ export interface QuickAction {
   label: string;
   to: string;
   icon: LucideIcon;
+}
+
+/**
+ * One step of the setup checklist (the dashboard's Getting started card).
+ * `setup` in the server module says whether it is done, by the same id.
+ */
+export interface SetupStep {
+  /** "<module>.<name>", e.g. "crm.first-lead". */
+  id: string;
+  /** What to do, as an instruction: "Add your first product". */
+  title: string;
+  /** Why, or what happens then. One short sentence. */
+  text: string;
+  /** Absolute SPA path where it is done. */
+  href: string;
 }
 
 /**
@@ -70,6 +87,8 @@ export interface ClientModule {
   widgets?: WidgetDefinition[];
   /** Shown in the command palette (Ctrl/Cmd+K) and the Quick actions widget. */
   quickActions?: QuickAction[];
+  /** What a new installation does first with this module. Ends in a real result, not in a visited page. */
+  setupSteps?: SetupStep[];
   /** Developer panel notes and agent prompts, one per route. */
   dev?: DevPage[];
 }

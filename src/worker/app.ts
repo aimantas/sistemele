@@ -5,6 +5,7 @@ import type { SessionUser } from "@/shared/auth";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
 import { authRoutes } from "./auth/routes";
 import { bearerToken, hasSessionCookie, TOKEN_CHALLENGE, userFromApiToken, userFromSession } from "./auth/sessions";
+import { enforceTokenAccess, enforceTokenModule } from "./auth/token-scope";
 import { createModuleContext } from "./context";
 import { coreRoutes } from "./core/routes";
 import { appOrigin, isDevelopment, isIndexable, type AppEnv } from "./env";
@@ -30,9 +31,9 @@ function waitUntilFor(c: Context<AppEnv>): ((promise: Promise<unknown>) => void)
   }
 }
 
-/** 401 for a mistyped, revoked or malformed API token, in the error format of the endpoint. */
-function refuseToken(c: Context<AppEnv>): Response {
-  const message = "This API token is not valid. Check it, or create a new one in Settings → API & agents.";
+/** 401 for a mistyped, revoked, expired or malformed API token, in the error format of the endpoint. */
+function refuseToken(c: Context<AppEnv>, why: "invalid" | "expired"): Response {
+  const message = why === "expired" ? "This API token has expired. Create a new one in Settings → API & agents." : "This API token is not valid. Check it, or create a new one in Settings → API & agents.";
   if (c.req.path === "/mcp") return mcpUnauthorized(c, message);
   c.header("WWW-Authenticate", TOKEN_CHALLENGE);
   throw unauthorized(message);
@@ -57,8 +58,12 @@ function contextMiddleware(modules: readonly ServerModule[]): MiddlewareHandler<
       // session cookie. Other schemes, such as HTTP basic auth in front of a
       // staging copy, are not for this app, so the cookie counts.
       const token = bearerToken(c.req.header("authorization"));
-      user = token === null ? await userFromSession(c, db) : await userFromApiToken(db, token);
-      if (token !== null && !user) return refuseToken(c);
+      if (token === null) user = await userFromSession(c, db);
+      else {
+        const owner = await userFromApiToken(db, token);
+        if (typeof owner === "string") return refuseToken(c, owner);
+        user = owner;
+      }
     }
     c.set("user", user);
     c.set("moduleContext", createModuleContext({ env: c.env, user, channel: channelOf(c, user), modules, waitUntil: waitUntilFor(c) }));
@@ -171,6 +176,8 @@ export function createApp(modules: readonly ServerModule[]) {
   app.use("/api/*", csrfGuard);
   app.use("/mcp", csrfGuard);
   app.use("/api/*", requireSignedIn);
+  app.use("/api/*", enforceTokenAccess);
+  for (const module of modules) for (const mount of ["/api", "/api/public"]) app.use(`${mount}/${module.id}/*`, enforceTokenModule(module));
 
   app.route("/api/auth", authRoutes);
   for (const module of modules) if (module.publicApi) app.route(`/api/public/${module.id}`, module.publicApi);

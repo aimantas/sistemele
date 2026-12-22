@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Page } from "@/shared/api";
 import type { BusinessProfile } from "@/shared/business";
-import { api, queryString } from "@/app/lib/api";
+import { api, ApiError, queryString } from "@/app/lib/api";
 import type { Quote, QuoteDetail, QuoteInput, QuoteListStatus, QuoteMarkInput, QuotePatch, QuoteSendInput, QuoteSendResult } from "../shared/schema";
 
 /** Quote data hooks. Keys start with "quotes" so one invalidate refreshes the module. */
@@ -66,6 +66,14 @@ function useStoreQuote() {
   };
 }
 
+/** The quote changed since this page read it: show the current version behind the error. */
+function useShowNewerQuote(id: string) {
+  const queryClient = useQueryClient();
+  return (error: unknown) => {
+    if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries({ queryKey: quoteKeys.detail(id) });
+  };
+}
+
 /**
  * The customer link comes back once, so it must not get lost. `onSent` belongs to the hook because callbacks
  * passed to `mutate` are dropped when the component that called it unmounts, and it runs before the refetches.
@@ -78,6 +86,7 @@ export function useSendQuote(id: string, onSent: (result: QuoteSendResult) => vo
       onSent(result);
       void store(result.quote);
     },
+    onError: useShowNewerQuote(id),
   });
 }
 
@@ -88,7 +97,7 @@ export function useReviseQuote(id: string) {
 
 export function useMarkQuote(id: string) {
   const store = useStoreQuote();
-  return useMutation({ mutationFn: (input: QuoteMarkInput) => api.post<QuoteDetail>(`/api/quotes/${id}/mark`, input), onSuccess: store });
+  return useMutation({ mutationFn: (input: QuoteMarkInput) => api.post<QuoteDetail>(`/api/quotes/${id}/mark`, input), onSuccess: store, onError: useShowNewerQuote(id) });
 }
 
 export function useDuplicateQuote(id: string) {

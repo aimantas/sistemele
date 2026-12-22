@@ -1,5 +1,6 @@
 import { roleAtLeast, type SessionUser } from "@/shared/auth";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
+import { requireEveryModule } from "../auth/token-scope";
 import { type ContextInput, createModuleContext } from "../context";
 import type { Env } from "../env";
 import { Db, parseJsonColumn } from "../lib/db";
@@ -83,8 +84,9 @@ async function deliveryActor(db: Db, row: DeliveryRow): Promise<Pick<ContextInpu
   const author = { id: row.actorId, label: found ? found.name || found.email : "Someone who left", token };
   if (!found || found.status !== "active" || !row.actorRole) return { user: null, author, channel };
   const { status: _status, ...user } = found;
+  // Without `token`: its limits may have changed since, so what needs them is refused. The log names it through `author`.
   return {
-    user: { ...user, role: roleAtLeast(user.role, row.actorRole) ? row.actorRole : user.role, via: row.actorVia ?? "session", ...(token ? { token } : {}) },
+    user: { ...user, role: roleAtLeast(user.role, row.actorRole) ? row.actorRole : user.role, via: row.actorVia ?? "session" },
     author,
     channel,
   };
@@ -125,7 +127,7 @@ export async function listDeliveries(
   ctx: ModuleContext,
   options: { status?: DeliveryStatus | "attention"; limit?: number } = {},
 ): Promise<{ items: DeliverySummary[]; counts: { failed: number; retrying: number } }> {
-  ctx.requireRole("admin");
+  requireEveryModule(ctx.requireRole("admin"));
   const status = options.status ?? "attention";
   const limit = Math.min(Math.max(Math.trunc(options.limit ?? 50), 1), 200);
   const where = status === "attention" ? "status = 'failed' OR (status = 'pending' AND attempts > 0)" : "status = ?";
@@ -140,7 +142,7 @@ export async function listDeliveries(
 
 /** Retries one delivery now (and anything due before it for the same module). Admins only. */
 export async function retryDelivery(ctx: ModuleContext, modules: readonly ServerModule[], id: string): Promise<DeliverySummary> {
-  ctx.requireRole("admin");
+  requireEveryModule(ctx.requireRole("admin"));
   const before = await ctx.db.first<DeliveryRow>(`SELECT ${DELIVERY_COLUMNS} FROM event_deliveries WHERE id = ?`, [id]);
   if (!before) throw notFound("Event delivery");
   if (!(await requeueDelivery(ctx.db, id))) throw conflict(before.status === "done" ? "This event was already delivered." : "This delivery is running now. Check again in a few minutes.");

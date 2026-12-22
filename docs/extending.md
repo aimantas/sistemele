@@ -23,9 +23,11 @@ change, a new field or a new screen on an existing module.
 | A sales process | CRM pipeline stages (Pipeline → Stages), not a new status column |
 | Prices, VAT, totals | `src/shared/money.ts`, `src/shared/lines.ts` |
 | Documents with numbers | `gapFreeNumberStatements` (`src/worker/lib/sequences.ts`) |
+| Document lines with a product | `assertProducts` (`src/worker/lib/products.ts`): an unknown product is a 422 on its line |
 | Products, services, stock | Catalog module and its stock ledger |
 | Text pages, blog posts | Content module (no code: Website → Pages/Posts or the `content_*` tools) |
-| Email | `renderEmail` + `ctx.sendEmail` (`docs/email.md`) |
+| Email | `renderEmail` + `ctx.sendEmail` to a customer, `notifyStaff` to tell staff (`docs/email.md`) |
+| First steps of a new installation | `setup` and `setupSteps` in the module; they appear in the Getting started card (`docs/dashboard.md`) |
 | Dashboard numbers | A metric in the module's `metrics`; it appears in Customize → Add card |
 | Search | The module's `search()` hook (Ctrl/Cmd+K) |
 | Public pages, SEO | `renderPage` with unique meta, sitemap entry (`docs/seo.md`) |
@@ -62,7 +64,7 @@ screens, widgets and tools; its tables stay.
 ## 3. Rules that keep it correct
 
 - **Services are the only place for logic.** Routes, MCP tools, event handlers and tests call the same service functions with `ctx`. No SQL in routes or tools.
-- **Validate, check, audit.** Every write parses its input with Zod, calls `ctx.requireRole`, and calls `ctx.audit`. Validation messages are sentences a customer understands.
+- **Validate, check, audit.** Every write parses its input with Zod, calls `ctx.requireRole`, and calls `ctx.audit`. What could hand the installation to someone else (people, roles, payment details, keys) also calls `requireAccountManager(user)` from `src/worker/auth/token-scope.ts`, so an API token needs an owner's permission. Validation messages are sentences a customer understands.
 - **Modules talk through events.** Never import another module's `server/` code. Add the event to `src/modules/events.ts`, `ctx.emit` it after the write, handle it in the other module's `events`. Handlers must be idempotent.
 - **Money is integer cents; VAT and discounts are basis points.** The server computes totals; client totals are previews.
 - **Migrations are append-only.** Never edit an applied migration; add the next numbered file. SQLite cannot drop a CHECK constraint in place: add a new column, copy, drop the old one (see `0007_crm_leads_stages.sql`). Never drop and recreate a table that other tables reference with `ON DELETE CASCADE`.

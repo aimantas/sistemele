@@ -90,7 +90,7 @@ function QuoteForm({ quote, initial, defaultVat }: { quote?: QuoteDetail; initia
     const { lines } = form;
     if (!lines.every(lineReady)) return setBlockedSaves(blockedSaves + 1);
     save.mutate(
-      { contactId: form.contactId ?? "", dealId: form.dealId, issueDate: form.issueDate, validUntil: form.validUntil, notes: form.notes, terms: form.terms, lines },
+      { contactId: form.contactId ?? "", dealId: form.dealId, issueDate: form.issueDate, validUntil: form.validUntil, notes: form.notes, terms: form.terms, lines, ...(quote ? { updatedAt: quote.updatedAt } : {}) },
       {
         onSuccess: (saved) => {
           toast(quote ? "Quote saved" : `Quote ${saved.number} created`);

@@ -2,13 +2,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { AppInfo } from "@/shared/api";
 import { roleAtLeast, type Role, type SessionUser } from "@/shared/auth";
+import type { FirstRun } from "@/shared/setup";
 import { api } from "./api";
 
 export function useSession() {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ["session"],
-    queryFn: () => api.get<{ user: SessionUser | null; demo?: boolean }>("/api/auth/session"),
+    queryFn: () => api.get<{ user: SessionUser | null; demo?: boolean; setup?: FirstRun }>("/api/auth/session"),
     staleTime: 60_000,
   });
   useEffect(() => {
@@ -17,7 +18,8 @@ export function useSession() {
     return () => window.removeEventListener("sistemele:unauthorized", onUnauthorized);
   }, [queryClient]);
   // `demo`: a public demo installation (one-click sign-in, sample data that resets).
-  return { user: query.data?.user ?? null, demo: query.data?.demo ?? false, isLoading: query.isLoading };
+  // `setup`: only until the first person has signed in.
+  return { user: query.data?.user ?? null, demo: query.data?.demo ?? false, setup: query.data?.setup, isLoading: query.isLoading };
 }
 
 /** The signed-in user. Only use inside the authenticated shell. */

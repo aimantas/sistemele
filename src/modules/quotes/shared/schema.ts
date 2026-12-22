@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { EmailOutcome } from "@/shared/api";
 import { DOCUMENT_TOO_LARGE, lineInputSchema, withinDocumentLimit, type PartySnapshot, type StoredLine } from "@/shared/lines";
 import type { VatGroup } from "@/shared/money";
 
@@ -49,6 +50,9 @@ export const quoteInputSchema = z.object({
 });
 export type QuoteInput = z.input<typeof quoteInputSchema>;
 
+/** The version a person or an agent acted on. Left out, only changes during the request itself are caught. */
+const readVersion = z.string().max(40).optional().describe("The quote's updatedAt from when you read it. If the quote changed since, nothing happens and you get a conflict.");
+
 /** Draft edits: send only what changes. `lines` replaces every line. */
 export const quotePatchSchema = z.object({
   contactId: z.string().trim().min(1, "Choose a contact.").max(80).optional(),
@@ -58,13 +62,14 @@ export const quotePatchSchema = z.object({
   notes: text(5000).optional(),
   terms: text(5000).optional(),
   lines: quoteLinesSchema.optional(),
+  updatedAt: readVersion,
 });
 export type QuotePatch = z.input<typeof quotePatchSchema>;
 
-export const quoteSendSchema = z.object({ message: text(2000).default("") });
+export const quoteSendSchema = z.object({ message: text(2000).default(""), updatedAt: readVersion });
 export type QuoteSendInput = z.input<typeof quoteSendSchema>;
 
-export const quoteMarkSchema = z.object({ status: z.enum(["accepted", "declined"]) });
+export const quoteMarkSchema = z.object({ status: z.enum(["accepted", "declined"]), updatedAt: readVersion });
 export type QuoteMarkInput = z.input<typeof quoteMarkSchema>;
 
 /** List filter. `awaiting` = every sent quote, expired included, oldest sent first. */
@@ -110,5 +115,8 @@ export interface QuoteSendResult {
   quote: QuoteDetail;
   /** The customer link. Shown once: only its hash is stored. */
   publicUrl: string;
-  emailStatus: "sent" | "logged" | "failed";
+  /** The quote is sent whatever this says. */
+  email: EmailOutcome;
+  /** The outcome in words: sent, or marked sent without an email and why. */
+  summary: string;
 }

@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { defineTool, type ServerModule, type ToolDefinition, VISITOR_TEXT } from "@/modules/types.server";
+import { allowsModule } from "../auth/token-scope";
 import { auditQuerySchema, listAudit } from "../core/audit";
-import { readMetrics, searchModules } from "../core/service";
+import { readMetrics, readSetup, searchModules } from "../core/service";
+import { emailSetup } from "../email/send";
+import { sendTestEmail } from "../email/test-email";
 import { listDeliveries, retryDelivery } from "../events/process";
 import { listTeam } from "../lib/team";
 
@@ -11,11 +14,13 @@ export function coreTools(modules: readonly ServerModule[]): ToolDefinition[] {
     defineTool({
       name: "core_whoami",
       title: "Who am I",
-      description: "Returns the signed-in user, their role and the enabled modules. Call this first to learn what you can do.",
+      description:
+        "Returns the token's owner, its role, its limits (`user.token`: read or write, modules, expiry, whether it may manage people and settings), the modules it works in and whether email reaches people (email.state: not_connected, test_sender or ready). Call this first to learn what you can do.",
       input: z.object({}),
       readOnly: true,
       async run(_input, ctx) {
-        return { user: ctx.user, modules: modules.map(({ id, name, description }) => ({ id, name, description })), currency: ctx.currency, locale: ctx.locale };
+        const usable = modules.filter((module) => allowsModule(ctx.user, module.id)).map(({ id, name, description }) => ({ id, name, description }));
+        return { user: ctx.user, modules: usable, currency: ctx.currency, locale: ctx.locale, email: emailSetup(ctx.env) };
       },
     }),
     defineTool({
@@ -72,6 +77,32 @@ export function coreTools(modules: readonly ServerModule[]): ToolDefinition[] {
       minRole: "admin",
       async run(input, ctx) {
         return { ...(await listAudit(ctx, input)) };
+      },
+    }),
+    defineTool({
+      name: "core_setup_status",
+      title: "Setup status",
+      description:
+        "Returns the setup checklist of this installation as { email, steps, failed }. email says whether email reaches people. steps says by id which first results exist: core.company (a business email), core.email (your own sender), core.agent (an API token that was used) and those of the modules, e.g. catalog.first-product or invoices.details (legal name, address and IBAN). failed names modules whose steps could not be checked. Admins only.",
+      input: z.object({}),
+      readOnly: true,
+      minRole: "admin",
+      async run(_input, ctx) {
+        return readSetup(ctx, modules);
+      },
+    }),
+    defineTool({
+      name: "core_send_test_email",
+      title: "Send a test email",
+      description:
+        "Sends one real email to the address of the token's owner, and to nobody else, and returns what the provider answered: status sent, logged (nothing was sent) or failed, with the reason and what to do. Use it after changing RESEND_API_KEY or EMAIL_FROM. At most 5 in 10 minutes. Admins only.",
+      input: z.object({}),
+      minRole: "admin",
+      // Only the token's owner gets it: nothing to take back.
+      destructive: false,
+      openWorld: true,
+      async run(_input, ctx) {
+        return sendTestEmail(ctx);
       },
     }),
     defineTool({
