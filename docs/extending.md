@@ -39,11 +39,16 @@ handler) instead of writing a parallel version.
 
 ## 2. One module, one folder
 
-A new capability is a module: `npm run module:new bookings "Bookings"`, then
-follow the CRM module, the reference implementation.
+A new capability is a module. Give the script its fields and it writes a working
+one, tests included (types and options: [modules.md](modules.md)); the CRM module
+is the reference for what comes after.
+
+```bash
+npm run module:new bookings "Bookings" "service:text, date:date, price:money?, status:new|confirmed|done, customer:contact"
+```
 
 ```text
-migrations/0008_bookings.sql      tables (TEXT ids with prefix, ISO dates, cents, bps)
+migrations/NNNN_bookings.sql      tables (TEXT ids with prefix, ISO dates, cents, bps)
 src/modules/bookings/
   shared/schema.ts                Zod input schemas and types, shared by API, tools and forms
   server/service.ts               business logic: validate → requireRole → write → audit → emit

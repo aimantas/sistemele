@@ -6,10 +6,11 @@ import { describe, expect, it } from "vitest";
 import { EMAIL_STATES } from "@/shared/email";
 
 /** Runs the real script in a folder with only a Worker config, local values and the words for email. */
-function doctor({ vars = "", demoVars = "", devVars = "" }: { vars?: string; demoVars?: string; devVars?: string }): string {
+function doctor({ vars = "", demoVars = "", devVars = "", migrations = [] }: { vars?: string; demoVars?: string; devVars?: string; migrations?: string[] }): string {
   const dir = mkdtempSync(join(tmpdir(), "sistemele-doctor-"));
   try {
     mkdirSync(join(dir, "migrations"));
+    for (const name of migrations) writeFileSync(join(dir, "migrations", name), "");
     mkdirSync(join(dir, "src/shared"), { recursive: true });
     copyFileSync(join(process.cwd(), "src/shared/email.ts"), join(dir, "src/shared/email.ts"));
     writeFileSync(join(dir, "wrangler.jsonc"), `{\n  "vars": {\n    ${vars}\n  },\n  "env": { "demo": { "vars": {\n    ${demoVars}\n  } } }\n}\n`);
@@ -24,6 +25,15 @@ function doctor({ vars = "", demoVars = "", devVars = "" }: { vars?: string; dem
 const SITE_VAR = '"TURNSTILE_SITE_KEY": "site-key"';
 
 describe("npm run doctor", () => {
+  it("fails on two migrations with one number, and only mentions a missing one", () => {
+    expect(doctor({ migrations: ["0001_core.sql", "0002_crm.sql"] })).not.toMatch(/number|No migration/u);
+    const gap = doctor({ migrations: ["0001_core.sql", "0003_crm.sql", "0004_catalog.sql"] });
+    expect(gap.match(/No migration \d+/gu)).toEqual(["No migration 0002"]);
+    expect(gap).toContain("warn  No migration 0002 before 0003_crm.sql");
+    // It exits with 1, and says why.
+    expect(() => doctor({ migrations: ["0001_core.sql", "0002_crm.sql", "0002_bookings.sql"] })).toThrow(expect.objectContaining({ status: 1, stdout: expect.stringContaining("0002_bookings.sql and 0002_crm.sql have the same number") }));
+  });
+
   it("warns when only one Turnstile key is set, without printing it", () => {
     const secretOnly = doctor({ vars: '"TURNSTILE_SITE_KEY": ""', demoVars: SITE_VAR, devVars: 'TURNSTILE_SECRET_KEY="secret-value"\n' });
     expect(secretOnly).toContain("warn  TURNSTILE_SECRET_KEY is set without TURNSTILE_SITE_KEY");

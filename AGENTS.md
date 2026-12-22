@@ -60,7 +60,7 @@ npm run check          # typecheck + lint + tests
 npm run build          # production build (client + Worker)
 npm run db:migrate     # apply migrations to the LOCAL database
 npm run db:reset       # wipe local D1, migrate, seed
-npm run module:new <id> "<Name>"   # scaffold a module and register it
+npm run module:new <id> "<Name>" "<fields>"   # a working module from its fields, registered
 npm run doctor         # config and wiring checks
 npm run deploy:demo    # the public demo (sistemele.aimantas.com); needs CLOUDFLARE_ACCOUNT_ID and approval
 ```
@@ -72,7 +72,7 @@ the sign-in page shows the link and the terminal prints every email.
 
 Each recipe lists the files to touch. Follow the CRM module as the reference.
 
-**Add a module** — `npm run module:new bookings "Bookings"`, then: write the migration in `migrations/`, Zod schemas in `shared/schema.ts`, services in `server/service.ts` (take `ctx: ModuleContext`), thin routes in `server/routes.ts`, tools in `server/tools.ts`, pages/widgets in `client/`, developer panel notes for every route in `client/dev.ts`, a setup step if a new installation has something to do first, a `README.md`, a seed file and `tests/<id>.test.ts`. Details: `docs/modules.md`.
+**Add a module** — `npm run module:new bookings "Bookings" "service:text, date:date, price:money?, status:new|confirmed|done, customer:contact"` writes a working one: migration, schemas, services, API, MCP tools, list and form, widget, metric, seed, README and tests. Then add what only you know: rules between fields, roles, events, more screens (with developer panel notes for every route in `client/dev.ts`), a setup step if a new installation has something to do first, and extend `tests/<id>.test.ts`. Field types and details: `docs/modules.md`.
 
 **Add an API endpoint** — add a service function (validate with Zod, `ctx.requireRole`, `ctx.audit` on writes), call it from `server/routes.ts`. Signed-in routes go in `api`; anonymous ones in `publicApi` (mounted at `/api/public/<id>`; validate and `enforceRateLimit`).
 

@@ -61,7 +61,7 @@ What the agent gets:
 - [AGENTS.md](AGENTS.md): rules, map, recipes and the definition of done (Claude Code reads it through `CLAUDE.md`).
 - A README in every module: tables, API, MCP tools, metrics, widgets, events.
 - [docs/extending.md](docs/extending.md): what to reuse and how to add a module without breaking the rules.
-- `npm run module:new <id> "<Name>"`, `npm run doctor`, and Claude Code commands: `/new-module`, `/add-widget`, `/add-dashboard-template`, `/add-mcp-tool`, `/seo-check`, `/ship-check`.
+- `npm run module:new <id> "<Name>" "<fields>"`, `npm run doctor`, and Claude Code commands: `/new-module`, `/add-widget`, `/add-dashboard-template`, `/add-mcp-tool`, `/seo-check`, `/ship-check`.
 - The skill for any skills-compatible agent: `npx skills add aimantas/sistemele`.
 
 Prompts that work:

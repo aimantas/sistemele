@@ -42,7 +42,7 @@ module's shape. `docs/extending.md` maps needs to existing pieces.
 | Task | Read |
 | --- | --- |
 | Reuse first | `docs/extending.md` in the repo |
-| New module | [references/module.md](references/module.md) — or `npm run module:new <id> "<Name>"` then fill in |
+| New module | [references/module.md](references/module.md) — or `npm run module:new <id> "<Name>" "<fields>"`, then add its rules |
 | Sales process (stages) | No code: Pipeline → Stages, or `crm_create_stage` / `crm_update_stage` |
 | Dashboard widget, KPI metric, template | [references/dashboard.md](references/dashboard.md) |
 | MCP tool | [references/mcp.md](references/mcp.md) |

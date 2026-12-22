@@ -142,7 +142,7 @@ export const coreDevPages: DevPage[] = [
       { path: "docs/modules.md", note: "The module contract" },
     ],
     prompts: [
-      "Create a new “bookings” module with npm run module:new: a bookings table, list and calendar pages, MCP tools, a widget and tests, following the CRM module's shape.",
+      "Create a “bookings” module with npm run module:new and a list of fields (docs/modules.md), then add a calendar page and refuse two bookings at the same time.",
       "Create a “suppliers” module linked to catalog products, with purchase orders that add stock when received.",
     ],
   },

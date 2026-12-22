@@ -109,11 +109,11 @@ const MODULE_TREE: Array<[string, string, number]> = [
   ["server/index.ts", "Registers routes, tools, metrics, events, site pages", 1],
   ["client/", "Pages, widgets and API hooks built from @/app/ui", 1],
   ["README.md", "What the module does and how to change it", 1],
-  ["migrations/0008_bookings.sql", "Its tables: TEXT ids, cents, ISO dates", 0],
+  ["migrations/NNNN_bookings.sql", "Its tables: TEXT ids, cents, ISO dates", 0],
   ["tests/bookings.test.ts", "Vitest against a real in-memory D1", 0],
 ];
 
-/** What `npm run module:new bookings "Bookings"` sets up. */
+/** What `npm run module:new bookings "Bookings" "<fields>"` sets up. */
 export function ModuleAnatomy() {
   return (
     <figure className="dv" aria-labelledby="dv-tree-caption">
