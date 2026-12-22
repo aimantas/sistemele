@@ -112,7 +112,7 @@ Create an API token in Settings → API & agents, then:
 claude mcp add --transport http sistemele https://your-domain/mcp --header "Authorization: Bearer sk_…"
 ```
 
-The token's role limits what the agent can do. See [docs/ai-agents.md](docs/ai-agents.md).
+The token limits what the agent can do: its role, read only or read and write, chosen modules, an expiry date. See [docs/ai-agents.md](docs/ai-agents.md).
 
 ## Documentation
 

@@ -2,6 +2,7 @@ import type { MetricsResponse, MetricValue, SearchResponse } from "@/shared/api"
 import { roleAtLeast } from "@/shared/auth";
 import type { SetupInfo } from "@/shared/setup";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
+import { allowsModule, requireEveryModule } from "../auth/token-scope";
 import { emailSetup } from "../email/send";
 import { emailProven } from "../email/test-email";
 
@@ -26,10 +27,10 @@ async function settleEach<T, R>(items: readonly T[], label: (item: T) => string,
   return { done, failed };
 }
 
-/** The KPI metrics this person may see, with their values. `keys` limits which ones are computed. */
+/** The KPI metrics this person or token may see, with their values. `keys` limits which ones are computed. */
 export async function readMetrics(ctx: ModuleContext, modules: readonly ServerModule[], keys: readonly string[] = []): Promise<MetricsResponse> {
   const user = ctx.requireRole("member");
-  const definitions = modules.flatMap((module) => module.metrics ?? []).filter((metric) => roleAtLeast(user.role, metric.minRole ?? "member"));
+  const definitions = modules.filter((module) => allowsModule(user, module.id)).flatMap((module) => module.metrics ?? []).filter((metric) => roleAtLeast(user.role, metric.minRole ?? "member"));
   const { done, failed } = await settleEach(
     keys.length ? definitions.filter((metric) => keys.includes(metric.key)) : definitions,
     (metric) => `metric ${metric.key}`,
@@ -42,11 +43,11 @@ export async function readMetrics(ctx: ModuleContext, modules: readonly ServerMo
   };
 }
 
-/** Records matching `term` from every module that offers search, at most 30. */
+/** Records matching `term` from every module that offers search and that a token may read, at most 30. */
 export async function searchModules(ctx: ModuleContext, modules: readonly ServerModule[], term: string): Promise<SearchResponse> {
-  ctx.requireRole("member");
+  const user = ctx.requireRole("member");
   const { done, failed } = await settleEach(
-    modules.filter((module) => module.search),
+    modules.filter((module) => module.search && allowsModule(user, module.id)),
     (module) => `${module.id} search`,
     (module) => module.search!(term, ctx),
   );
@@ -63,7 +64,7 @@ const SHIPPED_NAME = "Sistemėlė Demo";
  * links are in the client (src/app/lib/setup.ts and each module's setupSteps).
  */
 export async function readSetup(ctx: ModuleContext, modules: readonly ServerModule[]): Promise<SetupInfo> {
-  ctx.requireRole("admin");
+  requireEveryModule(ctx.requireRole("admin"));
   const email = emailSetup(ctx.env);
   const [business, proven, agentCalled, { done, failed }] = await Promise.all([
     ctx.business(),

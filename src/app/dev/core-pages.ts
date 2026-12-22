@@ -73,16 +73,17 @@ export const coreDevPages: DevPage[] = [
   {
     path: "settings/api",
     title: "Settings: API tokens",
-    summary: "Tokens for AI agents and scripts, each limited to a role; used with the MCP endpoint and the JSON API.",
+    summary: "Tokens for AI agents and scripts, each with a role, read or write access, chosen modules and an expiry date; used with the MCP endpoint and the JSON API.",
     files: [
-      { path: "src/app/pages/SettingsPages.tsx", note: "Token list and create dialog" },
+      { path: "src/app/pages/SettingsPages.tsx", note: "Token list" },
+      { path: "src/app/components/TokenForm.tsx", note: "The form with a token's limits" },
       { path: "src/app/lib/mcp-setup.ts", note: "The agent config and command to copy" },
-      { path: "src/worker/auth/", note: "Token hashing and lookup" },
+      { path: "src/worker/auth/", note: "Token hashing and lookup, and its limits (token-scope.ts)" },
       { path: "src/worker/mcp/", note: "The /mcp endpoint and core tools" },
       { path: "docs/ai-agents.md", note: "Connecting agents over MCP" },
     ],
     prompts: [
-      "Add an optional expiry date to API tokens and reject expired tokens on the server.",
+      "Email the owner a week before one of their API tokens expires.",
       "Show when each API token was last used and from which tool.",
     ],
   },

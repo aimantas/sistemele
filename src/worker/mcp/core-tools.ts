@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineTool, type ServerModule, type ToolDefinition, VISITOR_TEXT } from "@/modules/types.server";
+import { allowsModule } from "../auth/token-scope";
 import { readMetrics, readSetup, searchModules } from "../core/service";
 import { emailSetup } from "../email/send";
 import { sendTestEmail } from "../email/test-email";
@@ -13,11 +14,12 @@ export function coreTools(modules: readonly ServerModule[]): ToolDefinition[] {
       name: "core_whoami",
       title: "Who am I",
       description:
-        "Returns the signed-in user, their role, the enabled modules and whether email reaches people (email.state: not_connected, test_sender or ready). Call this first to learn what you can do.",
+        "Returns the token's owner, its role, its limits (`user.token`: read or write, modules, expiry, whether it may manage people and settings), the modules it works in and whether email reaches people (email.state: not_connected, test_sender or ready). Call this first to learn what you can do.",
       input: z.object({}),
       readOnly: true,
       async run(_input, ctx) {
-        return { user: ctx.user, modules: modules.map(({ id, name, description }) => ({ id, name, description })), currency: ctx.currency, locale: ctx.locale, email: emailSetup(ctx.env) };
+        const usable = modules.filter((module) => allowsModule(ctx.user, module.id)).map(({ id, name, description }) => ({ id, name, description }));
+        return { user: ctx.user, modules: usable, currency: ctx.currency, locale: ctx.locale, email: emailSetup(ctx.env) };
       },
     }),
     defineTool({

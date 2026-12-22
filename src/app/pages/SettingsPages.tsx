@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CircleCheck, KeyRound, MailCheck, Plus, RotateCw, Send } from "lucide-react";
+import { AlertCircle, CircleCheck, MailCheck, Plus, RotateCw, Send } from "lucide-react";
 import { useState } from "react";
 import { Link, Outlet } from "react-router";
-import { ROLES, type Role } from "@/shared/auth";
+import { ROLES, type ApiToken, type Role } from "@/shared/auth";
 import type { BusinessProfile } from "@/shared/business";
 import { EMAIL_STATES, type InviteResult, type TestEmailResult } from "@/shared/email";
 import { bpsToPercent, percentToBps } from "@/shared/money";
+import { describeScope } from "@/shared/token-scope";
 import { ScrollTabs } from "../components/ScrollTabs";
+import { TokenForm } from "../components/TokenForm";
 import { api, fieldError } from "../lib/api";
 import { useFormat } from "../lib/format";
 import { mcpSetup } from "../lib/mcp-setup";
@@ -264,32 +266,14 @@ export function TeamSettingsPage() {
   );
 }
 
-interface ApiToken {
-  id: string;
-  name: string;
-  prefix: string;
-  role: Role;
-  createdAt: string;
-  lastUsedAt: string | null;
-}
-
 export function ApiSettingsPage() {
-  const me = useUser();
   const format = useFormat();
   const toast = useToast();
   const queryClient = useQueryClient();
   const tokens = useQuery({ queryKey: ["api-tokens"], queryFn: () => api.get<{ items: ApiToken[] }>("/api/api-tokens") });
-  const [form, setForm] = useState({ name: "", role: "member" as Role });
+  const info = useAppInfo();
   const [created, setCreated] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<ApiToken | null>(null);
-  const create = useMutation({
-    mutationFn: () => api.post<{ token: string }>("/api/api-tokens", form),
-    onSuccess: (data) => {
-      setCreated(data.token);
-      setForm({ name: "", role: "member" });
-      queryClient.invalidateQueries({ queryKey: ["api-tokens"] });
-    },
-  });
   const revoke = useMutation({
     mutationFn: (id: string) => api.delete(`/api/api-tokens/${id}`),
     onSuccess: () => {
@@ -306,7 +290,7 @@ export function ApiSettingsPage() {
       <Card className="p-5">
         <h2 className="text-lg font-semibold">Connect an AI agent</h2>
         <p className="mt-1 text-foreground/80">
-          Agents use the same permissions as their token. Point any MCP client (Claude, Cursor, Codex) at <code className="rounded bg-muted px-1 font-mono text-sm">{origin}/mcp</code>.
+          An agent can do what its token allows, and no more. Point any MCP client (Claude, Cursor, Codex) at <code className="rounded bg-muted px-1 font-mono text-sm">{origin}/mcp</code>.
         </p>
         <div className="mt-4 grid gap-3">
           <CodeBlock title="MCP config" code={setup.config} />
@@ -316,31 +300,7 @@ export function ApiSettingsPage() {
 
       <Card className="p-5">
         <h2 className="text-lg font-semibold">Create a token</h2>
-        <form
-          className="mt-4 flex flex-wrap items-end gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            create.mutate();
-          }}
-        >
-          <Field label="Name" className="min-w-56 flex-1" error={fieldError(create.error, "name")}>
-            {(props) => <Input {...props} placeholder="Claude on my laptop" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />}
-          </Field>
-          <Field label="Access">
-            {(props) => (
-              <Select {...props} value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value as Role })}>
-                {ROLES.filter((role) => role === "member" || role === me.role || (me.role === "owner" && role === "admin")).map((role) => (
-                  <option key={role} value={role}>
-                    {role}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Button type="submit" variant="default" icon={<KeyRound />} loading={create.isPending}>
-            Create token
-          </Button>
-        </form>
+        <TokenForm onCreated={setCreated} />
         {created ? (
           <div className="mt-4 rounded-md border border-warning/40 bg-warning/10 p-3">
             <p className="text-sm font-medium text-warning">Copy this token now. It will not be shown again. The config and the command above include it.</p>
@@ -357,27 +317,40 @@ export function ApiSettingsPage() {
           <thead>
             <tr>
               <Th>Token</Th>
-              <Th>Access</Th>
-              <Th>Last used</Th>
+              <Th className="hidden md:table-cell">Access</Th>
+              <Th className="hidden md:table-cell">Expires</Th>
+              <Th className="hidden md:table-cell">Last used</Th>
               <Th />
             </tr>
           </thead>
           <tbody>
-            {tokens.data.items.map((token) => (
-              <Tr key={token.id}>
-                <Td>
-                  <p className="font-medium">{token.name}</p>
-                  <p className="font-mono text-xs text-muted-foreground">{token.prefix}…</p>
-                </Td>
-                <Td>{token.role}</Td>
-                <Td>{format.relative(token.lastUsedAt)}</Td>
-                <Td align="right">
-                  <Button size="sm" variant="ghost" onClick={() => setRevoking(token)}>
-                    Revoke
-                  </Button>
-                </Td>
-              </Tr>
-            ))}
+            {tokens.data.items.map((token) => {
+              const access = [token.role, ...describeScope(token, info?.modules ?? [])].join(" · ");
+              const expired = Boolean(token.expiresAt && token.expiresAt <= new Date().toISOString());
+              const expires = expired ? <Badge tone="danger">Expired</Badge> : token.expiresAt ? format.date(token.expiresAt) : "Never";
+              return (
+                <Tr key={token.id}>
+                  <Td className="wrap-anywhere">
+                    <p className="font-medium">{token.name}</p>
+                    <p className="font-mono text-xs text-muted-foreground">{token.prefix}…</p>
+                    <div className="mt-1 grid justify-items-start gap-0.5 text-xs text-muted-foreground md:hidden">
+                      <p>{access}</p>
+                      <p>
+                        {expired ? expires : <>Expires: {expires}</>} · {token.lastUsedAt ? `used ${format.relative(token.lastUsedAt)}` : "not used yet"}
+                      </p>
+                    </div>
+                  </Td>
+                  <Td className="hidden md:table-cell">{access}</Td>
+                  <Td className="hidden whitespace-nowrap md:table-cell">{expires}</Td>
+                  <Td className="hidden whitespace-nowrap md:table-cell">{format.relative(token.lastUsedAt)}</Td>
+                  <Td align="right">
+                    <Button size="sm" variant="ghost" onClick={() => setRevoking(token)}>
+                      Revoke
+                    </Button>
+                  </Td>
+                </Tr>
+              );
+            })}
           </tbody>
         </Table>
       ) : tokens.isSuccess ? (

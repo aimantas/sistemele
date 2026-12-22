@@ -106,5 +106,6 @@ when the client sends `Accept: text/markdown`. See [seo.md](seo.md).
 
 Sessions are random 256-bit tokens stored hashed; cookies are HttpOnly,
 SameSite=Lax and `__Host-` prefixed on HTTPS. Cookie-authenticated writes must
-come from the app origin. API tokens are hashed, scoped to a role no higher
-than their owner's, and revocable. See [security.md](security.md).
+come from the app origin. API tokens are hashed, revocable, and limited to
+a role no higher than their owner's, to read or write, to chosen modules and to
+a date. See [security.md](security.md).

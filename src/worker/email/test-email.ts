@@ -1,5 +1,6 @@
 import { EMAIL_STATES, type TestEmailResult } from "@/shared/email";
 import type { ModuleContext } from "@/modules/types.server";
+import { requireEveryModule } from "../auth/token-scope";
 import { appOrigin, isDevelopment, type Env } from "../env";
 import type { Db } from "../lib/db";
 import { enforceRateLimit } from "../lib/rate-limit";
@@ -9,6 +10,7 @@ import { emailSetup, type EmailResult } from "./send";
 /** Sends the signed-in person a real email and says in plain words what the provider answered. */
 export async function sendTestEmail(ctx: ModuleContext): Promise<TestEmailResult> {
   const user = ctx.requireRole("admin");
+  requireEveryModule(user);
   await enforceRateLimit(ctx.db, `email:test:${user.id}`, 5, 600);
 
   const { state, text } = emailSetup(ctx.env);

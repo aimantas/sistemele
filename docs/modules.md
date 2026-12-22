@@ -64,7 +64,7 @@ and `client.ts`, and enables it in `sistemele.config.ts`. Then:
 | Field | Mounted at / used by |
 | --- | --- |
 | `requires` | Startup check; also allows importing that module's `shared/` and `client/`. |
-| `api` | `/api/<id>/*`, signed-in users and API tokens. |
+| `api` | `/api/<id>/*`, signed-in users and API tokens. A token's limits (read only, modules, expiry) are checked before your route runs, and the same goes for `tools`. |
 | `publicApi` | `/api/public/<id>/*`, anonymous. Validate, rate-limit, never leak other records. |
 | `site` | Public SSR routes at `/`. |
 | `siteLinks` | Fixed header links on the public site. |

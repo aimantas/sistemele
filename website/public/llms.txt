@@ -59,7 +59,7 @@ Agents must ask a person before any remote command (`--remote`, `wrangler deploy
 
 ## For AI agents at runtime
 
-- MCP endpoint at `/mcp` on every installation (Streamable HTTP, JSON-RPC). Authenticate with `Authorization: Bearer <API token>` from Settings → API & agents; the token's role (owner, admin or member) limits which tools it can call.
+- MCP endpoint at `/mcp` on every installation (Streamable HTTP, JSON-RPC). Authenticate with `Authorization: Bearer <API token>` from Settings → API & agents; the token's role (owner, admin or member), access (read only or read and write), modules and expiry limit which tools it can call.
 - Each installation publishes `/llms.txt`, and its public pages answer `Accept: text/markdown`.
 
 ## Built in
