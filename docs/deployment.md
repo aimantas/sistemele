@@ -22,9 +22,13 @@ owner on first sign-in) and `RESEND_API_KEY` — and deploys with Workers Builds
 The `deploy` script applies D1 migrations before every deploy, and every push
 to the copy redeploys.
 
-After the first deploy: open `<your Worker URL>/app/login`, sign in, and fill in
-Settings → Business. Until you verify a domain in Resend, `EMAIL_FROM` uses
-Resend's test sender, which only delivers to your Resend account's email.
+After the first deploy: open `<your Worker URL>/app/login`. If `ADMIN_EMAILS` or
+`RESEND_API_KEY` is missing, the page names it (so does `/health`). Add it as a
+secret in the Worker's Settings → Variables and Secrets; the next deploy removes
+a plain-text variable that is set only there. Sign in and follow the
+**Getting started** card on the dashboard. Until you verify a domain in Resend,
+`EMAIL_FROM` uses Resend's test sender, which only delivers to your Resend
+account's email, so use that address in `ADMIN_EMAILS`.
 
 ## First deploy from a terminal
 
@@ -54,7 +58,7 @@ npx wrangler login
    ```
 
 4. **Deploy**: `npm run deploy` (builds the client and Worker, applies D1 migrations, then `wrangler deploy`).
-5. **Sign in** at `<your Worker URL>/app/login` with an `ADMIN_EMAILS` address. Fill in Settings → Business (legal name, VAT code, IBAN) before issuing invoices.
+5. **Sign in** at `<your Worker URL>/app/login` with an `ADMIN_EMAILS` address, then follow the **Getting started** card: company and invoice details, email from your own domain, first records, an agent's first call. No sign-in email? `npx wrangler tail` shows the reason in one line when you ask again (`[email:auth.sign_in_link] not sent: …`).
 
 ## Anti-spam check on the contact form
 
@@ -161,8 +165,8 @@ npx wrangler d1 export sistemele --remote --output backup.sql   # store it somew
 ## Checklist before going live
 
 - [ ] `APP_ENV=production` and `EMAIL_FROM` set; `APP_URL` empty or your domain; secrets `ADMIN_EMAILS` and `RESEND_API_KEY` set.
-- [ ] Resend domain verified (SPF, DKIM) and `RESEND_API_KEY` set; test a sign-in email.
-- [ ] Settings → Business complete (legal name, codes, address, IBAN).
+- [ ] Resend domain verified (SPF, DKIM); Settings → Email says Ready and **Send a test email to me** arrives.
+- [ ] Settings → Company complete (legal name, codes, address, IBAN, and the email that gets website requests).
 - [ ] `src/worker/site/content.ts` rewritten for the business; privacy page checked.
 - [ ] A test message sent from `/contact` and seen in Leads. If the form gets spam, both Turnstile keys set.
 - [ ] Custom domain attached and `APP_URL` updated.

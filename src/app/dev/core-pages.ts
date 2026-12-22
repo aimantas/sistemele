@@ -12,14 +12,15 @@ export const coreDevPages: DevPage[] = [
       { path: "src/app/dashboard/WidgetFallback.tsx", note: "What a card shows while loading and when it fails" },
       { path: "src/app/dashboard/templates.ts", note: "Starting layouts" },
       { path: "src/app/dashboard/registry.ts", note: "Widget registry: core and module widgets" },
+      { path: "src/app/lib/setup.ts", note: "Steps of the Getting started card" },
       { path: "docs/dashboard.md", note: "Recipes and prompts for widgets and metrics" },
     ],
-    tools: ["core_metrics"],
+    tools: ["core_metrics", "core_setup_status"],
     prompts: [
       "Add a dashboard widget that shows revenue per month for the last 12 months as a bar chart, from issued invoices, with loading and empty states.",
       "Add a KPI metric “Average deal value” (money) to the CRM module so it appears in Customize → Add card.",
       "Add a dashboard template for a sales lead with leads, pipeline, open tasks and quotes awaiting an answer.",
-      "Make the Getting started card disappear for good once every step is done.",
+      "Add a step “Connect your own domain” to the Getting started card, done when APP_URL is an https address outside workers.dev.",
     ],
   },
   {
@@ -89,14 +90,16 @@ export const coreDevPages: DevPage[] = [
   {
     path: "settings/email",
     title: "Settings: email",
-    summary: "Resend status and the log of every email the system sent.",
+    summary: "Whether email reaches people, a test email to yourself and the log of every attempt.",
     files: [
-      { path: "src/app/pages/SettingsPages.tsx", note: "Email status and log" },
-      { path: "src/worker/email/", note: "renderEmail layout and sendEmail (Resend)" },
+      { path: "src/app/pages/SettingsPages.tsx", note: "Email state, test button and log" },
+      { path: "src/shared/email.ts", note: "The three states and their words" },
+      { path: "src/worker/email/", note: "renderEmail layout, sendEmail (Resend), notifyStaff, sendTestEmail" },
       { path: "docs/email.md", note: "Setup and templates" },
     ],
+    tools: ["core_send_test_email", "core_setup_status"],
     prompts: [
-      "Add a “Send a test email” button that sends the layout to the signed-in person.",
+      "Add a “Send again” button to failed emails in the log, for owners and admins, rate limited and audited.",
       "Let owners edit the footer text used in every email.",
     ],
   },

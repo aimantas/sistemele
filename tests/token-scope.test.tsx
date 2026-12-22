@@ -126,7 +126,8 @@ describe("a token for chosen modules", () => {
     expect(await modulesFound({ token })).toEqual(new Set(["crm"]));
     const { available } = await json<{ available: Array<{ key: string }> }>(await t.request("/api/metrics", { token }));
     expect(new Set(available.map((metric) => metric.key.split(".")[0]))).toEqual(new Set(["crm", "catalog"]));
-    for (const path of ["/api/audit", "/api/email-log", "/api/events"]) expect((await t.request(path, { token })).status, path).toBe(403);
+    for (const path of ["/api/audit", "/api/email-log", "/api/events", "/api/setup"]) expect((await t.request(path, { token })).status, path).toBe(403);
+    expect((await t.request("/api/settings/email/test", { method: "POST", token, json: {} })).status).toBe(403);
     expect((await call(token, "core_list_event_deliveries")).structuredContent).toMatchObject({ error: { code: "forbidden" } });
   });
 

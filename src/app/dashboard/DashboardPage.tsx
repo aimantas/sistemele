@@ -18,8 +18,10 @@ import { GripVertical, LayoutTemplate, Maximize2, Minimize2, Plus, RotateCcw, Se
 import { Component, Suspense, useMemo, useState, type ReactNode } from "react";
 import type { DashboardLayout, DashboardWidgetInstance, WidgetSize } from "@/shared/api";
 import { roleAtLeast } from "@/shared/auth";
+import type { WidgetDefinition } from "@/modules/types.client";
 import { api } from "../lib/api";
-import { useUser } from "../lib/session";
+import { useCan, useUser } from "../lib/session";
+import { setupFinished, useSetup } from "../lib/setup";
 import { Button, ConfirmDialog, Dialog, IconButton, PageHeader, Spinner, Textarea, useToast } from "../ui";
 import { useMetrics } from "./core-widgets";
 import { findWidget, moduleIds, widgetRegistry, widgetTypes } from "./registry";
@@ -43,12 +45,21 @@ function useLayout(available: AvailableCards) {
   return { saved, layout: saved.data?.layout ?? fallback };
 }
 
+/** Which widgets this person can have now. A setup card needs an unfinished setup; when that cannot be checked, the card says so. The other cards never wait for the answer. */
+function useOfferedWidgets(): (widget: WidgetDefinition) => boolean {
+  const user = useUser();
+  const setup = useSetup(useCan("admin"));
+  const unfinished = setup.data ? !setupFinished(setup.data) : setup.isFetched;
+  return (widget) => roleAtLeast(user.role, widget.minRole ?? "member") && (!widget.setup || unfinished);
+}
+
 export default function DashboardPage() {
   const user = useUser();
   const toast = useToast();
   const queryClient = useQueryClient();
   const available = useAvailableCards();
   const { saved, layout } = useLayout(available);
+  const offered = useOfferedWidgets();
   const [draft, setDraft] = useState<DashboardLayout | null>(null);
   const [adding, setAdding] = useState(false);
   const [choosingTemplate, setChoosingTemplate] = useState(false);
@@ -59,11 +70,11 @@ export default function DashboardPage() {
   const current = draft ?? layout;
 
   const save = useMutation({
-    mutationFn: (next: DashboardLayout) => api.put<{ layout: DashboardLayout }>("/api/dashboard/layout", next),
-    onSuccess: (data) => {
+    mutationFn: ({ next }: { next: DashboardLayout; message: string }) => api.put<{ layout: DashboardLayout }>("/api/dashboard/layout", next),
+    onSuccess: (data, { message }) => {
       queryClient.setQueryData(["dashboard-layout"], data);
       setDraft(null);
-      toast("Dashboard saved");
+      toast(message);
     },
     onError: () => toast("Could not save the dashboard. Try again.", "danger"),
   });
@@ -86,9 +97,10 @@ export default function DashboardPage() {
 
   const visible = current.widgets.filter((widget) => {
     const definition = findWidget(widget.type);
-    return definition && roleAtLeast(user.role, definition.minRole ?? "member");
+    return definition && offered(definition);
   });
-  const update = (widgets: DashboardWidgetInstance[]) => setDraft({ version: 1, widgets });
+  const update = (next: DashboardWidgetInstance[]) => setDraft({ version: 1, widgets: next });
+  const without = (id: string) => current.widgets.filter((item) => item.id !== id);
 
   const onDragStart = (event: DragStartEvent) => setActiveId(String(event.active.id));
   const onDragEnd = (event: DragEndEvent) => {
@@ -123,7 +135,7 @@ export default function DashboardPage() {
               <Button variant="ghost" onClick={() => setDraft(null)}>
                 Cancel
               </Button>
-              <Button variant="default" onClick={() => save.mutate(draft)} loading={save.isPending}>
+              <Button variant="default" onClick={() => save.mutate({ next: draft, message: "Dashboard saved" })} loading={save.isPending}>
                 Save layout
               </Button>
             </>
@@ -154,7 +166,9 @@ export default function DashboardPage() {
                   widget={widget}
                   editing={editing}
                   onResize={(size) => update(current.widgets.map((item) => (item.id === widget.id ? { ...item, size } : item)))}
-                  onRemove={() => update(current.widgets.filter((item) => item.id !== widget.id))}
+                  onRemove={() => update(without(widget.id))}
+                  // Like Customize: not before the saved layout is here.
+                  onHide={saved.data ? () => save.mutate({ next: { version: 1, widgets: without(widget.id) }, message: "Card hidden. Customize → Add card brings it back." }) : undefined}
                   onEdit={widget.type === "core.note" ? () => setEditingNote(widget) : undefined}
                 />
               ))}
@@ -176,6 +190,7 @@ export default function DashboardPage() {
 
       <AddWidgetDialog
         open={adding}
+        offered={offered}
         onClose={() => setAdding(false)}
         onAdd={(widget) => {
           update([...(draft ?? layout).widgets, widget]);
@@ -224,7 +239,7 @@ export default function DashboardPage() {
   );
 }
 
-function SortableWidget(props: { widget: DashboardWidgetInstance; editing: boolean; onResize: (size: WidgetSize) => void; onRemove: () => void; onEdit?: () => void }) {
+function SortableWidget(props: { widget: DashboardWidgetInstance; editing: boolean; onResize: (size: WidgetSize) => void; onRemove: () => void; onHide?: () => void; onEdit?: () => void }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: props.widget.id, disabled: !props.editing });
   return (
     <div
@@ -245,6 +260,7 @@ function WidgetCard({
   handle,
   onResize,
   onRemove,
+  onHide,
   onEdit,
 }: {
   widget: DashboardWidgetInstance;
@@ -253,6 +269,7 @@ function WidgetCard({
   handle?: Record<string, unknown> & { ref?: (element: HTMLElement | null) => void };
   onResize?: (size: WidgetSize) => void;
   onRemove?: () => void;
+  onHide?: () => void;
   onEdit?: () => void;
 }) {
   const definition = findWidget(widget.type);
@@ -289,6 +306,11 @@ function WidgetCard({
             </IconButton>
           </div>
         ) : null}
+        {definition.setup && onHide && !editing ? (
+          <Button variant="ghost" size="sm" className="-mr-2 text-muted-foreground" aria-label={`Hide ${definition.title}`} onClick={onHide}>
+            Hide
+          </Button>
+        ) : null}
       </header>
       <div className={clsx("min-h-0 flex-1 overflow-auto p-4", editing && "pointer-events-none select-none")}>
         <WidgetBoundary retry={editing ? undefined : () => window.location.reload()}>
@@ -316,11 +338,10 @@ class WidgetBoundary extends Component<{ retry?: () => void; children: ReactNode
   }
 }
 
-function AddWidgetDialog({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (widget: DashboardWidgetInstance) => void }) {
-  const user = useUser();
+function AddWidgetDialog({ open, offered, onClose, onAdd }: { open: boolean; offered: (widget: WidgetDefinition) => boolean; onClose: () => void; onAdd: (widget: DashboardWidgetInstance) => void }) {
   const metrics = useMetrics();
   const add = (type: string, size: WidgetSize, config?: Record<string, unknown>) => onAdd({ id: crypto.randomUUID().slice(0, 8), type, size, config });
-  const widgets = widgetRegistry.filter((widget) => widget.type !== "core.metric" && roleAtLeast(user.role, widget.minRole ?? "member"));
+  const widgets = widgetRegistry.filter((widget) => widget.type !== "core.metric" && offered(widget));
   return (
     <Dialog open={open} onClose={onClose} title="Add a card" size="lg">
       <h3 className="mb-2 text-sm font-semibold text-muted-foreground uppercase">Numbers</h3>

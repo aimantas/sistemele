@@ -23,9 +23,11 @@ change, a new field or a new screen on an existing module.
 | A sales process | CRM pipeline stages (Pipeline → Stages), not a new status column |
 | Prices, VAT, totals | `src/shared/money.ts`, `src/shared/lines.ts` |
 | Documents with numbers | `gapFreeNumberStatements` (`src/worker/lib/sequences.ts`) |
+| Document lines with a product | `assertProducts` (`src/worker/lib/products.ts`): an unknown product is a 422 on its line |
 | Products, services, stock | Catalog module and its stock ledger |
 | Text pages, blog posts | Content module (no code: Website → Pages/Posts or the `content_*` tools) |
-| Email | `renderEmail` + `ctx.sendEmail` (`docs/email.md`) |
+| Email | `renderEmail` + `ctx.sendEmail` to a customer, `notifyStaff` to tell staff (`docs/email.md`) |
+| First steps of a new installation | `setup` and `setupSteps` in the module; they appear in the Getting started card (`docs/dashboard.md`) |
 | Dashboard numbers | A metric in the module's `metrics`; it appears in Customize → Add card |
 | Search | The module's `search()` hook (Ctrl/Cmd+K) |
 | Public pages, SEO | `renderPage` with unique meta, sitemap entry (`docs/seo.md`) |

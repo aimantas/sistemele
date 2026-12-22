@@ -2,7 +2,7 @@
  * Default public website copy. Until a page with the address "home" is
  * published in Website → Pages, "/" shows the starter home with a get-started
  * guide (./starter-home.tsx); the published page then becomes the home page.
- * Business name, address and contacts come from Settings → Business.
+ * Business name, address and contacts come from Settings → Company.
  * Keep claims specific and true: no invented reviews, prices, reply times or guarantees.
  */
 export const siteContent = {

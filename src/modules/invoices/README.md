@@ -56,6 +56,10 @@ Rules the service enforces (`server/service.ts`):
 | DELETE | `/:id/payments/:paymentId` | admin | |
 | POST | `/:id/void` | admin | `{ reason }` |
 
+A line whose `productId` is not in the catalog is a `422` with the issue on
+`lines.N.productId` (`assertProducts` in `src/worker/lib/products.ts`, shared
+with quotes).
+
 Every write is audited (`invoice.created`, `.updated`, `.deleted`, `.issued`,
 `.sent`, `.payment_recorded`, `.paid`, `.payment_deleted`, `.voided`).
 
@@ -79,6 +83,8 @@ writes the timeline, catalog moves stock.
 - Metrics: `invoices.revenue_30d` (issued + paid dated in the last 30 days),
   `invoices.outstanding` (owed on issued), `invoices.overdue_amount`.
 - Widget: `invoices.overdue` (number, contact, days overdue, amount due).
+- Setup step: `invoices.details`, done when Settings → Company has the legal
+  name, address and IBAN that are printed on invoices.
 - Search: invoice number and contact name → `/app/invoices/:id`.
 - MCP tools: `invoices_list`, `invoices_get`, `invoices_create_draft`,
   `invoices_create_from_quote`, `invoices_issue`, `invoices_send`,

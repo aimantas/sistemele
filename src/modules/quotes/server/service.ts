@@ -6,10 +6,13 @@ import { priceLines, type Line, type PartySnapshot } from "@/shared/lines";
 import { formatMoney, vatByRate } from "@/shared/money";
 import type { ModuleContext } from "@/modules/types.server";
 import { renderEmail } from "@/worker/email/layout";
+import { EMAIL_CAP_REASON, emailFailure } from "@/worker/email/send";
+import { notifyStaff } from "@/worker/email/staff";
 import { appOrigin } from "@/worker/env";
 import { randomToken, sha256Hex } from "@/worker/lib/crypto";
 import { likePattern, type SqlValue } from "@/worker/lib/db";
-import { AppError, conflict, notFound } from "@/worker/lib/errors";
+import { AppError, conflict, notFound, tooManyRequests } from "@/worker/lib/errors";
+import { assertProducts } from "@/worker/lib/products";
 import { nextDocumentNumber } from "@/worker/lib/sequences";
 import {
   effectiveQuoteStatus,
@@ -62,6 +65,8 @@ interface ContactRow {
 }
 
 const invalid = (issues: Record<string, string>, message = "Check the highlighted fields.") => new AppError(422, "validation_failed", message, issues);
+const changedMeanwhile = () => conflict("This quote changed in the meantime. Check the current version, then try again.");
+const notEditable = () => conflict("Only draft quotes can be edited. Revise the quote to return it to draft first.");
 
 export function today(ctx: ModuleContext): string {
   return todayDate(ctx.timezone);
@@ -185,9 +190,11 @@ function buyerParty(contact: ContactRow): PartySnapshot {
   };
 }
 
-async function requireStored(ctx: ModuleContext, id: string): Promise<{ id: string; number: string; status: string; validUntil: string; contactId: string; dealId: string | null; totalCents: number }> {
-  const row = await ctx.db.first<{ id: string; number: string; status: string; validUntil: string; contactId: string; dealId: string | null; totalCents: number }>(
-    "SELECT id, number, status, valid_until AS validUntil, contact_id AS contactId, deal_id AS dealId, total_cents AS totalCents FROM quotes WHERE id = ?",
+type StoredQuote = Pick<Quote, "id" | "number" | "validUntil" | "contactId" | "dealId" | "totalCents" | "updatedAt"> & { status: string };
+
+async function requireStored(ctx: ModuleContext, id: string): Promise<StoredQuote> {
+  const row = await ctx.db.first<StoredQuote>(
+    "SELECT id, number, status, valid_until AS validUntil, contact_id AS contactId, deal_id AS dealId, total_cents AS totalCents, updated_at AS updatedAt FROM quotes WHERE id = ?",
     [id],
   );
   if (!row) throw notFound("Quote");
@@ -214,13 +221,19 @@ function withDefaultVat(lines: Array<Omit<Line, "vatRateBps"> & { vatRateBps?: n
   return lines.map((line) => ({ ...line, vatRateBps: line.vatRateBps ?? vatRateBps }));
 }
 
-function lineStatements(ctx: ModuleContext, quoteId: string, lines: Line[]): D1PreparedStatement[] {
+/**
+ * True while the quote is still the draft that was read. Params: its id and
+ * the `updated_at` that was read (null for a quote inserted in the same batch).
+ */
+const SAME_DRAFT = "EXISTS (SELECT 1 FROM quotes WHERE id = ? AND status = 'draft' AND updated_at = COALESCE(?, updated_at))";
+
+function lineStatements(ctx: ModuleContext, quoteId: string, lines: Line[], updatedAt: string | null): D1PreparedStatement[] {
   const { lines: priced } = priceLines(lines);
   return priced.map((line) =>
     ctx.db.prepare(
       `INSERT INTO quote_lines (id, quote_id, position, product_id, description, quantity, unit, unit_price_cents, vat_rate_bps, discount_bps, subtotal_cents)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [newId("ql"), quoteId, line.position, line.productId, line.description, line.quantity, line.unit, line.unitPriceCents, line.vatRateBps, line.discountBps, line.subtotalCents],
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${SAME_DRAFT}`,
+      [newId("ql"), quoteId, line.position, line.productId, line.description, line.quantity, line.unit, line.unitPriceCents, line.vatRateBps, line.discountBps, line.subtotalCents, quoteId, updatedAt],
     ),
   );
 }
@@ -236,6 +249,7 @@ export async function createQuote(ctx: ModuleContext, raw: QuoteInput): Promise<
   const issueDate = input.issueDate ?? today(ctx);
   const validUntil = input.validUntil ?? addDays(issueDate, QUOTE_VALIDITY_DAYS);
   checkDates(issueDate, validUntil);
+  await assertProducts(ctx.db, input.lines);
 
   const lines = withDefaultVat(input.lines, business.defaultVatRateBps);
   const { totals } = priceLines(lines);
@@ -247,7 +261,7 @@ export async function createQuote(ctx: ModuleContext, raw: QuoteInput): Promise<
        VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, number, input.contactId, dealId, issueDate, validUntil, business.currency, totals.subtotalCents, totals.vatCents, totals.totalCents, input.notes, input.terms, user.id],
     ),
-    ...lineStatements(ctx, id, lines),
+    ...lineStatements(ctx, id, lines, null),
   ]);
   await ctx.audit({ action: "quote.created", entityType: "quote", entityId: id, summary: `Created quote ${number}` });
   return loadDetail(ctx, id);
@@ -255,13 +269,14 @@ export async function createQuote(ctx: ModuleContext, raw: QuoteInput): Promise<
 
 export async function updateQuote(ctx: ModuleContext, id: string, raw: QuotePatch): Promise<QuoteDetail> {
   ctx.requireRole("member");
-  const patch = quotePatchSchema.parse(raw);
-  const before = await ctx.db.first<{ number: string; status: string; contactId: string; dealId: string | null; issueDate: string; validUntil: string }>(
-    "SELECT number, status, contact_id AS contactId, deal_id AS dealId, issue_date AS issueDate, valid_until AS validUntil FROM quotes WHERE id = ?",
+  const { updatedAt: read, ...patch } = quotePatchSchema.parse(raw);
+  const before = await ctx.db.first<{ number: string; status: string; contactId: string; dealId: string | null; issueDate: string; validUntil: string; updatedAt: string }>(
+    "SELECT number, status, contact_id AS contactId, deal_id AS dealId, issue_date AS issueDate, valid_until AS validUntil, updated_at AS updatedAt FROM quotes WHERE id = ?",
     [id],
   );
   if (!before) throw notFound("Quote");
-  if (before.status !== "draft") throw conflict("Only draft quotes can be edited. Revise the quote to return it to draft first.");
+  if (before.status !== "draft") throw notEditable();
+  if (read && read !== before.updatedAt) throw changedMeanwhile();
 
   const contactId = patch.contactId ?? before.contactId;
   // A new contact without an explicit deal drops the old contact's deal.
@@ -275,22 +290,27 @@ export async function updateQuote(ctx: ModuleContext, id: string, raw: QuotePatc
   let totalsSql = "";
   const totalsParams: SqlValue[] = [];
   if (patch.lines) {
+    await assertProducts(ctx.db, patch.lines);
     const business = await ctx.business();
     const lines = withDefaultVat(patch.lines, business.defaultVatRateBps);
     const { totals } = priceLines(lines);
     totalsSql = ", subtotal_cents = ?, vat_cents = ?, total_cents = ?";
     totalsParams.push(totals.subtotalCents, totals.vatCents, totals.totalCents);
-    statements.push(ctx.db.prepare("DELETE FROM quote_lines WHERE quote_id = ?", [id]), ...lineStatements(ctx, id, lines));
+    statements.push(ctx.db.prepare(`DELETE FROM quote_lines WHERE quote_id = ? AND ${SAME_DRAFT}`, [id, id, before.updatedAt]), ...lineStatements(ctx, id, lines, before.updatedAt));
   }
-  statements.unshift(
+  // Last, because it changes the updated_at that the line statements check.
+  statements.push(
     ctx.db.prepare(
       `UPDATE quotes SET contact_id = ?, deal_id = ?, issue_date = ?, valid_until = ?, notes = COALESCE(?, notes), terms = COALESCE(?, terms)${totalsSql},
-         updated_at = ${NOW} WHERE id = ? AND status = 'draft'`,
-      [contactId, dealId, issueDate, validUntil, patch.notes ?? null, patch.terms ?? null, ...totalsParams, id],
+         updated_at = ${NOW} WHERE id = ? AND status = 'draft' AND updated_at = ?`,
+      [contactId, dealId, issueDate, validUntil, patch.notes ?? null, patch.terms ?? null, ...totalsParams, id, before.updatedAt],
     ),
   );
-  const [update] = await ctx.db.batch(statements);
-  if (!update?.meta.changes) throw conflict("Only draft quotes can be edited. Revise the quote to return it to draft first.");
+  const results = await ctx.db.batch(statements);
+  if (!results.at(-1)?.meta.changes) {
+    const { status } = await requireStored(ctx, id);
+    throw status === "draft" ? changedMeanwhile() : notEditable();
+  }
   await ctx.audit({ action: "quote.updated", entityType: "quote", entityId: id, summary: `Updated ${before.number}: ${Object.keys(patch).join(", ")}` });
   return loadDetail(ctx, id);
 }
@@ -308,28 +328,29 @@ export async function deleteQuote(ctx: ModuleContext, id: string): Promise<void>
 }
 
 /**
- * Emails the customer a private link and marks the quote sent. Sending a sent
+ * Marks the quote sent and emails the customer a private link. Sending a sent
  * quote again makes a new link; the previous one stops working.
+ *
+ * The checks, the email cap and the email text come before the write, so a
+ * send that fails there changes nothing. After the write the quote is sent,
+ * with or without its email: `email` and `summary` in the result say which.
  */
 export async function sendQuote(ctx: ModuleContext, id: string, raw: QuoteSendInput = {}): Promise<QuoteSendResult> {
   ctx.requireRole("member");
-  const { message } = quoteSendSchema.parse(raw);
+  const { message, updatedAt: read } = quoteSendSchema.parse(raw);
   const quote = await loadDetail(ctx, id);
   if (quote.status === "accepted" || quote.status === "declined") throw conflict(`This quote is already ${quote.status}. Duplicate it to make a new offer.`);
+  if (read && read !== quote.updatedAt) throw changedMeanwhile();
   if (quote.validUntil < today(ctx)) {
     const fix = quote.status === "draft" ? "Edit the valid-until date" : "Revise the quote and set a new valid-until date";
     throw invalid({ validUntil: "This date has passed." }, `This quote expired on ${quote.validUntil}. ${fix}, then send it.`);
   }
-  if (!quote.contact.email) throw new AppError(422, "contact_email_missing", `${quote.contact.name} has no email address. Add one in CRM, then send the quote.`);
-
-  const token = randomToken();
-  const result = await ctx.db.run(
-    `UPDATE quotes SET status = 'sent', public_token_hash = ?, sent_at = ${NOW}, responded_at = NULL, updated_at = ${NOW} WHERE id = ? AND status IN ('draft', 'sent')`,
-    [await sha256Hex(token), id],
-  );
-  if (!result.meta.changes) throw conflict("This quote changed while sending. Reload and try again.");
+  const to = quote.contact.email;
+  if (!to) throw new AppError(422, "contact_email_missing", `${quote.contact.name} has no email address. Add one in CRM, then send the quote.`);
+  if (await ctx.emailCapReached()) throw tooManyRequests(`${EMAIL_CAP_REASON} Nothing was sent or changed. Try again later.`);
 
   const business = await ctx.business();
+  const token = randomToken();
   const publicUrl = `${appOrigin(ctx.env)}/q/${token}`;
   const total = formatMoney(quote.totalCents, quote.currency, ctx.locale);
   const intro = message
@@ -348,18 +369,36 @@ export async function sendQuote(ctx: ModuleContext, id: string, raw: QuoteSendIn
     action: { label: "View quote", url: publicUrl },
     footer: [business.legalName || business.name, business.email, business.phone].filter(Boolean).join(" · "),
   });
-  const email = await ctx.sendEmail({
-    to: quote.contact.email,
-    replyTo: business.email || undefined,
-    subject: `Quote ${quote.number} from ${business.name}`,
-    template: "quotes.sent",
-    related: { type: "quote", id },
-    ...content,
-  });
 
-  await ctx.audit({ action: "quote.sent", entityType: "quote", entityId: id, summary: `Sent ${quote.number} to ${quote.contact.email}`, data: { emailStatus: email.status } });
+  // Only the version that was read: the email states its total.
+  const tokenHash = await sha256Hex(token);
+  const [update] = await ctx.db.batch([
+    ctx.db.prepare(
+      `UPDATE quotes SET status = 'sent', public_token_hash = ?, sent_at = ${NOW}, responded_at = NULL, updated_at = ${NOW}
+       WHERE id = ? AND status IN ('draft', 'sent') AND updated_at = ? RETURNING sent_at AS sentAt, updated_at AS updatedAt`,
+      [tokenHash, id, quote.updatedAt],
+    ),
+    ctx.auditStatement({ action: "quote.sent", entityType: "quote", entityId: id, summary: `Sent ${quote.number} to ${to}` }, { sql: "EXISTS (SELECT 1 FROM quotes WHERE public_token_hash = ?)", params: [tokenHash] }),
+  ]);
+  const stored = (update as D1Result<Pick<Quote, "sentAt" | "updatedAt">>).results[0];
+  if (!stored) throw changedMeanwhile();
+  // From here on nothing may throw: the link is in no other place. Not read again either, so a newer send cannot pass for this one.
+  const sent: QuoteDetail = { ...quote, status: "sent", respondedAt: null, ...stored };
   await ctx.emit("quote.sent", { quoteId: id, contactId: quote.contactId, dealId: quote.dealId, number: quote.number });
-  return { quote: await loadDetail(ctx, id), publicUrl, emailStatus: email.status };
+
+  const { status, reason } = await ctx
+    .sendEmail({
+      to,
+      replyTo: business.email || undefined,
+      subject: `Quote ${quote.number} from ${business.name}`,
+      template: "quotes.sent",
+      related: { type: "quote", id },
+      ...content,
+    })
+    .catch(emailFailure);
+  const summary = status === "sent" ? `Quote ${quote.number} sent to ${to}` : `Quote ${quote.number} is marked sent, but the email to ${to} was not sent. ${reason}`;
+  if (status === "failed") await ctx.audit({ action: "quote.email_failed", entityType: "quote", entityId: id, summary }).catch((error: unknown) => console.error("[quotes] failed email not audited", error));
+  return { quote: sent, publicUrl, email: { status, reason }, summary };
 }
 
 /** Back to draft for changes. The customer link stops working. */
@@ -369,10 +408,10 @@ export async function reviseQuote(ctx: ModuleContext, id: string): Promise<Quote
   if (quote.status === "draft") throw conflict("This quote is already a draft.");
   if (quote.status === "accepted" || quote.status === "declined") throw conflict(`This quote is ${quote.status} and locked. Duplicate it to make a new offer.`);
   const result = await ctx.db.run(
-    `UPDATE quotes SET status = 'draft', public_token_hash = NULL, sent_at = NULL, updated_at = ${NOW} WHERE id = ? AND status IN ('sent', 'expired')`,
-    [id],
+    `UPDATE quotes SET status = 'draft', public_token_hash = NULL, sent_at = NULL, updated_at = ${NOW} WHERE id = ? AND updated_at = ? AND status IN ('sent', 'expired')`,
+    [id, quote.updatedAt],
   );
-  if (!result.meta.changes) throw conflict("This quote changed. Reload and try again.");
+  if (!result.meta.changes) throw changedMeanwhile();
   await ctx.audit({ action: "quote.revised", entityType: "quote", entityId: id, summary: `Returned ${quote.number} to draft; the customer link no longer works` });
   return loadDetail(ctx, id);
 }
@@ -380,10 +419,11 @@ export async function reviseQuote(ctx: ModuleContext, id: string): Promise<Quote
 /** Staff override: record the customer's answer (for example given by phone). */
 export async function markQuote(ctx: ModuleContext, id: string, raw: QuoteMarkInput): Promise<QuoteDetail> {
   ctx.requireRole("member");
-  const { status } = quoteMarkSchema.parse(raw);
+  const { status, updatedAt: read } = quoteMarkSchema.parse(raw);
   const quote = await requireStored(ctx, id);
   if (quote.status === "accepted" || quote.status === "declined") throw conflict(`This quote is already ${quote.status}.`);
-  await recordAnswer(ctx, quote, status, { allowExpired: true });
+  if (read && read !== quote.updatedAt) throw changedMeanwhile();
+  if (!(await recordAnswer(ctx, quote, status, null))) throw changedMeanwhile();
   await ctx.audit({ action: `quote.${status}`, entityType: "quote", entityId: id, summary: `Marked ${quote.number} ${status}` });
   return loadDetail(ctx, id);
 }
@@ -402,28 +442,32 @@ export async function duplicateQuote(ctx: ModuleContext, id: string): Promise<Qu
 }
 
 /**
- * Sets accepted/declined once, guarded in SQL so double clicks and races
- * cannot answer twice. Emits the event other modules react to (CRM moves the
- * deal to won and writes the timeline).
+ * Sets accepted/declined once, and only on the version that was read, guarded
+ * in SQL: double clicks cannot answer twice, and an answer never lands on
+ * lines or a total that were replaced meanwhile. Emits the event other modules
+ * react to (CRM moves the deal to won and writes the timeline). Returns false
+ * when the quote changed first.
  */
 async function recordAnswer(
   ctx: ModuleContext,
-  quote: { id: string; number: string; contactId: string; dealId: string | null; totalCents: number },
+  quote: Pick<StoredQuote, "id" | "number" | "contactId" | "dealId" | "totalCents" | "updatedAt">,
   status: "accepted" | "declined",
-  options: { allowExpired: boolean },
-): Promise<void> {
+  /** Hash of the customer's link, or null when staff record the answer (also on a draft or an expired quote). */
+  tokenHash: string | null,
+): Promise<boolean> {
   const result = await ctx.db.run(
-    options.allowExpired
-      ? `UPDATE quotes SET status = ?, responded_at = ${NOW}, updated_at = ${NOW} WHERE id = ? AND status IN ('draft', 'sent', 'expired')`
-      : `UPDATE quotes SET status = ?, responded_at = ${NOW}, updated_at = ${NOW} WHERE id = ? AND status = 'sent' AND valid_until >= ?`,
-    options.allowExpired ? [status, quote.id] : [status, quote.id, today(ctx)],
+    tokenHash === null
+      ? `UPDATE quotes SET status = ?, responded_at = ${NOW}, updated_at = ${NOW} WHERE id = ? AND updated_at = ? AND status IN ('draft', 'sent', 'expired')`
+      : `UPDATE quotes SET status = ?, responded_at = ${NOW}, updated_at = ${NOW} WHERE id = ? AND updated_at = ? AND public_token_hash = ? AND status = 'sent' AND valid_until >= ?`,
+    tokenHash === null ? [status, quote.id, quote.updatedAt] : [status, quote.id, quote.updatedAt, tokenHash, today(ctx)],
   );
-  if (!result.meta.changes) throw conflict("This quote can no longer be answered.");
+  if (!result.meta.changes) return false;
   if (status === "accepted") {
     await ctx.emit("quote.accepted", { quoteId: quote.id, contactId: quote.contactId, dealId: quote.dealId, number: quote.number, totalCents: quote.totalCents });
   } else {
     await ctx.emit("quote.declined", { quoteId: quote.id, contactId: quote.contactId, dealId: quote.dealId, number: quote.number });
   }
+  return true;
 }
 
 // Public (customer) side
@@ -452,40 +496,35 @@ export async function answerByToken(ctx: ModuleContext, token: string, status: "
   if (quote.status === "expired") throw conflict(`This quote expired on ${quote.validUntil}. Ask for an updated quote.`);
   if (quote.status !== "sent") throw conflict(`This quote is already ${quote.status}.`);
 
-  await recordAnswer(ctx, quote, status, { allowExpired: false });
+  if (!(await recordAnswer(ctx, quote, status, await sha256Hex(token)))) {
+    const now = await findQuoteByToken(ctx, token);
+    if (!now) throw notFound("Quote");
+    if (now.status === status) return { outcome: "unchanged", quote: now };
+    throw changedMeanwhile();
+  }
   await ctx.audit({ action: `quote.${status}`, entityType: "quote", entityId: quote.id, summary: `${quote.contactName} ${status} ${quote.number} online` });
 
-  const business = await ctx.business();
-  if (business.email) {
-    const total = formatMoney(quote.totalCents, quote.currency, ctx.locale);
-    const verb = status === "accepted" ? "accepted" : "declined";
-    const content = renderEmail({
-      preheader: `${quote.contactName} ${verb} quote ${quote.number} (${total}).`,
-      heading: `Quote ${quote.number} ${verb}`,
-      paragraphs: [
-        status === "accepted"
-          ? `${quote.contactName} accepted the quote online. Confirm the order and plan the next step.`
-          : `${quote.contactName} declined the quote online. Follow up to learn why, or duplicate it with a new offer.`,
-      ],
-      facts: [
-        ["Customer", quote.contactName],
-        ["Quote", quote.number],
-        ["Total", total],
-      ],
-      action: { label: "Open the quote", url: `${appOrigin(ctx.env)}/app/quotes/${quote.id}` },
-      footer: `${ctx.env.APP_NAME} · ${appOrigin(ctx.env)}`,
-    });
-    ctx.waitUntil(
-      ctx.sendEmail({
-        to: business.email,
-        replyTo: quote.contact.email || undefined,
-        subject: `${quote.contactName} ${verb} quote ${quote.number}`,
-        template: `quotes.${verb}`,
-        related: { type: "quote", id: quote.id },
-        ...content,
-      }),
-    );
-  }
+  const total = formatMoney(quote.totalCents, quote.currency, ctx.locale);
+  const verb = status === "accepted" ? "accepted" : "declined";
+  notifyStaff(ctx, {
+    subject: `${quote.contactName} ${verb} quote ${quote.number}`,
+    template: `quotes.${verb}`,
+    related: { type: "quote", id: quote.id },
+    replyTo: quote.contact.email || undefined,
+    preheader: `${quote.contactName} ${verb} quote ${quote.number} (${total}).`,
+    heading: `Quote ${quote.number} ${verb}`,
+    paragraphs: [
+      status === "accepted"
+        ? `${quote.contactName} accepted the quote online. Confirm the order and plan the next step.`
+        : `${quote.contactName} declined the quote online. Follow up to learn why, or duplicate it with a new offer.`,
+    ],
+    facts: [
+      ["Customer", quote.contactName],
+      ["Quote", quote.number],
+      ["Total", total],
+    ],
+    action: { label: "Open the quote", url: `${appOrigin(ctx.env)}/app/quotes/${quote.id}` },
+  });
   return { outcome: "recorded", quote: await loadDetail(ctx, quote.id) };
 }
 

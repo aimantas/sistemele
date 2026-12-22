@@ -4,9 +4,10 @@ import type { z } from "zod";
 import type { SearchResult } from "@/shared/api";
 import type { Role, SessionUser } from "@/shared/auth";
 import type { BusinessProfile } from "@/shared/business";
-import type { OutgoingEmail, EmailStatus } from "@/worker/email/send";
+import type { SetupStatus } from "@/shared/setup";
+import type { EmailResult, OutgoingEmail } from "@/worker/email/send";
 import type { AppEnv, Env } from "@/worker/env";
-import type { Db } from "@/worker/lib/db";
+import type { Db, SqlValue } from "@/worker/lib/db";
 import type { EventName, SistemeleEvents } from "./events";
 
 export interface AuditEntry {
@@ -33,9 +34,21 @@ export interface ModuleContext {
   /** Throws 401/403 unless the acting user has at least this role. Returns the user. */
   requireRole(minimum: Role): SessionUser;
   audit(entry: AuditEntry): Promise<void>;
+  /**
+   * The same entry as a statement for `db.batch`, so a change and its audit row
+   * are saved together or not at all. `onlyIf` is a SQL condition that is true
+   * only when the change in the same batch took effect.
+   */
+  auditStatement(entry: AuditEntry, onlyIf?: { sql: string; params: SqlValue[] }): D1PreparedStatement;
   emit<E extends EventName>(event: E, payload: SistemeleEvents[E]): Promise<void>;
   business(): Promise<BusinessProfile>;
-  sendEmail(email: OutgoingEmail): Promise<{ status: EmailStatus; id: string }>;
+  /** True when this person's hourly email cap is used up. Ask before a write that ends in an email. */
+  emailCapReached(): Promise<boolean>;
+  /**
+   * To a customer or one person. To tell staff about something, use notifyStaff (@/worker/email/staff).
+   * Throws 429 at that cap. After a write, add `.catch(emailFailure)` (src/worker/email/send.ts).
+   */
+  sendEmail(email: OutgoingEmail): Promise<EmailResult>;
   /** Run work after the response is sent (Cloudflare `waitUntil`). */
   waitUntil(promise: Promise<unknown>): void;
 }
@@ -141,4 +154,9 @@ export interface ServerModule {
   sitemap?(ctx: ModuleContext): Promise<SitemapEntry[]>;
   /** Hero text and sections for the public home page. Read on each home page view; keep it to a query or two. */
   home?(ctx: ModuleContext): Promise<HomeContribution>;
+  /**
+   * Steps of the setup checklist (the dashboard's Getting started card): is the result there yet, such as a first
+   * product? One fast query each. `setupSteps` in the client module holds the title and link, by the same id.
+   */
+  setup?(ctx: ModuleContext): Promise<SetupStatus[]>;
 }

@@ -11,12 +11,14 @@ only or read and write, its modules and an expiry date.
 claude mcp add --transport http sistemele https://<domain>/mcp --header "Authorization: Bearer sk_…"
 ```
 
-Start with `core_whoami` (role, the token's limits, the modules it works in), then `core_search` to
-find ids, then module tools. Money is in cents, VAT in basis points, dates
-`YYYY-MM-DD`. Read before you write; confirm with the human before a call that
-cannot be taken back or reaches people outside: issuing an invoice, emailing a
-customer, changing the public website. `tools/list` marks these tools with
-`destructiveHint` and `openWorldHint`.
+Start with `core_whoami` (role, the token's limits, the modules it works in,
+whether email reaches people), then `core_search` to find ids, then module
+tools. In a new installation `core_setup_status` (admin) lists what is left to
+set up. Money is in cents, VAT in basis points, dates `YYYY-MM-DD`. Read before
+you write; confirm with the human before a call that cannot be taken back or
+reaches people outside: issuing an invoice, emailing a customer, changing the
+public website. `tools/list` marks these tools with `destructiveHint` and
+`openWorldHint`.
 
 - Send only the arguments in the tool's `inputSchema`. Any other name is refused and the error names the closest valid one.
 - A failed call has `isError: true` and `structuredContent.error` with `code`, `message` and `issues` per field. Fix the input on `validation_failed`; read the record again on `conflict`; on `forbidden` the message names the limit, so ask the user for a token that allows it instead of trying another way.

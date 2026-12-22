@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, Plus, RotateCw } from "lucide-react";
+import { AlertCircle, CircleCheck, MailCheck, Plus, RotateCw, Send } from "lucide-react";
 import { useState } from "react";
-import { Outlet } from "react-router";
+import { Link, Outlet } from "react-router";
 import { ROLES, type ApiToken, type Role } from "@/shared/auth";
 import type { BusinessProfile } from "@/shared/business";
+import { EMAIL_STATES, type InviteResult, type TestEmailResult } from "@/shared/email";
 import { bpsToPercent, percentToBps } from "@/shared/money";
 import { describeScope } from "@/shared/token-scope";
 import { ScrollTabs } from "../components/ScrollTabs";
@@ -12,7 +13,8 @@ import { api, fieldError } from "../lib/api";
 import { useFormat } from "../lib/format";
 import { mcpSetup } from "../lib/mcp-setup";
 import { useAppInfo, useCan, useUser } from "../lib/session";
-import { Badge, Button, Card, CodeBlock, ConfirmDialog, CopyButton, Dialog, EmptyState, ErrorState, Field, FormError, Input, NumberInput, PageHeader, Select, Spinner, Table, Td, Textarea, Th, Tr, useToast } from "../ui";
+import { useSetup } from "../lib/setup";
+import { Alert, AlertDescription, AlertTitle, Badge, Button, Card, CodeBlock, ConfirmDialog, CopyButton, Dialog, EmptyState, ErrorState, Field, FormError, Input, NumberInput, PageHeader, Select, Spinner, Table, Td, Textarea, Th, Tr, useToast } from "../ui";
 
 const tabs = [
   { to: "/app/settings", label: "Company", end: true },
@@ -78,7 +80,7 @@ export function BusinessSettingsPage() {
         {text("companyCode", "Company code")}
         {text("vatCode", "VAT code")}
         <div className="sm:col-span-2">{text("address", "Address")}</div>
-        {text("email", "Email", "Receives website requests; customers reply here.")}
+        {text("email", "Email", value.email ? "Customers reply here. Website requests and quote answers arrive here." : "While this is empty, every owner and admin gets website requests and quote answers.")}
         {text("phone", "Phone")}
         {text("website", "Website")}
       </Card>
@@ -126,6 +128,24 @@ interface TeamUser {
   lastLoginAt: string | null;
 }
 
+/** Stays on the page: a person who cannot sign in is not something to say in passing. */
+export function InviteNotSent({ email, reason }: { email: string; reason?: string }) {
+  return (
+    <Alert variant="destructive">
+      <AlertTitle>Invitation not sent</AlertTitle>
+      <AlertDescription>
+        <p className="wrap-anywhere">
+          {email} is on the team. {reason} Sign-in links go by email too, so they cannot sign in until it works. Check it in{" "}
+          <Link className="font-medium underline" to="/app/settings/email">
+            Settings → Email
+          </Link>
+          .
+        </p>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 export function TeamSettingsPage() {
   const me = useUser();
   const format = useFormat();
@@ -135,12 +155,12 @@ export function TeamSettingsPage() {
   const [inviting, setInviting] = useState(false);
   const [invite, setInvite] = useState({ email: "", name: "", role: "member" as Role });
   const create = useMutation({
-    mutationFn: () => api.post("/api/users", invite),
-    onSuccess: () => {
+    mutationFn: (person: typeof invite) => api.post<InviteResult>("/api/users", person),
+    onSuccess: ({ email }) => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
       setInviting(false);
       setInvite({ email: "", name: "", role: "member" });
-      toast("Invitation sent");
+      if (email.status === "sent") toast("Invitation sent");
     },
   });
   const update = useMutation({
@@ -157,6 +177,7 @@ export function TeamSettingsPage() {
           Invite person
         </Button>
       </div>
+      {create.data && create.data.email.status !== "sent" ? <InviteNotSent email={create.variables.email} reason={create.data.email.reason} /> : null}
       {users.isLoading ? <Spinner /> : null}
       {users.error ? <ErrorState error={users.error} /> : null}
       {users.data ? (
@@ -216,7 +237,7 @@ export function TeamSettingsPage() {
             <Button variant="ghost" onClick={() => setInviting(false)}>
               Cancel
             </Button>
-            <Button variant="default" loading={create.isPending} onClick={() => create.mutate()}>
+            <Button variant="default" loading={create.isPending} onClick={() => create.mutate(invite)}>
               Send invitation
             </Button>
           </>
@@ -348,34 +369,71 @@ export function ApiSettingsPage() {
   );
 }
 
+const EMAIL_TONES = { not_connected: "warning", test_sender: "warning", ready: "success" } as const;
+
+/** Whether email reaches people, what to do when it does not, and a real email to try it. */
+function EmailSetupCard() {
+  const setup = useSetup();
+  const queryClient = useQueryClient();
+  const test = useMutation({
+    mutationFn: () => api.post<TestEmailResult>("/api/settings/email/test"),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["email-log"] }),
+  });
+  if (setup.isLoading) return <Spinner />;
+  if (!setup.data) return <ErrorState error={setup.error} retry={() => setup.refetch()} />;
+  const { state, text, from } = setup.data.email;
+  return (
+    <Card className="grid gap-4 p-5">
+      <div>
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg font-semibold">Resend</h2>
+          <Badge tone={EMAIL_TONES[state]}>{EMAIL_STATES[state].label}</Badge>
+        </div>
+        <p className="mt-1 text-foreground/80">{text} Every attempt is listed below.</p>
+        {from ? <p className="mt-1 text-sm text-muted-foreground">Sender: {from}</p> : null}
+      </div>
+      {state === "ready" ? null : (
+        <div className="grid gap-2 text-sm text-foreground/80">
+          <p>To send email from your own address:</p>
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>Verify your domain at resend.com/domains.</li>
+            {state === "not_connected" ? (
+              <li>
+                Create an API key at resend.com/api-keys and run <code className="rounded bg-muted px-1 font-mono">npx wrangler secret put RESEND_API_KEY</code>.
+              </li>
+            ) : null}
+            <li>
+              Set <code className="rounded bg-muted px-1 font-mono">EMAIL_FROM</code> in wrangler.jsonc to an address on that domain, deploy, and send yourself a test email here.
+            </li>
+          </ol>
+          {state === "not_connected" ? <p className="text-muted-foreground">While you develop, the terminal prints every email instead.</p> : null}
+        </div>
+      )}
+      {state === "not_connected" ? null : (
+        <Button variant="outline" className="justify-self-start" icon={<Send />} loading={test.isPending} onClick={() => test.mutate()}>
+          Send a test email to me
+        </Button>
+      )}
+      {test.data ? (
+        <Alert variant={test.data.status === "sent" ? "default" : "destructive"}>
+          {test.data.status === "sent" ? <MailCheck /> : <AlertCircle />}
+          <AlertDescription>
+            <p>{test.data.message}</p>
+            {test.data.detail ? <p className="text-xs">Resend's answer: {test.data.detail}</p> : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      <FormError error={test.error} />
+    </Card>
+  );
+}
+
 export function EmailSettingsPage() {
-  const info = useAppInfo();
   const format = useFormat();
   const log = useQuery({ queryKey: ["email-log"], queryFn: () => api.get<{ items: Array<{ id: string; to: string; subject: string; template: string; status: string; error: string | null; createdAt: string }> }>("/api/email-log") });
   return (
     <div className="grid max-w-5xl gap-6">
-      <Card className="p-5">
-        <div className="flex items-center gap-2">
-          <h2 className="text-lg font-semibold">Resend</h2>
-          {info?.emailConfigured ? <Badge tone="success">Connected</Badge> : <Badge tone="warning">Not connected</Badge>}
-        </div>
-        {info?.emailConfigured ? (
-          <p className="mt-1 text-foreground/80">Emails go out through Resend. Every attempt is listed below.</p>
-        ) : (
-          <div className="mt-2 grid gap-2 text-foreground/80">
-            <p>Emails are printed to the Worker log instead of being sent. To send real email:</p>
-            <ol className="list-decimal space-y-1 pl-5 text-sm">
-              <li>Create an API key at resend.com and verify your sending domain.</li>
-              <li>
-                Run <code className="rounded bg-muted px-1 font-mono">npx wrangler secret put RESEND_API_KEY</code>.
-              </li>
-              <li>
-                Set <code className="rounded bg-muted px-1 font-mono">EMAIL_FROM</code> in wrangler.jsonc to an address on that domain, then deploy.
-              </li>
-            </ol>
-          </div>
-        )}
-      </Card>
+      <EmailSetupCard />
       {log.data?.items.length ? (
         <Table>
           <thead>

@@ -1,6 +1,7 @@
 import type { ServerModule } from "@/modules/types.server";
+import { HOME_SLUG } from "../shared/schema";
 import { contentApi } from "./routes";
-import { publishingSummary, searchEntries, siteMenu, sitemapEntries } from "./service";
+import { getLiveEntry, publishingSummary, searchEntries, siteMenu, sitemapEntries } from "./service";
 import { contentHome, contentSite } from "./site";
 import { contentTools } from "./tools";
 
@@ -34,4 +35,5 @@ export const contentModule: ServerModule = {
 
   search: (term, ctx) => searchEntries(ctx, term),
   sitemap: (ctx) => sitemapEntries(ctx),
+  setup: async (ctx) => [{ id: "content.home-page", done: Boolean(await getLiveEntry(ctx, "page", HOME_SLUG)) }],
 };

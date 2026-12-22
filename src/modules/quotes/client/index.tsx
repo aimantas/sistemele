@@ -24,5 +24,6 @@ export const quotesClient: ClientModule = {
     },
   ],
   quickActions: [{ label: "New quote", to: "/app/quotes/new", icon: FilePlus2 }],
+  setupSteps: [{ id: "quotes.first-quote", title: "Send your first quote", text: "The customer answers online, and you get an email when they do.", href: "/app/quotes/new" }],
   dev: quotesDev,
 };

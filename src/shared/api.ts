@@ -1,3 +1,5 @@
+import type { EmailSetup } from "./email";
+
 /** Shapes shared by every JSON endpoint. */
 
 export interface ApiErrorBody {
@@ -12,6 +14,14 @@ export interface ApiErrorBody {
 export interface Page<T> {
   items: T[];
   total: number;
+}
+
+/** What became of the email an action sends. The action itself is saved either way. */
+export interface EmailOutcome {
+  /** `logged`: this installation does not send email, so it is only in the email log. */
+  status: "sent" | "logged" | "failed";
+  /** Why it was not sent, as a sentence for the person who sent it. */
+  reason?: string;
 }
 
 export interface SearchResult {
@@ -69,7 +79,7 @@ export interface AppInfo {
   locale: string;
   currency: string;
   modules: ModuleInfo[];
-  emailConfigured: boolean;
+  email: EmailSetup;
 }
 
 export type WidgetSize = { w: 1 | 2 | 3 | 4; h: 1 | 2 };

@@ -35,5 +35,6 @@ export const crmClient: ClientModule = {
     { label: "New lead", to: "/app/crm/leads?new=1", icon: Inbox },
     { label: "New contact", to: "/app/crm/contacts?new=1", icon: UserPlus },
   ],
+  setupSteps: [{ id: "crm.first-lead", title: "Get your first lead", text: "The contact page on your website collects them. You can also add one yourself.", href: "/app/crm/leads" }],
   dev: crmDev,
 };

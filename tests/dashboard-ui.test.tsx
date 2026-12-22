@@ -52,23 +52,27 @@ describe("the dashboard", () => {
   it("shows its cards when the numbers fail", async () => {
     const page = open(<DashboardPage />);
     page.client.setQueryData(["dashboard-layout"], { layout: null });
-    expect(page.html()).toContain('aria-label="Getting started"');
+    expect(page.html()).toContain('aria-label="Quick actions"');
     await page.settle();
-    expect(page.html()).toContain('aria-label="Getting started"');
+    expect(page.html()).toContain('aria-label="Quick actions"');
     const kpis = count(page.html(), 'aria-label="KPI"');
     expect(kpis).toBeGreaterThan(0);
     expect(count(page.html(), "Could not load this number.")).toBe(kpis);
   });
 
-  it("keeps Customize off until the saved layout has loaded, so a save cannot replace it", async () => {
+  it("keeps Customize and Hide off until the saved layout has loaded, so a save cannot replace it", async () => {
     const page = open(<DashboardPage />);
+    const hide = 'aria-label="Hide Getting started"';
     expect(customize(page.html())).toContain('disabled=""');
     await page.settle();
     expect(page.html()).toContain("Could not load your saved layout.");
+    expect(page.html()).toContain('aria-label="Getting started"');
     expect(customize(page.html())).toContain('disabled=""');
+    expect(page.html()).not.toContain(hide);
     page.client.setQueryData(["dashboard-layout"], { layout: null });
     expect(page.html()).not.toContain("Could not load your saved layout.");
     expect(customize(page.html())).not.toContain('disabled=""');
+    expect(page.html()).toContain(hide);
   });
 });
 
@@ -100,14 +104,6 @@ describe("a card whose request fails", () => {
     expect(card.html()).toContain("Could not load this number.");
     expect(card.html()).toContain("Try again");
     expect(card.html()).not.toContain("not available");
-  });
-
-  it("Getting started: does not wait for the team list, which a member may not read", () => {
-    const card = openCard(core("core.getting-started"));
-    card.client.setQueryData(["session"], { user: { id: "usr_2", email: "member@example.com", name: "Member", role: "member" } });
-    card.client.setQueryData(["settings", "business"], { business: { iban: "", vatCode: "", email: "" } });
-    card.client.setQueryData(["api-tokens"], { items: [] });
-    expect(card.html()).toContain("4 of 4 setup steps left.");
   });
 
   it("starts the same way in a newly scaffolded module", () => {
