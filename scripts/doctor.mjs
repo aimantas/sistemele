@@ -30,6 +30,16 @@ const secretKey = localVar("TURNSTILE_SECRET_KEY");
 if (secretKey && !siteKey) warnings.push("TURNSTILE_SECRET_KEY is set without TURNSTILE_SITE_KEY: the contact form has no anti-spam check. Add the site key to vars in wrangler.jsonc");
 if (siteKey && !secretKey) warnings.push("TURNSTILE_SITE_KEY is set, but .dev.vars has no TURNSTILE_SECRET_KEY: the contact form has no anti-spam check here. Production needs the secret too (npx wrangler secret put TURNSTILE_SECRET_KEY)");
 
+// Email: the states and words of the app (src/shared/email.ts). The key is never printed.
+const words = Object.fromEntries([...read("src/shared/email.ts").matchAll(/(\w+): \{ label: "([^"]+)", text: "([^"]+)" \}/gu)].map(([, state, label, text]) => [state, `${label}. ${text}`]));
+const emailState = (key, from) => (!key || !from ? "not_connected" : /@resend\.dev>?\s*$/iu.test(from) ? "test_sender" : "ready");
+const sender = wrangler.replace(/"env":[\s\S]*$/u, "").match(/^\s*"EMAIL_FROM":\s*"([^"]*)"/mu)?.[1].trim();
+const local = emailState(localVar("RESEND_API_KEY"), localVar("EMAIL_FROM") ?? sender);
+ok.push(`Email on this computer: ${local === "not_connected" ? "Not connected. The terminal prints it instead." : words[local]}`);
+const deployed = emailState("a secret on Cloudflare, not visible here", sender);
+if (deployed === "ready") ok.push(`Email when deployed: from ${sender}. Settings → Email there shows whether the key is set.`);
+else warnings.push(`Email when deployed: ${words[deployed]} (vars.EMAIL_FROM in wrangler.jsonc)`);
+
 // Migrations
 const migrations = readdirSync("migrations").filter((f) => f.endsWith(".sql")).sort();
 const numbers = migrations.map((f) => Number(f.slice(0, 4)));

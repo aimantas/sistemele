@@ -1,15 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { EMAIL_STATES } from "@/shared/email";
 
-/** Runs the real script in a folder with only a Worker config and local values. */
+/** Runs the real script in a folder with only a Worker config, local values and the words for email. */
 function doctor({ vars = "", demoVars = "", devVars = "", migrations = [] }: { vars?: string; demoVars?: string; devVars?: string; migrations?: string[] }): string {
   const dir = mkdtempSync(join(tmpdir(), "sistemele-doctor-"));
   try {
     mkdirSync(join(dir, "migrations"));
     for (const name of migrations) writeFileSync(join(dir, "migrations", name), "");
+    mkdirSync(join(dir, "src/shared"), { recursive: true });
+    copyFileSync(join(process.cwd(), "src/shared/email.ts"), join(dir, "src/shared/email.ts"));
     writeFileSync(join(dir, "wrangler.jsonc"), `{\n  "vars": {\n    ${vars}\n  },\n  "env": { "demo": { "vars": {\n    ${demoVars}\n  } } }\n}\n`);
     writeFileSync(join(dir, ".dev.vars.example"), "ADMIN_EMAILS=owner@example.com\n");
     writeFileSync(join(dir, ".dev.vars"), devVars);
@@ -44,5 +47,29 @@ describe("npm run doctor", () => {
   it("says nothing when both keys are set, or neither", () => {
     expect(doctor({ vars: SITE_VAR, devVars: "TURNSTILE_SECRET_KEY=secret-value\n" })).not.toContain("TURNSTILE");
     expect(doctor({ vars: `// ${SITE_VAR}`, devVars: "# TURNSTILE_SITE_KEY=\nTURNSTILE_SECRET_KEY= # optional\n" })).not.toContain("TURNSTILE");
+  });
+
+  it("says whether email reaches people, in the words of the app and without the key", () => {
+    const { not_connected: none, test_sender: test, ready } = EMAIL_STATES;
+    const shipped = '"EMAIL_FROM": "Sistemėlė <onboarding@resend.dev>"';
+    const own = '"EMAIL_FROM": "Acme <office@acme.test>"';
+    const key = "RESEND_API_KEY=secret-value\n";
+
+    // An empty key is empty, whatever the next line says.
+    const fresh = doctor({ vars: shipped, devVars: "RESEND_API_KEY=\nDEMO_MODE=1\n" });
+    expect(fresh).toContain("ok    Email on this computer: Not connected. The terminal prints it instead.");
+    expect(fresh).toContain(`warn  Email when deployed: ${test.label}. ${test.text}`);
+
+    const withKey = doctor({ vars: shipped, devVars: key });
+    expect(withKey).toContain(`ok    Email on this computer: ${test.label}. ${test.text}`);
+    expect(withKey).not.toContain("secret-value");
+
+    const ownSender = doctor({ vars: own, devVars: key });
+    expect(ownSender).toContain(`ok    Email on this computer: ${ready.label}. ${ready.text}`);
+    expect(ownSender).toContain("ok    Email when deployed: from Acme <office@acme.test>. Settings → Email there shows whether the key is set.");
+    expect(doctor({ vars: own, devVars: `${key}EMAIL_FROM=Sistemele <onboarding@resend.dev>\n` })).toContain(`Email on this computer: ${test.label}.`);
+
+    // The sender of the demo is not yours.
+    expect(doctor({ demoVars: own })).toContain(`warn  Email when deployed: ${none.label}. ${none.text}`);
   });
 });

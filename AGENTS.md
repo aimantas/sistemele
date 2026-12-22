@@ -31,13 +31,13 @@ UI kit) and extend it. `docs/extending.md` maps common needs to existing pieces.
 | `src/worker/app.ts` | Hono app: middleware order, route mounting, SPA and 404 handling. |
 | `src/worker/context.ts` | `ModuleContext` (db, user, audit, emit, sendEmail, business, waitUntil). |
 | `src/worker/auth/` | Magic-link sign-in, sessions, API tokens. |
-| `src/worker/core/routes.ts` | Core API: me, team, settings, API tokens, audit, dashboard layout, metrics, search, email log. |
-| `src/worker/core/service.ts` | Metrics and search across all modules, shared by the core API and the MCP core tools. |
+| `src/worker/core/routes.ts` | Core API: me, team, settings, setup checklist, API tokens, audit, dashboard layout, metrics, search, email log. |
+| `src/worker/core/service.ts` | Metrics, search and the setup checklist across all modules, shared by the core API and the MCP core tools. |
 | `src/worker/mcp/` | MCP server (`POST /mcp`) and core tools. |
 | `src/worker/events/` | Event deliveries behind `ctx.emit`: recorded per module, retried by the Cron Trigger, listed in Settings → Events. |
 | `src/worker/site/` | Public SSR pages, SEO helpers, sitemap/robots/llms.txt, `DocumentView` for quotes/invoices, inline CSS. |
 | `src/worker/site/docs/` | `/docs`: renders this file, the agent skill, `DESIGN.md` and `docs/` with diagrams and a tools chart. `site.docs` in the config turns it off. |
-| `src/worker/email/` | `renderEmail` layout and `sendEmail` (Resend, logged to `email_log`). |
+| `src/worker/email/` | `renderEmail` layout, `sendEmail` (Resend, logged to `email_log`), `notifyStaff` (who gets staff email) and the test email. |
 | `src/worker/lib/` | `Db`, errors, validation, crypto, rate limit, settings, sequences, Turnstile. |
 | `src/modules/<id>/` | A module: `shared/` (Zod schemas, types), `server/` (service, routes, tools, index), `client/` (api hooks, pages, widgets, index), `README.md`. |
 | `src/modules/server.ts`, `client.ts` | Module registries. |
@@ -72,7 +72,7 @@ the sign-in page shows the link and the terminal prints every email.
 
 Each recipe lists the files to touch. Follow the CRM module as the reference.
 
-**Add a module** — `npm run module:new bookings "Bookings" "service:text, date:date, price:money?, status:new|confirmed|done, customer:contact"` writes a working one: migration, schemas, services, API, MCP tools, list and form, widget, metric, seed, README and tests. Then add what only you know: rules between fields, roles, events, more screens (with developer panel notes for every route in `client/dev.ts`), and extend `tests/<id>.test.ts`. Field types and details: `docs/modules.md`.
+**Add a module** — `npm run module:new bookings "Bookings" "service:text, date:date, price:money?, status:new|confirmed|done, customer:contact"` writes a working one: migration, schemas, services, API, MCP tools, list and form, widget, metric, seed, README and tests. Then add what only you know: rules between fields, roles, events, more screens (with developer panel notes for every route in `client/dev.ts`), a setup step if a new installation has something to do first, and extend `tests/<id>.test.ts`. Field types and details: `docs/modules.md`.
 
 **Add an API endpoint** — add a service function (validate with Zod, `ctx.requireRole`, `ctx.audit` on writes), call it from `server/routes.ts`. Signed-in routes go in `api`; anonymous ones in `publicApi` (mounted at `/api/public/<id>`; validate and `enforceRateLimit`).
 
@@ -84,6 +84,8 @@ Each recipe lists the files to touch. Follow the CRM module as the reference.
 
 **Add a dashboard template** — append to `src/app/dashboard/templates.ts`.
 
+**Add a setup step** — `setup(ctx)` in the server module returns `{ id, done }`, `setupSteps` in the client module has the title, text and link for the same id. Done means the result exists (a first product, a sent quote), not that a page was opened. Recipe: `docs/dashboard.md`.
+
 **Change the sales process** — no code: Pipeline → Stages (owners/admins) or the `crm_create_stage` / `crm_update_stage` tools. Stage ids are permanent slugs; deals store them. A sent quote moves a deal to `proposal` when that stage exists.
 
 **Assign records to people** — `ownerId` columns plus `assertTeamMember` (`src/worker/lib/team.ts`); the dashboard reads `GET /api/team`, agents `core_list_team`.
@@ -94,7 +96,7 @@ Each recipe lists the files to touch. Follow the CRM module as the reference.
 
 **Add a public page in code** — a `site` Hono route that returns `renderPage(c, { meta, body, markdown, edit })` (`edit` names the admin screen and files behind the page; the demo shows it as "Edit this page"). Unique title and description, canonical path, JSON-LD only for visible facts, `noindex` for private pages, add it to `sitemap()`. See `docs/seo.md`.
 
-**Send an email** — `renderEmail({...})` then `ctx.sendEmail({ to, subject, template: "<module>.<event>", ...content })`. Use `ctx.waitUntil` when the response must not wait.
+**Send an email** — to a customer: `renderEmail({...})` then `ctx.sendEmail({ to, subject, template: "<module>.<event>", ...content })`. Use `ctx.waitUntil` when the response must not wait. To tell staff: `notifyStaff(ctx, { subject, template, heading, paragraphs, … })` (`@/worker/email/staff`); it decides who gets it. Never send to `business.email` yourself: it is empty in a new installation.
 
 **Add or change a guide** — edit `docs/<name>.md` (or this file, the skill, `DESIGN.md`); new guides also get a line in `LISTINGS` in `src/worker/site/docs/sources.ts`. `/docs` renders them on the next build.
 

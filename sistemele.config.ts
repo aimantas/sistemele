@@ -4,7 +4,7 @@
  *
  * - `modules`: enabled modules, in navigation order. Remove an id to switch a
  *   module off (its tables stay; routes, navigation, widgets and MCP tools go).
- * - `business`: defaults shown until the owner saves Settings → Business.
+ * - `business`: defaults shown until the owner saves Settings → Company.
  * - `site`: public website metadata used for SEO, sitemap and structured data.
  */
 export const config = {

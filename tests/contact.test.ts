@@ -27,7 +27,7 @@ const leadCount = async (app: TestApp, email: string) => (await app.db.prepare("
 /** Scripts other than structured data. */
 const scripts = (html: string) => html.match(/<script(?![^>]*application\/ld\+json)[^>]*>/gu) ?? [];
 
-/** An installation of its own, with an email address in Settings → Business. */
+/** An installation of its own, with an email address in Settings → Company. */
 async function withApp(env: Partial<Env>, run: (app: TestApp) => Promise<void>) {
   const app = await createTestApp({ env });
   try {

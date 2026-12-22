@@ -63,7 +63,7 @@ const agentTools: Array<{ title: string; text: ReactNode; markdown: string; icon
   { title: "AGENTS.md and a README per module", text: "Rules, a map of the code and recipes, so an agent extends the kit instead of rebuilding it.", markdown: "Rules, a map of the code and recipes, so an agent extends the kit instead of rebuilding it.", icon: BookOpen },
   { title: "Agent skill", text: <code>npx skills add aimantas/sistemele</code>, markdown: "`npx skills add aimantas/sistemele`", icon: Sparkles },
   { title: "Slash commands", text: <code>/new-module /add-widget /add-mcp-tool /ship-check</code>, markdown: "`/new-module`, `/add-widget`, `/add-mcp-tool`, `/ship-check` in Claude Code", icon: Terminal },
-  { title: "MCP endpoint", text: "Every module’s tools, limited by the API token’s role.", markdown: "Every module's tools, limited by the API token's role.", icon: Plug },
+  { title: "MCP endpoint", text: "Every module’s tools, limited by the API token: role, read only, modules, expiry.", markdown: "Every module's tools, limited by the API token: role, read only, modules, expiry.", icon: Plug },
 ];
 
 interface Step {
@@ -91,8 +91,8 @@ function steps(origin: string, demo: boolean): Step[] {
         },
     {
       title: "Make it yours",
-      body: "Settings → Business and Brand set the name, logo, colour and corners used here, in the admin panel and on invoices.",
-      markdown: "Settings → Business and Brand set the name, logo, colour and corners used here, in the admin panel and on invoices.",
+      body: "Settings → Company and Brand set the name, logo, colour and corners used here, in the admin panel and on invoices.",
+      markdown: "Settings → Company and Brand set the name, logo, colour and corners used here, in the admin panel and on invoices.",
     },
     {
       title: "Replace this page",

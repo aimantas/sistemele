@@ -6,8 +6,8 @@ Pick an open item, give its line to a coding agent together with `AGENTS.md`, an
 
 | Group | Items | Done |
 | --- | --- | --- |
-| Must | 52 | 10 |
-| Should | 135 | 7 |
+| Must | 52 | 17 |
+| Should | 135 | 9 |
 | Could | 59 | 0 |
 | Won't | 18 | – |
 
@@ -19,9 +19,9 @@ Without these the kit gives wrong results, loses work or is unsafe to hand to an
 
 - [x] **Truthful tool hints.** Every tool says whether it is read-only, destructive, repeatable or reaches outside, so clients ask before an invoice is issued or a customer is emailed. [#20](https://github.com/aimantas/sistemele/pull/20)
 - [x] **Unknown arguments are refused.** A misspelled field gives an error with the closest valid name instead of a silent wrong answer. [#20](https://github.com/aimantas/sistemele/pull/20)
-- [ ] **Every action has an owner, a token and a channel in the audit log.** You can tell what an agent did from what a person did.
-- [ ] **Scoped tokens.** Read-only or read and write, chosen modules, an expiry date.
-- [ ] **Tokens cannot take over.** No token creates people, tokens or owners, or changes bank details, unless the owner allowed it.
+- [x] **Every action has an owner, a token and a channel in the audit log.** You can tell what an agent did from what a person did. [#29](https://github.com/aimantas/sistemele/pull/29)
+- [x] **Scoped tokens.** Read-only or read and write, chosen modules, an expiry date. [#28](https://github.com/aimantas/sistemele/pull/28)
+- [x] **Tokens cannot take over.** No token creates people, tokens or owners, or changes bank details, unless the owner allowed it. [#28](https://github.com/aimantas/sistemele/pull/28)
 - [ ] **A tool for everything the dashboard can do**, with a test that fails when a new route has no tool.
 - [ ] **Approvals.** Risky actions an agent prepares wait for a person's Approve.
 
@@ -36,9 +36,9 @@ Without these the kit gives wrong results, loses work or is unsafe to hand to an
 - [ ] **Errors you can trace**: every failure is logged with an id that the person sees too, without personal data.
 - [ ] **Role, validation and audit tests for every route**, made from the registry, so a new route cannot slip through.
 - [ ] **A mode without a public website** for internal tools: the address opens the dashboard, nothing is indexed, customer links still work.
-- [ ] **No lost first lead.** New leads and quote answers reach every owner by email when no business address is set.
-- [ ] **Email says honestly whether it works**: not connected, test sender only, or ready, with a test email to yourself.
-- [ ] **The first sign-in explains itself** when setup is unfinished, instead of 'Check your email' for a link that never comes.
+- [x] **No lost first lead.** New leads and quote answers reach every owner by email when no business address is set. [#27](https://github.com/aimantas/sistemele/pull/27)
+- [x] **Email says honestly whether it works**: not connected, test sender only, or ready, with a test email to yourself. [#27](https://github.com/aimantas/sistemele/pull/27)
+- [x] **The first sign-in explains itself** when setup is unfinished, instead of 'Check your email' for a link that never comes. [#27](https://github.com/aimantas/sistemele/pull/27)
 
 ### Dashboard and interface
 
@@ -63,7 +63,7 @@ Without these the kit gives wrong results, loses work or is unsafe to hand to an
 ### Quotes
 
 - [x] **Sending tells the truth**: the customer link always appears, and a failed email says so. [#19](https://github.com/aimantas/sistemele/pull/19)
-- [ ] **A sent quote cannot change by accident**, even when two people act at once.
+- [x] **A sent quote cannot change by accident**, even when two people act at once. [#26](https://github.com/aimantas/sistemele/pull/26)
 
 ### Invoices
 
@@ -145,7 +145,7 @@ What a small business or a team building its own tools will miss in the first we
 - [ ] **Connections to outside data**: fetch on a schedule, keep the last good answer, show how old it is.
 - [ ] **Company sign-in through Cloudflare Access** (Google, Microsoft and others).
 - [ ] **Sample data in one click**, removed as easily, without touching the number series.
-- [ ] **A setup checklist that follows your modules** and ends in a first real result.
+- [x] **A setup checklist that follows your modules** and ends in a first real result. [#27](https://github.com/aimantas/sistemele/pull/27)
 
 ### Dashboard and interface
 
@@ -186,7 +186,7 @@ What a small business or a team building its own tools will miss in the first we
 
 ### Quotes
 
-- [ ] **An unknown product is a clear error on its line**, not a server error.
+- [x] **An unknown product is a clear error on its line**, not a server error. [#26](https://github.com/aimantas/sistemele/pull/26)
 - [ ] **Readable on a phone**, for the customer first.
 - [ ] **Revise, duplicate and delete drafts over MCP.**
 - [ ] **Freeze seller and buyer details when a quote is sent.**

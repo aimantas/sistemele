@@ -55,6 +55,7 @@ change what is live. No other module depends on it.
 | `content.recent` (widget, 2 × 1) | Most recently edited pages and posts with their state. |
 
 Quick actions: New post, New page. Global search finds entries by title or address.
+Setup step: `content.home-page`, done while a page with the address `home` is live.
 
 ## Events
 

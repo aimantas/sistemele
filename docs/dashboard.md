@@ -21,6 +21,7 @@ card size = { w: 1–4 columns, h: 1–2 rows }
 | Core widgets: KPI, Getting started, Quick actions, Note | `src/app/dashboard/core-widgets.tsx` |
 | What a card shows while loading and when it fails | `src/app/dashboard/WidgetFallback.tsx` |
 | Templates | `src/app/dashboard/templates.ts` |
+| Steps of the Getting started card | `src/app/lib/setup.ts` and `setupSteps` in `src/modules/<id>/client/index.tsx` |
 | Module widgets | `src/modules/<id>/client/widgets.tsx`, registered in `client/index.tsx` |
 | KPI metrics (server) | `metrics` in `src/modules/<id>/server/index.ts`, read by `src/worker/core/service.ts` |
 | Layout API | `GET/PUT/DELETE /api/dashboard/layout` |
@@ -37,7 +38,36 @@ Cards load on their own, so one failure never empties the page.
 - **A widget's request fails**: the card says so and offers **Try again**. A card that already has data keeps showing it.
 - **A widget crashes or its code does not download**: the card shows the same note, and **Try again** reloads the page. It is not offered while customizing, because a reload would lose the draft.
 - **One number or one module's search fails**: `GET /api/metrics` and `GET /api/search` still answer with everything that works in `items` and name the rest in `failed` (`{ key, label }` for a number, `{ module, name }` for a search). The KPI card keeps its label and says the number could not load; the search box names the module. The `core_metrics` and `core_search` tools return the same `failed` list. The cause is in the Worker log, e.g. `[core] metric invoices.outstanding failed`.
-- **The saved layout fails**: the default cards show with a note. **Customize** stays off until the layout loads, so a save cannot replace it by accident.
+- **The saved layout fails**: the default cards show with a note. **Customize** and **Hide** stay off until the layout loads, so a save cannot replace it by accident.
+- **The setup check fails**: the Getting started card says so. If only one module's steps could not be checked, `GET /api/setup` names it in `failed`, and the card stays.
+
+## The setup checklist
+
+The **Getting started** card shows owners and admins what a new installation
+still has to do. The core adds three steps (company details, email from your own
+domain, an agent that has made a call) and each module that is on adds its own:
+the first lead, the first product, the first quote, the invoice details, the
+home page. A step is done when its result is there. Nobody ticks it by hand:
+a token that no agent has used does not count, nor does an email key that has
+not delivered an email yet.
+
+The card goes away when every step is done, and comes back if one opens again,
+for example when the email key is removed. **Hide** takes it off your own
+dashboard; Customize → Add card brings it back.
+
+To add a step, give both halves of the module the same id:
+
+```ts
+// server/index.ts: is the result there yet?
+setup: async (ctx) => [{ id: "bookings.first-booking", done: Boolean(await ctx.db.value("SELECT 1 FROM bookings LIMIT 1")) }],
+
+// client/index.tsx: what to do, why, and where
+setupSteps: [{ id: "bookings.first-booking", title: "Take your first booking", text: "The booking page on your website collects them.", href: "/app/bookings" }],
+```
+
+Agents read the same list with `core_setup_status` (`GET /api/setup`).
+`setup: true` on a widget definition gives a card the same behaviour: a Hide
+button, and gone when the checklist is done.
 
 ## Recipe: add a KPI
 
