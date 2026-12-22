@@ -6,7 +6,7 @@ Pick an open item, give its line to a coding agent together with `AGENTS.md`, an
 
 | Group | Items | Done |
 | --- | --- | --- |
-| Must | 52 | 15 |
+| Must | 52 | 16 |
 | Should | 135 | 9 |
 | Could | 59 | 0 |
 | Won't | 18 | – |
@@ -19,7 +19,7 @@ Without these the kit gives wrong results, loses work or is unsafe to hand to an
 
 - [x] **Truthful tool hints.** Every tool says whether it is read-only, destructive, repeatable or reaches outside, so clients ask before an invoice is issued or a customer is emailed. [#20](https://github.com/aimantas/sistemele/pull/20)
 - [x] **Unknown arguments are refused.** A misspelled field gives an error with the closest valid name instead of a silent wrong answer. [#20](https://github.com/aimantas/sistemele/pull/20)
-- [ ] **Every action has an owner, a token and a channel in the audit log.** You can tell what an agent did from what a person did.
+- [x] **Every action has an owner, a token and a channel in the audit log.** You can tell what an agent did from what a person did. [#29](https://github.com/aimantas/sistemele/pull/29)
 - [x] **Scoped tokens.** Read-only or read and write, chosen modules, an expiry date. [#28](https://github.com/aimantas/sistemele/pull/28)
 - [x] **Tokens cannot take over.** No token creates people, tokens or owners, or changes bank details, unless the owner allowed it. [#28](https://github.com/aimantas/sistemele/pull/28)
 - [ ] **A tool for everything the dashboard can do**, with a test that fails when a new route has no tool.

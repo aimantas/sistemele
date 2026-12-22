@@ -1,5 +1,6 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { config } from "../../sistemele.config";
+import type { Channel } from "@/shared/audit";
 import type { SessionUser } from "@/shared/auth";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
 import { authRoutes } from "./auth/routes";
@@ -38,6 +39,14 @@ function refuseToken(c: Context<AppEnv>, why: "invalid" | "expired"): Response {
   throw unauthorized(message);
 }
 
+/** The way in, for the audit log. */
+function channelOf(c: Context<AppEnv>, user: SessionUser | null): Channel {
+  if (c.req.path === "/mcp") return "mcp";
+  if (user?.via === "token") return "api";
+  // Signed in or not: the contact form is the website, not the admin panel.
+  return user && !isPublicApi(c.req.path) ? "dashboard" : "public";
+}
+
 /** Resolves the user (API token first, then session cookie) and builds the module context. */
 function contextMiddleware(modules: readonly ServerModule[]): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
@@ -57,7 +66,7 @@ function contextMiddleware(modules: readonly ServerModule[]): MiddlewareHandler<
       }
     }
     c.set("user", user);
-    c.set("moduleContext", createModuleContext({ env: c.env, user, modules, waitUntil: waitUntilFor(c) }));
+    c.set("moduleContext", createModuleContext({ env: c.env, user, channel: channelOf(c, user), modules, waitUntil: waitUntilFor(c) }));
     await next();
   };
 }

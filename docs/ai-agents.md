@@ -92,7 +92,11 @@ can do once connected:
 - “Draft a blog post answering the three questions customers asked most this month.” (A member token drafts; an owner or admin publishes it in Website → Posts.)
 - “What is left to set up here? Send me a test email and tell me what Resend answered.” (`core_setup_status` and `core_send_test_email`, with an admin token.)
 
-Writes are audited under the token owner's name, with the token's role.
+Every write is in the audit log with the token owner, the name of the token and
+the channel (`mcp` or `api`). Give each agent its own token and Settings → Audit
+log → Agents and scripts shows what each one did. An agent with an admin token
+reads the same list with `core_list_audit_log`: `tokenId` for its own work, `since` for what changed
+after a time.
 
 ### What a client can rely on
 

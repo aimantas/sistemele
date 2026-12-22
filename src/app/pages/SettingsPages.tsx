@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CircleCheck, MailCheck, Plus, RotateCw, Send } from "lucide-react";
+import { AlertCircle, Bot, CircleCheck, MailCheck, Plus, RotateCw, Send, X } from "lucide-react";
 import { useState } from "react";
-import { Link, Outlet } from "react-router";
+import { Link, Outlet, useSearchParams } from "react-router";
+import type { AuditActors, AuditItem, Channel } from "@/shared/audit";
 import { ROLES, type ApiToken, type Role } from "@/shared/auth";
 import type { BusinessProfile } from "@/shared/business";
 import { EMAIL_STATES, type InviteResult, type TestEmailResult } from "@/shared/email";
@@ -545,36 +546,92 @@ export function EventsSettingsPage() {
   );
 }
 
+const CHANNEL_NAMES: Record<Channel, string> = { dashboard: "Admin panel", api: "API", mcp: "MCP", public: "Website", system: "System" };
+
+/** "system" has no entry here: nothing in the kit writes on its own yet. The API takes it. */
+const AUDIT_FILTERS: Array<[by: AuditActors | "", label: string, empty: string]> = [
+  ["", "Everyone", "Nothing has been changed yet"],
+  ["people", "People", "Nothing recorded for people yet"],
+  ["agents", "Agents and scripts", "Nothing recorded for agents and scripts yet"],
+  ["visitors", "Website visitors", "Nothing recorded for website visitors yet"],
+];
+
 export function AuditSettingsPage() {
   const format = useFormat();
-  const log = useQuery({ queryKey: ["audit"], queryFn: () => api.get<{ items: Array<{ id: string; actor: string; action: string; summary: string; createdAt: string }> }>("/api/audit?limit=200") });
-  if (log.isLoading) return <Spinner />;
-  if (log.error) return <ErrorState error={log.error} />;
+  const [params, setParams] = useSearchParams();
+  const [by, , empty] = AUDIT_FILTERS.find(([value]) => value === params.get("by")) ?? AUDIT_FILTERS[0]!;
+  const tokenId = params.get("token") ?? "";
+  const log = useQuery({
+    queryKey: ["audit", { by, tokenId }],
+    queryFn: () => api.get<{ items: AuditItem[] }>(`/api/audit?${new URLSearchParams({ limit: "200", ...(tokenId ? { tokenId } : by ? { by } : {}) }).toString()}`),
+  });
+  const filter = (next: Record<string, string>) => setParams(next, { replace: true });
+  const items = log.data?.items ?? [];
+  /** Which token and which way in. A person in the admin panel needs no explanation. */
+  const through = ({ token, channel, actorId }: AuditItem) =>
+    token ? (
+      <span className="flex min-w-0 items-center gap-1">
+        <Bot className="size-3.5 shrink-0" aria-hidden />
+        <button type="button" className="truncate font-medium text-primary underline-offset-4 hover:underline" title={`Show only what ${token.name} did`} onClick={() => filter({ token: token.id })}>
+          {token.name}
+        </button>
+        {channel ? <span className="shrink-0">· {CHANNEL_NAMES[channel]}</span> : null}
+      </span>
+    ) : actorId && channel && channel !== "dashboard" ? (
+      CHANNEL_NAMES[channel]
+    ) : null;
+
   return (
-    <Table>
-      <thead>
-        <tr>
-          <Th className="hidden md:table-cell">When</Th>
-          <Th className="hidden md:table-cell">Who</Th>
-          <Th>What</Th>
-        </tr>
-      </thead>
-      <tbody>
-        {log.data?.items.map((item) => (
-          <Tr key={item.id}>
-            <Td className="hidden whitespace-nowrap md:table-cell">{format.dateTime(item.createdAt)}</Td>
-            <Td className="hidden md:table-cell">{item.actor}</Td>
-            <Td className="max-md:wrap-anywhere">
-              <p>{item.summary}</p>
-              <p className="text-xs text-muted-foreground md:hidden">
-                {format.dateTime(item.createdAt)} · {item.actor}
-              </p>
-              <p className="font-mono text-xs text-muted-foreground">{item.action}</p>
-            </Td>
-          </Tr>
-        ))}
-      </tbody>
-    </Table>
+    <div className="grid grid-cols-1 gap-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <Select aria-label="Show changes by" className="w-56" value={tokenId ? "agents" : by} onChange={(event) => filter(event.target.value ? { by: event.target.value } : {})}>
+          {AUDIT_FILTERS.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </Select>
+        {tokenId ? (
+          <Button size="sm" variant="secondary" className="max-w-full" icon={<X />} onClick={() => filter({ by: "agents" })}>
+            <span className="truncate">Only {items[0]?.token?.name ?? "one token"}</span>
+          </Button>
+        ) : null}
+      </div>
+      {log.isLoading ? <Spinner /> : null}
+      {log.error ? <ErrorState error={log.error} retry={() => log.refetch()} /> : null}
+      {items.length ? (
+        <Table>
+          <thead>
+            <tr>
+              <Th className="hidden md:table-cell">When</Th>
+              <Th className="hidden md:table-cell">Who</Th>
+              <Th>What</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <Tr key={item.id}>
+                <Td className="hidden whitespace-nowrap md:table-cell">{format.dateTime(item.createdAt)}</Td>
+                <Td className="hidden max-w-64 md:table-cell">
+                  <p className="truncate">{item.actor}</p>
+                  <div className="text-xs text-muted-foreground">{through(item)}</div>
+                </Td>
+                <Td className="max-md:w-full max-md:max-w-0 max-md:wrap-anywhere">
+                  <p>{item.summary}</p>
+                  <p className="text-xs text-muted-foreground md:hidden">
+                    {format.dateTime(item.createdAt)} · {item.actor}
+                  </p>
+                  <div className="text-xs text-muted-foreground md:hidden">{through(item)}</div>
+                  <p className="font-mono text-xs text-muted-foreground">{item.action}</p>
+                </Td>
+              </Tr>
+            ))}
+          </tbody>
+        </Table>
+      ) : log.isSuccess ? (
+        <EmptyState title={tokenId ? "This token has not changed anything yet" : empty} description={by && !tokenId ? "Older entries do not say how a change was made. Find them under Everyone." : undefined} />
+      ) : null}
+    </div>
   );
 }
 
