@@ -56,6 +56,10 @@ Rules the service enforces (`server/service.ts`):
 | DELETE | `/:id/payments/:paymentId` | admin | |
 | POST | `/:id/void` | admin | `{ reason }` |
 
+A line whose `productId` is not in the catalog is a `422` with the issue on
+`lines.N.productId` (`assertProducts` in `src/worker/lib/products.ts`, shared
+with quotes).
+
 Every write is audited (`invoice.created`, `.updated`, `.deleted`, `.issued`,
 `.sent`, `.payment_recorded`, `.paid`, `.payment_deleted`, `.voided`).
 

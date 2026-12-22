@@ -8,8 +8,9 @@ import type { ModuleContext } from "@/modules/types.server";
 import { renderEmail } from "@/worker/email/layout";
 import { appOrigin } from "@/worker/env";
 import { randomToken, sha256Hex } from "@/worker/lib/crypto";
-import { likePattern, parseJsonColumn, placeholders, type SqlValue } from "@/worker/lib/db";
+import { likePattern, parseJsonColumn, type SqlValue } from "@/worker/lib/db";
 import { AppError, conflict, notFound } from "@/worker/lib/errors";
+import { assertProducts } from "@/worker/lib/products";
 import { gapFreeNumberStatements } from "@/worker/lib/sequences";
 import {
   INVOICE_STATUSES,
@@ -228,17 +229,6 @@ async function assertContact(ctx: ModuleContext, contactId: string): Promise<Con
   return contact;
 }
 
-async function assertProducts(ctx: ModuleContext, lines: Line[]): Promise<void> {
-  const ids = [...new Set(lines.map((line) => line.productId).filter((id): id is string => Boolean(id)))];
-  if (!ids.length) return;
-  const found = new Set((await ctx.db.all<{ id: string }>(`SELECT id FROM products WHERE id IN (${placeholders(ids.length)})`, ids)).map((row) => row.id));
-  const issues: Record<string, string> = {};
-  lines.forEach((line, index) => {
-    if (line.productId && !found.has(line.productId)) issues[`lines.${index}.productId`] = "This product no longer exists. Pick it again or remove the link.";
-  });
-  if (Object.keys(issues).length) throw unprocessable("A line refers to a product that no longer exists.", issues);
-}
-
 /** Line inserts that only run while the invoice is still a draft. */
 function lineStatements(ctx: ModuleContext, invoiceId: string, lines: ReturnType<typeof priceLines>["lines"]): D1PreparedStatement[] {
   return lines.map((line) =>
@@ -263,7 +253,7 @@ export async function createDraft(ctx: ModuleContext, raw: InvoiceInput): Promis
   const user = ctx.requireRole("member");
   const input = invoiceInputSchema.parse(raw);
   await assertContact(ctx, input.contactId);
-  await assertProducts(ctx, input.lines);
+  await assertProducts(ctx.db, input.lines);
   const business = await ctx.business();
   const { lines, totals } = priceLines(input.lines);
   const id = newId("inv");
@@ -285,7 +275,7 @@ export async function updateDraft(ctx: ModuleContext, id: string, raw: InvoicePa
   assertDraft(record, "changed");
   const patch = invoicePatchSchema.parse(raw);
   if (patch.contactId) await assertContact(ctx, patch.contactId);
-  if (patch.lines) await assertProducts(ctx, patch.lines);
+  if (patch.lines) await assertProducts(ctx.db, patch.lines);
   const priced = patch.lines ? priceLines(patch.lines) : null;
   const results = await ctx.db.batch([
     ctx.db.prepare(
