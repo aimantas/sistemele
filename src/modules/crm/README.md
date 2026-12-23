@@ -90,6 +90,8 @@ Timeline: `crm_add_activity`, `crm_list_open_tasks`. Team members for `ownerId`:
 
 - A website message from an email with an open lead adds a note to that lead instead of a new lead. Either way staff get an email (`notifyStaff`): the address in Settings → Company or, while it is empty, every owner and admin.
 - Status changes on a lead are written to its timeline as system entries.
+- `/app/crm/pipeline`: drag a card with the mouse, press and hold it on a phone (a swipe scrolls the board), or focus it and use Space and the arrow keys. After a move a message offers Undo for 8 seconds, except for a deal that leaves a won or lost stage: putting it back would change its closing date.
+- A request body that is not JSON is a 400; a fractional `limit` or `offset` is a 422.
 - Pipeline positions are fractional; a move writes one row. Moving to a won or lost stage sets `closed_at`; moving back clears it and the lost reason.
 - Archived contacts disappear from lists and search but keep their history.
 - Search (`q`, Ctrl/Cmd+K, `query` in the tools) finds leads and contacts by words of the name, email, company and phone. Ctrl/Cmd+K also finds deals, by title and contact name. Accents, capitals and word order do not matter. A phone number is found in any format: its last eight digits are compared, so `8 611 11111` finds `+370 611 11111`.

@@ -102,6 +102,7 @@ Quick action: New invoice.
 
 `seed/05_invoices.sql`: one overdue, one paid (from quote `qt_demo_2`, with a
 payment), one issued and not yet due, one draft; sequence set to 3.
+`tests/invoice-payments.test.tsx` covers the payment dialog.
 `tests/invoices.test.ts` covers totals, numbering (including a forced race),
 locking, PATCH semantics, payments, void permissions, overdue, from-quote,
 sending, the public page and MCP.

@@ -74,7 +74,7 @@ curl -X POST https://your-domain/api/public/crm/inquiries \
 - **Email caps**: 100 emails an hour per signed-in person, 300 an hour for automatic emails (such as website-form notifications); sign-in links have their own limits. Line breaks never reach a subject.
 - **SVG logos** are only shown through `<img>` and served with a sandboxing CSP; the upload also refuses namespaced elements, encoded attributes, `@import` and CDATA.
 - **Private document links** (`/q/:token`, `/i/:token`) use 256-bit random tokens stored hashed; re-sending rotates the token; pages are `noindex` and `Cache-Control: private, no-store`.
-- SQL is always parameterised; `LIKE` input is escaped.
+- SQL is always parameterised. Search compares typed text with `instr()`, so `%` and `_` have no special meaning.
 
 ## Data integrity
 
