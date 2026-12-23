@@ -20,7 +20,8 @@ D1 database (and writes its id into the copy's `wrangler.jsonc`), asks for the
 secrets in `.dev.vars.example` — `ADMIN_EMAILS` (your email; it becomes the
 owner on first sign-in) and `RESEND_API_KEY` — and deploys with Workers Builds.
 The `deploy` script applies D1 migrations before every deploy, and every push
-to the copy redeploys.
+to the copy redeploys. The button asks for every entry in `.dev.vars.example`,
+so keep that file to secrets.
 
 After the first deploy: open `<your Worker URL>/app/login`. If `ADMIN_EMAILS` or
 `RESEND_API_KEY` is missing, the page names it (so does `/health`). Add it as a
@@ -59,6 +60,7 @@ npx wrangler login
 
 4. **Deploy**: `npm run deploy` (builds the client and Worker, applies D1 migrations, then `wrangler deploy`).
 5. **Sign in** at `<your Worker URL>/app/login` with an `ADMIN_EMAILS` address, then follow the **Getting started** card: company and invoice details, email from your own domain, first records, an agent's first call. No sign-in email? `npx wrangler tail` shows the reason in one line when you ask again (`[email:auth.sign_in_link] not sent: …`).
+6. **Check** the deployed URL: `/health` answers without a `missing` list, `/`, `/sitemap.xml` and `/robots.txt` answer, and Settings → Email says Ready and **Send a test email to me** arrives.
 
 ## Anti-spam check on the contact form
 

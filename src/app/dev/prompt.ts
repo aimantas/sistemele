@@ -11,8 +11,8 @@ export interface PromptContext {
 
 /**
  * A complete brief for a coding agent (Claude Code, Codex, Cursor …) working
- * in the repository: where to start, which page and files, the task, and the
- * rules and checks every change in this kit follows.
+ * in the repository: where to start, which page and files, and the task. The
+ * rules and checks stay in AGENTS.md, so the brief cannot contradict them.
  */
 export function agentPrompt(task: string, context: PromptContext): string {
   const { page, moduleId, location } = context;
@@ -29,9 +29,8 @@ export function agentPrompt(task: string, context: PromptContext): string {
     "",
     `Task: ${task.trim()}`,
     "",
-    "Keep the non-negotiables in AGENTS.md: money in integer cents, the server decides totals, numbers and permissions, and every write is validated with Zod, role-checked with ctx.requireRole and audited with ctx.audit.",
-    "Use the UI kit in src/app/ui and token classes only. Add or update tests in tests/, update the module README and the relevant docs/ page, run npm run check and npm run build, and check the page at desktop and phone widths.",
-    "Finish with a short report: what changed, which files, and how you verified it.",
+    "The non-negotiables and the definition of done in AGENTS.md apply, npm run check and npm run build included.",
+    "Finish with a short report: what changed, which files, and what you verified and how.",
   ].join("\n");
 }
 

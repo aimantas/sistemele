@@ -125,6 +125,8 @@ export function docsRoutes(modules: readonly ServerModule[]) {
       });
     })
 
+    // Pages that moved into the guides when the skill became a short router.
+    .get("/docs/skill/:old{module|dashboard|seo|deploy}", (c) => c.redirect("/docs/skill", 301))
     .get("/docs/:slug{.+}", (c) => {
       const origin = appOrigin(c.env);
       const doc = findDoc(c.req.param("slug").replace(/\/$/u, ""));

@@ -1,8 +1,7 @@
 ---
-description: Run all checks and report delivery state precisely
+description: Check that the current change is ready and report its exact state
 ---
 
-1. `git status` — list changed files; flag anything unrelated or secret-looking.
-2. `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `git diff --check`. Paste failures in full.
-3. If UI changed: verify in the browser at desktop and 375px width.
-4. Report: what passed, what failed, and the delivery state reached (uncommitted / committed / pushed / deployed / verified). Do not commit, push or deploy unless asked.
+Check the current change against the definition of done in AGENTS.md: `npm run check`, `npm run build`, `git diff --check`, and the browser at desktop and 375px width if a screen changed. Look through `git status` and the diff for unrelated files and secrets.
+
+Report what passed, what failed (with the output) and the state reached: uncommitted, committed, pushed, deployed or verified. This is a check: do not commit, push or deploy.

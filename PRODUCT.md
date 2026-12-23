@@ -27,7 +27,7 @@ spends its effort on what is specific to the business.
 ## Principles
 
 - **Own your code and data.** One Worker, one D1 database, MIT licence. No vendor-controlled SaaS in the critical path.
-- **Correct before clever.** Money in cents, server-authoritative totals, immutable issued invoices, audit trail.
+- **Correct before clever.** Exact money, totals decided by the server, immutable issued invoices, audit trail.
 - **Modules, not a monolith.** Each capability is a folder with a clear contract; switching one off removes its routes, screens, widgets and tools.
 - **Fast and indexable public pages.** Server-rendered HTML, no client JavaScript, structured data only for real facts.
 - **Reuse over reinvention.** Every capability has a typed service, an API route and an MCP tool; docs are written for agents as much as for people. New work extends an existing module or follows the CRM module's shape.
@@ -35,11 +35,11 @@ spends its effort on what is specific to the business.
 
 ## Brand and visual direction
 
-- **Category standard, made well.** The admin panel and landing look like the tools the audience already trusts; the craft bar is Linear and Resend. Precision over decoration, the product itself over illustration.
-- **shadcn/ui is the design system.** Token names, components and the `npx shadcn@latest add` workflow, so agents and developers add UI the way they already know. Rules in `DESIGN.md`, how-to in `docs/design-system.md`, live reference at `/app/design`.
-- **Every deployment is its own brand.** Colour, surfaces, corners and logo are settings; nothing in code assumes the default green.
-- **The Sistemėlė mark** is a wheel of six modules around a hub, one tinted: the wheel your agent does not reinvent, and the module you add. Rules: `/app/design#brand`.
-- **Light by default.** Calm and readable for the people who run the business; dark is an opt-in switch in the admin panel only.
+Category standard, made well: the admin panel and landing look like the tools
+the audience already trusts, and the craft bar is Linear and Resend. Precision
+over decoration, the product itself over illustration. Every deployment is its
+own brand. The Sistemėlė mark is the wheel your agent does not reinvent, with
+one module tinted: the one you add. Rules: `DESIGN.md`.
 
 ## Non-goals (for now)
 

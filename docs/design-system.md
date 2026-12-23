@@ -154,22 +154,12 @@ below it: `scroll-margin-top` on `.docs-prose h2` and `h3` (docs headings) and
 on `.form :target` (contact form), and `scroll-padding-top` on `html` for the
 open menu. `main` needs no change.
 
-## Rules
-
-1. **Use the kit.** No one-off buttons, inputs or cards.
-2. **Tokens only.** No hex, no `white`, no Tailwind palette colours, no inline colour styles. The brand comes from Settings.
-3. **One primary action per screen**, top right in the page header. Everything else is outline, secondary or ghost.
-4. **Lines before shadows.** Borders structure the page; shadows lift cards slightly and float dialogs and menus.
-5. **Numbers are tabular** (`tabular` class) and right-aligned in tables.
-6. **Status is a badge** with a tone; the same tone means the same thing in every module.
-7. **Every state:** loading, empty (says what to do next), error (with retry), success (toast), at phone and desktop width.
-8. **Accessible by default:** visible focus ring, 4.5:1 text contrast, labelled icon buttons, "Skip to content" first in the admin shell, dialogs trap focus and close on Escape (Radix), drag and drop also works with the keyboard.
-9. **Sentence case** for labels, headings and buttons; buttons are named after the result ("Create invoice", not "Submit").
-
 ## Checklist for a new screen
 
-- [ ] Built from `@/app/ui`, no raw colours (`npm test` checks for `white` and the retired palette names)
+- [ ] Built from `@/app/ui`, no raw colours (`npm test` checks for `white` and the retired palette names), and follows [DESIGN.md](../DESIGN.md)
 - [ ] Page header with one primary action
-- [ ] Loading, empty, error states
+- [ ] Loading, empty (says what to do next), error (with retry) and success (toast) states
+- [ ] Status is a `Badge`, and a tone means the same thing in every module
+- [ ] Works with the keyboard: visible focus ring, labelled icon buttons, drag and drop too
 - [ ] Checked at 375 px and desktop (and in the panel's dark mode if it is an admin screen)
 - [ ] New component shown on `/app/design`

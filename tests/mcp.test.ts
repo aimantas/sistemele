@@ -60,7 +60,7 @@ describe("tool hints", () => {
 
   it("says for every tool that writes whether it can be taken back", () => {
     const silent = tools.filter((tool) => !tool.readOnly && tool.destructive === undefined);
-    expect(names(silent), "Set destructive: true or false in defineTool (docs/extending.md, section 4)").toEqual([]);
+    expect(names(silent), "Set destructive: true or false in defineTool (docs/extending.md, Adding an MCP tool)").toEqual([]);
     expect(names(tools.filter((tool) => tool.readOnly && (tool.destructive || tool.idempotent))), "readOnly already says it").toEqual([]);
   });
 
@@ -71,7 +71,7 @@ describe("tool hints", () => {
       return tools.filter((tool) => tool.name.startsWith(prefix) && outside.test(tool.run.toString()));
     });
     expect(names(reaching)).toEqual(expect.arrayContaining(["quotes_send", "invoices_issue", "invoices_send"]));
-    expect(names(reaching.filter((tool) => !tool.openWorld)), "Set openWorld: true in defineTool (docs/extending.md, section 4)").toEqual([]);
+    expect(names(reaching.filter((tool) => !tool.openWorld)), "Set openWorld: true in defineTool (docs/extending.md, Adding an MCP tool)").toEqual([]);
   });
 
   it("sends them to clients", async () => {
