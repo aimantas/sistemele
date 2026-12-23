@@ -9,13 +9,15 @@ import type { MetricsResponse } from "@/shared/api";
 // Globs, not imports: the dashboard needs browser types, which the tests' tsconfig leaves out.
 const { coreWidgets } = import.meta.glob<{ coreWidgets: WidgetDefinition[] }>("/src/app/dashboard/core-widgets.tsx", { eager: true })["/src/app/dashboard/core-widgets.tsx"];
 const { default: DashboardPage } = import.meta.glob<{ default: ComponentType }>("/src/app/dashboard/DashboardPage.tsx", { eager: true })["/src/app/dashboard/DashboardPage.tsx"];
+const { withCode } = import.meta.glob<{ withCode: (sentence: string, error: unknown) => string }>("/src/app/dashboard/WidgetFallback.tsx", { eager: true })["/src/app/dashboard/WidgetFallback.tsx"];
 const widgetFiles = import.meta.glob<Record<string, ComponentType<WidgetProps>>>("/src/modules/*/client/widgets.tsx", { eager: true });
 
 const core = (type: string) => coreWidgets.find((widget) => widget.type === type)!.component;
 
 /** Opens the dashboard or one card for an owner. `html()` renders it as it is now; `settle()` waits for the requests it made and says how many there were. */
 function open(element: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // Every render here is a first one. Without retryOnMount it would show a failed query as loading again, without its error.
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
   client.setQueryData(["session"], { user: { id: "usr_1", email: "owner@example.com", name: "Owner", role: "owner" } });
   return {
     client,
@@ -102,6 +104,34 @@ describe("a card whose request fails", () => {
     expect(card.html()).toContain("Could not load this number.");
     expect(card.html()).toContain("Try again");
     expect(card.html()).not.toContain("not available");
+  });
+});
+
+describe("when the server gives its error a code", () => {
+  const code = "If it happens again, tell us this code: k7m2x9q4";
+  beforeEach(() => {
+    vi.stubGlobal("fetch", async () => Response.json({ error: { code: "internal_error", message: `Something went wrong on our side. Try again. ${code}`, id: "k7m2x9q4" } }, { status: 500 }));
+  });
+
+  it("cards and the saved layout show it after their own sentence", async () => {
+    const card = openCard(core("core.getting-started"));
+    card.html();
+    await card.settle();
+    expect(card.html()).toContain(`Could not load this card. ${code}`);
+    const kpi = openCard(core("core.metric"), { metric: "invoices.outstanding" });
+    kpi.html();
+    await kpi.settle();
+    expect(kpi.html()).toContain(`Could not load this number. ${code}`);
+    const page = open(<DashboardPage />);
+    page.html();
+    await page.settle();
+    expect(page.html()).toContain(`Customize is off until it loads. ${code}`);
+  });
+
+  it("a toast shows it too, and an error without a code leaves the sentence alone", () => {
+    const sentence = "Could not save the dashboard. Try again.";
+    expect(withCode(sentence, new Error(`Something went wrong on our side. Try again. ${code}`))).toBe(`${sentence} ${code}`);
+    for (const error of [new Error("Request failed (502)."), null, undefined]) expect(withCode(sentence, error)).toBe(sentence);
   });
 });
 

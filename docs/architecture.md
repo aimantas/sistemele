@@ -41,6 +41,41 @@ route, the MCP tool, event handlers and tests:
 | `sendEmail(email)` | Resend, or console in development; always logged. Returns the status and, if it was not sent, the reason. To tell staff, use `notifyStaff(ctx, message)` from `src/worker/email/staff.ts`. See [email.md](email.md). |
 | `waitUntil(promise)` | Work after the response (emails). |
 
+## Errors
+
+Throw `AppError` (or a helper such as `notFound`) for what a person can fix.
+It becomes `{ error: { code, message, issues? } }`, over REST and in the result
+of an MCP tool, and is not logged.
+
+Any other error in a request answers 500 (an `isError` result for a tool) with
+a short code in `error.id` and at the end of the message: "Something went wrong
+on our side. Try again. If it happens again, tell us this code: k7m2x9q4".
+`reportError` (`src/worker/lib/errors.ts`) writes one entry with the same code
+to the Worker log. Search for the code in the Worker's logs in the Cloudflare
+dashboard:
+
+```text
+[sistemele] unhandled error k7m2x9q4 POST /mcp crm_get_contact user=usr_01… Error: … and its stack
+```
+
+A screen that shows the server's message shows the code with it. Dashboard
+cards and the toasts for saving and resetting the dashboard have their own
+sentence and add the code (`withCode` in `src/app/dashboard/WidgetFallback.tsx`).
+These failures have no code, or the person does not see it:
+
+- **A metric, a module's search or a module's setup steps.** The request still answers, names them in `failed`, and logs each one.
+- **A home page section or a menu.** The page leaves it out and logs it.
+- **An invitation or quote email that breaks before it is sent.** The person or the quote is saved, the answer says that the email failed, and the error is logged.
+- **Event handlers and work after the response.** Nobody is waiting for an answer. Failed handlers and staff emails are logged under their own names, such as `[events]`. The kit does not catch an error while it writes the sign-in email after the response, or in the Cron Trigger itself.
+- **The command palette.** A search that fails is logged with a code, but the palette shows its own sentence without it.
+- **The contact form.** It has its own error page, without a code, and its own log line, which prints the error as it is.
+
+A public page that throws, such as a quote link, answers with the JSON above
+and not with a page.
+
+To log an error yourself, call `logError(label, error)`, not `console.error`:
+it removes email addresses and quoted JSON ([what stays](security.md#request-protection)).
+
 ## Modules
 
 A module is a folder with a server half and a client half that implement

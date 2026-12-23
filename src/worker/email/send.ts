@@ -3,7 +3,7 @@ import { EMAIL_STATES, type EmailSetup, type EmailState } from "@/shared/email";
 import { newId } from "@/shared/ids";
 import { isDemo, isDevelopment, type Env } from "../env";
 import type { Db } from "../lib/db";
-import { AppError } from "../lib/errors";
+import { AppError, logError, withoutAddresses } from "../lib/errors";
 import type { RenderedEmail } from "./layout";
 
 export interface OutgoingEmail extends RenderedEmail {
@@ -56,9 +56,6 @@ async function refusal(response: Response): Promise<string> {
   return `${response.status} ${body.message ?? "Resend rejected the email"}`.slice(0, 500);
 }
 
-/** For the log: Resend's answer can name the address of the account. */
-const withoutAddresses = (text: string) => text.replace(/[^\s<>()"'`]+@[^\s<>()"'`]+/gu, "[address]");
-
 /** Never throws: by now the email may be out. */
 async function record(db: Db, row: { id: string; email: OutgoingEmail; subject: string; status: EmailStatus; providerId: string | null; error: string | null }): Promise<void> {
   const { id, email, subject, status, providerId, error } = row;
@@ -68,7 +65,7 @@ async function record(db: Db, row: { id: string; email: OutgoingEmail; subject: 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, email.to, subject, email.template, status, providerId, error, email.related?.type ?? null, email.related?.id ?? null],
     )
-    .catch((cause: unknown) => console.error(`[email:${email.template}] ${status}, but not written to the email log`, cause));
+    .catch((cause: unknown) => logError(`[email:${email.template}] ${status}, but not written to the email log`, cause));
 }
 
 /** For an email that is held back before it reaches Resend: the email log says so, like for any other attempt. */
@@ -148,6 +145,6 @@ export async function sendEmail(env: Env, db: Db, email: OutgoingEmail): Promise
  */
 export function emailFailure(error: unknown): EmailResult {
   const capped = error instanceof AppError && error.code === "rate_limited";
-  if (!capped) console.error("[email] not sent", error);
+  if (!capped) logError("[email] not sent", error);
   return { status: "failed", id: "", reason: capped ? EMAIL_CAP_REASON : "Something went wrong while sending it." };
 }

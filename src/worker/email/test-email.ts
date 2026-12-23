@@ -58,9 +58,11 @@ export function explainFailure(error: string): string {
 }
 
 /** Why an email did not go out, for the person whose action sent it. Undefined when it did. */
-export function whyNotSent(env: Env, { status, error }: Pick<EmailResult, "status" | "error">): string | undefined {
+export function whyNotSent(env: Env, { status, error, reason }: Pick<EmailResult, "status" | "error" | "reason">): string | undefined {
   if (status === "sent") return undefined;
-  return status === "logged" ? emailSetup(env).text : explainFailure(error ?? "");
+  if (status === "logged") return emailSetup(env).text;
+  // Without an answer the email never got as far as Resend.
+  return error ? explainFailure(error) : reason;
 }
 
 /**

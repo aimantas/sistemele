@@ -5,6 +5,7 @@ import type { ModuleContext, ServerModule } from "@/modules/types.server";
 import { allowsModule, requireEveryModule } from "../auth/token-scope";
 import { emailSetup } from "../email/send";
 import { emailProven } from "../email/test-email";
+import { logError } from "../lib/errors";
 
 /**
  * Core services that ask every module, shared by the JSON API (./routes.ts)
@@ -20,7 +21,7 @@ async function settleEach<T, R>(items: readonly T[], label: (item: T) => string,
   for (const [index, result] of results.entries()) {
     if (result.status === "fulfilled") done.push(result.value);
     else {
-      console.error(`[core] ${label(items[index])} failed`, result.reason);
+      logError(`[core] ${label(items[index])} failed`, result.reason);
       failed.push(items[index]);
     }
   }
