@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import type { FirstRun, MissingPiece } from "@/shared/setup";
 import { BrandLockup } from "../components/BrandLockup";
-import { api, fieldError } from "../lib/api";
+import { api, ApiError, errorMessage, fieldError } from "../lib/api";
 import { useBrandInfo } from "../lib/brand";
 import { useSession } from "../lib/session";
 import { Button, Field, FormError, Input, Spinner } from "../ui";
@@ -159,34 +159,38 @@ export function VerifyPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const token = params.get("token") ?? "";
   const started = useRef(false);
   const verify = useMutation({
-    mutationFn: () => api.post("/api/auth/verify", { token }),
+    mutationFn: () => api.post("/api/auth/verify", { token: params.get("token") ?? "" }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["session"] });
       navigate("/app", { replace: true });
     },
   });
   useEffect(() => {
-    if (started.current || !token) return;
+    if (started.current) return;
     started.current = true;
     verify.mutate();
-  }, [token, verify]);
+  }, [verify]);
 
+  if (!verify.isError) {
+    return (
+      <AuthFrame>
+        <Spinner label="Signing you in" />
+      </AuthFrame>
+    );
+  }
+  // Without an answer from the server the link may still be good.
+  const refused = verify.error instanceof ApiError && verify.error.status < 500;
   return (
     <AuthFrame>
-      {verify.isError || !token ? (
-        <>
-          <h1 className="text-2xl font-semibold">This link does not work</h1>
-          <FormError error={verify.error ?? new Error("The link is incomplete. Request a new one.")} />
-          <Button variant="default" className="mt-6" onClick={() => navigate("/app/login")}>
-            Request a new link
-          </Button>
-        </>
-      ) : (
-        <Spinner label="Signing you in" />
-      )}
+      <h1 className="text-2xl font-semibold">{refused ? "This link does not work" : "Could not sign you in"}</h1>
+      <p className="mt-2 text-foreground/80" role="alert">
+        {errorMessage(verify.error)}
+      </p>
+      <Button variant="default" className="mt-6" onClick={() => (refused ? navigate("/app/login") : verify.mutate())}>
+        {refused ? "Request a new link" : "Try again"}
+      </Button>
     </AuthFrame>
   );
 }
