@@ -259,6 +259,8 @@ edge is a 1px hairline.
 - **Sheets** (`Sheet`, Radix): a dialog docked to an edge, hairline on the open side, 40px close button. The phone menu is one.
 - **Sidebar nav**: 32px items (40px in the phone menu), muted text, active item on `sidebar-accent` with the icon in primary.
 - **Section tabs** (`ScrollTabs` in `src/app/components`): links in one row on a hairline, the open one with a 2px primary underline. Where they do not fit, the row scrolls, the open tab moves to the middle and the edge fades while more tabs wait there.
+- **Scrolling rows** (`ScrollRow` in `src/app/components`): boxes side by side, such as the pipeline's stages. They share the width; where they do not fit, the row scrolls and the edge fades in the same way.
+- **Toasts** (`useToast`): one line on what happened, at the bottom, for 4 seconds. Something that is easy to do by accident, such as dropping a card, gets Undo and 8 seconds.
 - **Brand lockup** (`BrandLockup`): a square logo is a mark, 28–30px, with the business name beside it in Inter 650 at a gap of a third of the mark; a wide logo shows alone. Clear space is a quarter of the mark; smallest sizes are 16px (favicon) and 24px (interface).
 - **Edit this page** (public site, demo and local development only): a dashed brand-tinted card at the end of the page naming the admin screen and the repository files behind it.
 - **Empty states**: dashed hairline box, icon in a mist tile, one sentence on what to do, one action.

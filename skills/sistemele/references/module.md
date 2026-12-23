@@ -7,11 +7,11 @@ Reference implementation: `src/modules/crm/`. Copy its shape.
 1. `npm run module:new <id> "<Name>" "<fields>"`, for example `npm run module:new bookings "Bookings" "service:text, date:date, price:money?, status:new|confirmed|done, customer:contact"`. It writes a working module: migration, seed, schemas, services, API, MCP tools, list, form, widget, metric, README and tests, and registers it in `src/modules/server.ts`, `src/modules/client.ts` and `sistemele.config.ts`.
    - Types: `text`, `long`, `email`, `phone`, `url`, `integer`, `number`, `money`, `percent`, `date`, `time`, `boolean`, `contact`, `teammate`, or choices as `a|b|c`. `?` makes a field optional. At least one `text` field must be needed. Irregular names: `"Staff/Employee"`.
    - The steps below are what to check and extend after that.
-2. **Migration** `migrations/NNNN_<id>.sql`: TEXT ids (`newId("<prefix>")`), `created_at`/`updated_at` ISO text with `strftime('%Y-%m-%dT%H:%M:%fZ','now')` defaults, cents and bps integers, CHECK constraints for enums, indexes for list filters. `npm run db:migrate`.
+2. **Migration** `migrations/NNNN_<id>.sql`: TEXT ids (`newId("<prefix>")`), `created_at`/`updated_at` ISO text with `strftime('%Y-%m-%dT%H:%M:%fZ','now')` defaults, cents and bps integers, CHECK constraints for enums, indexes for list filters, `search_text TEXT NOT NULL DEFAULT ''` on a table people search. `npm run db:migrate`.
 3. **`shared/schema.ts`**: Zod input schemas (`.trim()`, `.max()`, human messages), response interfaces in camelCase.
 4. **`server/service.ts`**: one exported function per use case, first arg `ctx: ModuleContext`:
-   - reads: `ctx.requireRole("member")`, SQL with column aliases to camelCase, `likePattern()` + `ESCAPE '\\'` for search, `{ items, total }` for lists;
-   - writes: parse input → role check → `ctx.db.batch([...])` for multi-row writes → `ctx.audit(...)` → `ctx.emit(...)` → return the fresh record;
+   - reads: `ctx.requireRole("member")`, SQL with column aliases to camelCase, `textSearch(q, "search_text")` for search (never `LIKE` on typed text), `{ items, total }` for lists;
+   - writes: parse input → role check → `search_text` from `searchText(title, …)` in the same statement → `ctx.db.batch([...])` for multi-row writes → `ctx.audit(...)` → `ctx.emit(...)` → return the fresh record;
    - errors: `notFound("Booking")`, `conflict("…")`, `badRequest("…")`, `forbidden()` from `@/worker/lib/errors`.
 5. **`server/routes.ts`**: `new Hono<AppEnv>()` routes calling services with `getContext(c)`; anonymous endpoints in a separate `publicApi` with `enforceRateLimit`.
 6. **`server/tools.ts`**: `defineTool({ name: "<id>_<verb>_<noun>", title, description, input, readOnly, destructive, idempotent, openWorld, minRole, run })`. Every write says `destructive: true` or `false`; the other hints are in [mcp.md](mcp.md).

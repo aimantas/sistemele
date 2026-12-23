@@ -24,8 +24,9 @@ export function useProducts(params: ProductListParams) {
   return useQuery({ queryKey: catalogKeys.products(params), queryFn: () => api.get<Page<Product>>(`/api/catalog/products${queryString({ ...params })}`), placeholderData: (previous) => previous });
 }
 
+/** One product with its latest movements. Asks for nothing while the id is empty. */
 export function useProduct(id: string) {
-  return useQuery({ queryKey: catalogKeys.product(id), queryFn: () => api.get<ProductDetail>(`/api/catalog/products/${id}`) });
+  return useQuery({ queryKey: catalogKeys.product(id), queryFn: () => api.get<ProductDetail>(`/api/catalog/products/${encodeURIComponent(id)}`), enabled: id !== "" });
 }
 
 export function useMovements(params: { productId?: string; limit?: number } = {}) {

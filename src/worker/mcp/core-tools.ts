@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { searchQuerySchema } from "@/shared/search";
 import { defineTool, type ServerModule, type ToolDefinition, VISITOR_TEXT } from "@/modules/types.server";
 import { allowsModule } from "../auth/token-scope";
 import { auditQuerySchema, listAudit } from "../core/audit";
@@ -48,8 +49,8 @@ export function coreTools(modules: readonly ServerModule[]): ToolDefinition[] {
       name: "core_search",
       title: "Search everything",
       description:
-        "Searches leads, contacts, products, quotes and invoices by name, email, SKU or number. Returns { items, failed }: items carry ids you can pass to the module tools; failed names modules that could not be searched, so their records may be missing. " + VISITOR_TEXT,
-      input: z.object({ query: z.string().min(2).max(100) }),
+        "Searches leads, contacts, deals, products, quotes, invoices, website pages and posts by title or name, email, phone (any format), SKU or number. Returns { items, failed }: items carry ids you can pass to the module tools; failed names modules that could not be searched, so their records may be missing. " + VISITOR_TEXT,
+      input: z.object({ query: searchQuerySchema.min(2, "Search for at least two characters.") }),
       readOnly: true,
       async run({ query }, ctx) {
         return searchModules(ctx, modules, query);

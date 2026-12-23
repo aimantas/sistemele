@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { searchQuerySchema } from "@/shared/search";
 import { defineTool, VISITOR_TEXT } from "@/modules/types.server";
 import { quoteInputSchema, quoteListStatuses, quoteMarkSchema, quotePatchSchema, quoteSendSchema } from "../shared/schema";
 import * as quotes from "./service";
@@ -15,7 +16,7 @@ export const quotesTools = [
     input: z.object({
       status: z.enum(quoteListStatuses).optional(),
       contactId: z.string().optional(),
-      query: z.string().max(100).optional(),
+      query: searchQuerySchema.optional(),
       limit: z.number().int().min(1).max(100).default(25),
       offset: z.number().int().min(0).default(0),
     }),

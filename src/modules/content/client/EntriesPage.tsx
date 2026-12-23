@@ -1,6 +1,7 @@
 import { FileText, House, Newspaper, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { SEARCH_MAX } from "@/shared/search";
 import { errorMessage, fieldError } from "@/app/lib/api";
 import { useCan } from "@/app/lib/session";
 import { Button, Dialog, EmptyState, ErrorState, Field, FormError, Input, PageHeader, Select, Spinner, Table, Td, Th, Tr, useToast } from "@/app/ui";
@@ -83,7 +84,7 @@ export function EntriesPage({ type }: { type: EntryType }) {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label={`Search ${copy.title.toLowerCase()}`} placeholder="Search title or address" className="pl-9" value={term} onChange={(event) => setTerm(event.target.value)} />
+          <Input aria-label={`Search ${copy.title.toLowerCase()}`} placeholder="Search title or address" className="pl-9" maxLength={SEARCH_MAX} value={term} onChange={(event) => setTerm(event.target.value)} />
         </div>
         <Select aria-label="Status" className="w-auto" value={state ?? ""} onChange={(event) => setParam("state", event.target.value || null)}>
           <option value="">All but archived</option>

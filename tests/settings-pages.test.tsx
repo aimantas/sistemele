@@ -14,7 +14,7 @@ type Pages = Record<string, ComponentType>;
 const pages = import.meta.glob<Pages>(["/src/app/pages/SettingsPages.tsx", "/src/app/pages/BrandSettingsPage.tsx"], { eager: true });
 const { SettingsLayout, TeamSettingsPage, ApiSettingsPage, EmailSettingsPage, AuditSettingsPage } = pages["/src/app/pages/SettingsPages.tsx"];
 const { BrandSettingsPage } = pages["/src/app/pages/BrandSettingsPage.tsx"];
-const { edgeFades } = import.meta.glob<{ edgeFades: (strip: { scrollLeft: number; clientWidth: number; scrollWidth: number }) => { start: number; end: number } }>("/src/app/components/ScrollTabs.tsx", { eager: true })["/src/app/components/ScrollTabs.tsx"];
+const { edgeFades } = import.meta.glob<{ edgeFades: (strip: { scrollLeft: number; clientWidth: number; scrollWidth: number }) => { start: number; end: number } }>("/src/app/components/ScrollRow.tsx", { eager: true })["/src/app/components/ScrollRow.tsx"];
 
 const owner = { id: "usr_owner", email: "owner@example.com", name: "Owner", role: "owner" };
 

@@ -1,10 +1,10 @@
 import type { SearchResult } from "@/shared/api";
 import { formatMoney } from "@/shared/money";
 import type { ServerModule } from "@/modules/types.server";
-import { likePattern } from "@/worker/lib/db";
+import { textSearch } from "@/worker/lib/search";
 import { QUOTE_SENT_STAGE_ID } from "../shared/schema";
 import { crmApi, crmPublicApi } from "./routes";
-import { addSystemActivity, moveDealByEvent, openPipeline } from "./service";
+import { addSystemActivity, DEAL_SEARCH, moveDealByEvent, openPipeline } from "./service";
 import { crmTools } from "./tools";
 
 /**
@@ -157,20 +157,29 @@ export const crmModule: ServerModule = {
   },
 
   async search(term, ctx) {
-    const pattern = likePattern(term);
-    const [contacts, leads] = await Promise.all([
+    const people = textSearch(term, "search_text", { phones: true });
+    const deal = textSearch(term, DEAL_SEARCH);
+    const [contacts, leads, deals] = await Promise.all([
       ctx.db.all<{ id: string; name: string; email: string; company_name: string }>(
-        `SELECT id, name, email, company_name FROM contacts WHERE archived_at IS NULL AND (name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR company_name LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT 8`,
-        [pattern, pattern, pattern],
+        `SELECT id, name, email, company_name FROM contacts WHERE archived_at IS NULL AND ${people.where} ORDER BY ${people.typedFirst(["name", "email", "company_name"], "updated_at DESC")} LIMIT 8`,
+        [...people.params, ...people.typedParams],
       ),
       ctx.db.all<{ id: string; name: string; email: string; company: string; status: string }>(
-        `SELECT id, name, email, company, status FROM leads WHERE status <> 'converted' AND (name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR company LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT 5`,
-        [pattern, pattern, pattern],
+        `SELECT id, name, email, company, status FROM leads WHERE status <> 'converted' AND ${people.where} ORDER BY ${people.typedFirst(["name", "email", "company"], "updated_at DESC")} LIMIT 5`,
+        [...people.params, ...people.typedParams],
+      ),
+      ctx.db.all<{ id: string; title: string; contact_id: string; contact_name: string; stage_label: string }>(
+        `SELECT d.id, d.title, d.contact_id, c.name AS contact_name, COALESCE(s.label, d.stage) AS stage_label
+         FROM deals d JOIN contacts c ON c.id = d.contact_id LEFT JOIN pipeline_stages s ON s.id = d.stage
+         WHERE ${deal.where} ORDER BY ${deal.orderBy("d.updated_at DESC")} LIMIT 5`,
+        [...deal.params, ...deal.orderParams],
       ),
     ]);
     return [
       ...contacts.map((row): SearchResult => ({ module: "crm", type: "contact", id: row.id, title: row.name, subtitle: row.email || row.company_name, href: `/app/crm/contacts/${row.id}` })),
       ...leads.map((row): SearchResult => ({ module: "crm", type: "lead", id: row.id, title: row.name, subtitle: [row.company, `${row.status} lead`].filter(Boolean).join(" · "), href: `/app/crm/leads/${row.id}` })),
+      // A deal has no page of its own: it opens its contact.
+      ...deals.map((row): SearchResult => ({ module: "crm", type: "deal", id: row.id, title: row.title, subtitle: `${row.contact_name} · ${row.stage_label}`, href: `/app/crm/contacts/${row.contact_id}` })),
     ];
   },
 

@@ -24,7 +24,10 @@ function canShowDevLink(env: Env, requestUrl: string): boolean {
 }
 
 const requestSchema = z.object({ email: z.email().max(254).transform((email) => email.trim().toLowerCase()) });
-const verifySchema = z.object({ token: z.string().min(20).max(200) });
+/** Any token, also none: nobody typed it, so a broken link is answered with a sentence instead of field errors. */
+const verifySchema = z.object({ token: z.string().catch("") });
+/** What randomToken() makes. A link that was cut off or changed on the way does not match. */
+const LINK_TOKEN = /^[\w-]{43}$/u;
 
 /**
  * Passwordless sign-in. POST /api/auth/link emails a one-time link to
@@ -84,6 +87,7 @@ export const authRoutes = new Hono<AppEnv>()
   .post("/verify", async (c) => {
     const ctx = getContext(c);
     const { token } = await readJson(c, verifySchema);
+    if (!LINK_TOKEN.test(token)) throw badRequest("This sign-in link is incomplete. Copy the whole link from the email, or request a new one.");
     const tokenHash = await sha256Hex(token);
     const row = await ctx.db.first<{ email: string }>(
       `UPDATE login_tokens SET used_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')

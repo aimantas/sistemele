@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { SEARCH_MAX } from "@/shared/search";
 import { api } from "@/app/lib/api";
 import { Input } from "@/app/ui";
 import type { Contact } from "../shared/schema";
@@ -42,6 +43,7 @@ export function ContactPicker({ value, onChange, id, invalid, disabled }: { valu
         aria-invalid={invalid || undefined}
         disabled={disabled}
         placeholder="Search contacts by name or email"
+        maxLength={SEARCH_MAX}
         value={term}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}

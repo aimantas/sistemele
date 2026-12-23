@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
+import { titleText, useTabTitle } from "../lib/page-title";
 
 export { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "./card";
 
-/** Page title row: one h1, optional description and actions (one primary action at most). */
+/** Page title row: one h1, optional description and actions (one primary action at most). The title also names the browser tab, without a badge beside it. */
 export function PageHeader({ title, description, actions, back }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; back?: ReactNode }) {
+  useTabTitle("header", titleText(title));
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0 break-words">

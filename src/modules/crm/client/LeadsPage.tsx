@@ -2,6 +2,7 @@ import { clsx } from "clsx";
 import { Inbox, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { SEARCH_MAX } from "@/shared/search";
 import { useFormat } from "@/app/lib/format";
 import { Button, EmptyState, ErrorState, Input, PageHeader, Select, Spinner, Table, Td, Th, Tr } from "@/app/ui";
 import { LEAD_FILTERS, LEAD_SOURCES, LEAD_STATUSES, type LeadFilter } from "../shared/schema";
@@ -83,7 +84,7 @@ export default function LeadsPage() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label="Search leads" placeholder="Search name, email, company" className="pl-9" value={term} onChange={(event) => setTerm(event.target.value)} />
+          <Input aria-label="Search leads" placeholder="Search name, email, company, phone" className="pl-9" maxLength={SEARCH_MAX} value={term} onChange={(event) => setTerm(event.target.value)} />
         </div>
         <Select aria-label="Owner" className="w-auto" value={ownerId ?? ""} onChange={(event) => update({ owner: event.target.value || null })}>
           <option value="">Any owner</option>

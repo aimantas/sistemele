@@ -16,7 +16,7 @@ routes:   /api/auth/*          sign-in link, verify, logout, session          (p
           /sitemap.xml /robots.txt /llms.txt /health
           /, /contact, /privacy + module site routes (/products, /q/:t, /i/:t) (SSR, no JS)
           /app, /app/*         SPA shell from static assets                    (noindex)
-          anything else        static asset or SSR 404
+          anything else        static asset or SSR 404; under /api a JSON 404
 ```
 
 Static build files under `/assets/*` skip the Worker entirely

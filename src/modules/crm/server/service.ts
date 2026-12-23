@@ -1,8 +1,9 @@
 import type { Page } from "@/shared/api";
 import { newId } from "@/shared/ids";
 import type { ModuleContext } from "@/modules/types.server";
-import { likePattern, parseJsonColumn, type SqlValue } from "@/worker/lib/db";
+import { parseJsonColumn, type SqlValue } from "@/worker/lib/db";
 import { notFound } from "@/worker/lib/errors";
+import { phoneDigits, searchEdit, searchText, textSearch, titleIn } from "@/worker/lib/search";
 import { assertTeamMember } from "@/worker/lib/team";
 import {
   activityInputSchema,
@@ -55,30 +56,32 @@ export const LEAD_SELECT = `SELECT l.id, l.name, l.email, l.phone, l.company, l.
   l.created_at AS createdAt, l.updated_at AS updatedAt
   FROM leads l LEFT JOIN users u ON u.id = l.owner_id LEFT JOIN contacts c ON c.id = l.contact_id LEFT JOIN deals d ON d.id = l.deal_id`;
 
+/** What a deal is found by: its title and its contact's name. */
+export const DEAL_SEARCH = `d.search_text || char(10) || ${titleIn("c.search_text")}`;
+
 type ContactRow = Omit<Contact, "tags"> & { tags: string };
 const toContact = (row: ContactRow): Contact => ({ ...row, tags: parseJsonColumn<string[]>(row.tags, []) });
 
 // Contacts
 
+const contactSearchText = (contact: Pick<Contact, "name" | "email" | "companyName" | "phone">) =>
+  searchText(contact.name, contact.email, contact.companyName, contact.phone, phoneDigits(contact.phone));
+
 export async function listContacts(ctx: ModuleContext, options: { q?: string; tag?: string; limit?: number; offset?: number; includeArchived?: boolean } = {}): Promise<Page<Contact>> {
   ctx.requireRole("member");
-  const where: string[] = [];
-  const params: SqlValue[] = [];
+  const search = textSearch(options.q, "search_text", { phones: true });
+  const where: string[] = [search.where];
+  const params: SqlValue[] = [...search.params];
   if (!options.includeArchived) where.push("archived_at IS NULL");
-  if (options.q?.trim()) {
-    const pattern = likePattern(options.q.trim());
-    where.push("(name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR company_name LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\')");
-    params.push(pattern, pattern, pattern, pattern);
-  }
   if (options.tag) {
     where.push("EXISTS (SELECT 1 FROM json_each(contacts.tags) WHERE value = ?)");
     params.push(options.tag);
   }
-  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const whereSql = `WHERE ${where.join(" AND ")}`;
   const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
   const offset = Math.max(options.offset ?? 0, 0);
   const [rows, total] = await Promise.all([
-    ctx.db.all<ContactRow>(`SELECT ${CONTACT_COLUMNS} FROM contacts ${whereSql} ORDER BY updated_at DESC LIMIT ${limit} OFFSET ${offset}`, params),
+    ctx.db.all<ContactRow>(`SELECT ${CONTACT_COLUMNS} FROM contacts ${whereSql} ORDER BY ${search.orderBy("updated_at DESC")} LIMIT ${limit} OFFSET ${offset}`, [...params, ...search.orderParams]),
     ctx.db.value<number>(`SELECT COUNT(*) FROM contacts ${whereSql}`, params),
   ]);
   return { items: rows.map(toContact), total: total ?? 0 };
@@ -109,9 +112,9 @@ export async function insertContact(ctx: ModuleContext, raw: ContactInput, sourc
   const input = contactInputSchema.parse(raw);
   const id = newId("ct");
   await ctx.db.run(
-    `INSERT INTO contacts (id, kind, name, email, phone, company_name, company_code, vat_code, address, city, postal_code, country, website, tags, notes, source, owner_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, input.kind, input.name, input.email, input.phone, input.companyName, input.companyCode, input.vatCode, input.address, input.city, input.postalCode, input.country.toUpperCase(), input.website, JSON.stringify(input.tags), input.notes, source, ctx.user?.id ?? null],
+    `INSERT INTO contacts (id, kind, name, email, phone, company_name, company_code, vat_code, address, city, postal_code, country, website, tags, notes, source, owner_id, search_text)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, input.kind, input.name, input.email, input.phone, input.companyName, input.companyCode, input.vatCode, input.address, input.city, input.postalCode, input.country.toUpperCase(), input.website, JSON.stringify(input.tags), input.notes, source, ctx.user?.id ?? null, contactSearchText(input)],
   );
   await ctx.audit({ action: "contact.created", entityType: "contact", entityId: id, summary: `Created contact ${input.name}` });
   await ctx.emit("contact.created", { contactId: id, source });
@@ -138,7 +141,7 @@ const CONTACT_FIELD_COLUMNS: Record<string, string> = {
 export async function updateContact(ctx: ModuleContext, id: string, raw: Partial<ContactInput>): Promise<Contact> {
   ctx.requireRole("member");
   const patch = contactPatchSchema.parse(raw);
-  await getContact(ctx, id);
+  const before = await getContact(ctx, id);
   const sets: string[] = [];
   const params: SqlValue[] = [];
   for (const [field, value] of Object.entries(patch)) {
@@ -147,7 +150,9 @@ export async function updateContact(ctx: ModuleContext, id: string, raw: Partial
     params.push(field === "tags" ? JSON.stringify(value) : field === "country" ? String(value).toUpperCase() : (value as SqlValue));
   }
   if (sets.length) {
-    await ctx.db.run(`UPDATE contacts SET ${sets.join(", ")}, updated_at = ${NOW} WHERE id = ?`, [...params, id]);
+    const search = searchEdit(before, patch, ["name", "email", "companyName", "phone"], CONTACT_FIELD_COLUMNS, contactSearchText);
+    const { meta } = await ctx.db.run(`UPDATE contacts SET ${sets.join(", ")}${search.set}, updated_at = ${NOW} WHERE id = ?${search.where}`, [...params, ...search.setParams, id, ...search.whereParams]);
+    if (!meta.changes) return updateContact(ctx, id, raw);
     await ctx.audit({ action: "contact.updated", entityType: "contact", entityId: id, summary: `Updated ${Object.keys(patch).join(", ")}` });
   }
   return getContact(ctx, id);
@@ -213,9 +218,9 @@ export async function createDeal(ctx: ModuleContext, raw: DealInput): Promise<De
   const id = newId("dl");
   const position = (await ctx.db.value<number>("SELECT COALESCE(MAX(position), 0) + 1 FROM deals WHERE stage = ?", [stage.id])) ?? 1;
   await ctx.db.run(
-    `INSERT INTO deals (id, contact_id, title, value_cents, stage, position, expected_close_date, owner_id, lost_reason, closed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'open' THEN NULL ELSE ${NOW} END)`,
-    [id, input.contactId, input.title, input.valueCents, stage.id, position, input.expectedCloseDate || null, ownerId, stage.kind === "lost" ? input.lostReason : "", stage.kind],
+    `INSERT INTO deals (id, contact_id, title, value_cents, stage, position, expected_close_date, owner_id, lost_reason, closed_at, search_text)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'open' THEN NULL ELSE ${NOW} END, ?)`,
+    [id, input.contactId, input.title, input.valueCents, stage.id, position, input.expectedCloseDate || null, ownerId, stage.kind === "lost" ? input.lostReason : "", stage.kind, searchText(input.title)],
   );
   await ctx.audit({ action: "deal.created", entityType: "deal", entityId: id, summary: `Created deal ${input.title} in ${stage.label}` });
   return getDeal(ctx, id);
@@ -236,6 +241,10 @@ export async function updateDeal(ctx: ModuleContext, id: string, raw: DealPatch)
     if (field === "lostReason" && before.stageKind !== "lost") continue;
     sets.push(`${DEAL_FIELD_COLUMNS[field]} = ?`);
     params.push(field === "expectedCloseDate" ? (value as string | null) || null : (value as SqlValue));
+  }
+  if (patch.title !== undefined) {
+    sets.push("search_text = ?");
+    params.push(searchText(patch.title));
   }
   if (sets.length) {
     await ctx.db.run(`UPDATE deals SET ${sets.join(", ")}, updated_at = ${NOW} WHERE id = ?`, [...params, id]);
