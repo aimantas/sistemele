@@ -1,6 +1,7 @@
 import { Plus, Search, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { SEARCH_MAX } from "@/shared/search";
 import { useFormat } from "@/app/lib/format";
 import { Badge, Button, EmptyState, ErrorState, Input, PageHeader, Spinner, Table, Td, Th, Tr } from "@/app/ui";
 import { useContacts } from "./api";
@@ -47,7 +48,7 @@ export default function ContactsPage() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label="Search contacts" placeholder="Search name, email, company, phone" className="pl-9" value={term} onChange={(event) => setTerm(event.target.value)} />
+          <Input aria-label="Search contacts" placeholder="Search name, email, company, phone" className="pl-9" maxLength={SEARCH_MAX} value={term} onChange={(event) => setTerm(event.target.value)} />
         </div>
         {tag ? (
           <Button size="sm" variant="ghost" onClick={() => setParams({})}>

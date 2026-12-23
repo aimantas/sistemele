@@ -8,9 +8,10 @@ import type { ModuleContext } from "@/modules/types.server";
 import { renderEmail } from "@/worker/email/layout";
 import { appOrigin } from "@/worker/env";
 import { randomToken, sha256Hex } from "@/worker/lib/crypto";
-import { likePattern, parseJsonColumn, type SqlValue } from "@/worker/lib/db";
+import { parseJsonColumn, type SqlValue } from "@/worker/lib/db";
 import { AppError, conflict, notFound } from "@/worker/lib/errors";
 import { assertProducts } from "@/worker/lib/products";
+import { foldText, textSearch, titleIn } from "@/worker/lib/search";
 import { gapFreeNumberStatements } from "@/worker/lib/sequences";
 import {
   INVOICE_STATUSES,
@@ -50,6 +51,8 @@ const INVOICE_COLUMNS = `i.id, i.number, i.contact_id AS contactId, c.name AS co
   i.total_cents AS totalCents, i.paid_cents AS paidCents, i.notes, i.void_reason AS voidReason, i.issued_at AS issuedAt,
   i.paid_at AS paidAt, i.voided_at AS voidedAt, i.created_at AS createdAt, i.updated_at AS updatedAt`;
 const INVOICE_FROM = "FROM invoices i JOIN contacts c ON c.id = i.contact_id";
+/** What an invoice is found by: its number, the buyer's name printed on it and the contact's name today. */
+const INVOICE_SEARCH = `i.search_text || char(10) || ${titleIn("c.search_text")}`;
 
 const LINE_COLUMNS = `id, position, product_id AS productId, description, quantity, unit, unit_price_cents AS unitPriceCents,
   vat_rate_bps AS vatRateBps, discount_bps AS discountBps, subtotal_cents AS subtotalCents`;
@@ -163,8 +166,9 @@ export async function listInvoices(ctx: ModuleContext, raw: InvoiceListQuery = {
   ctx.requireRole("member");
   const options = listQuerySchema.parse(raw);
   const todayIso = today(ctx);
-  const where: string[] = [];
-  const params: SqlValue[] = [];
+  const search = textSearch(options.q, INVOICE_SEARCH);
+  const where: string[] = [search.where];
+  const params: SqlValue[] = [...search.params];
   if (options.status === "overdue") {
     where.push("i.status = 'issued' AND i.due_date < ?");
     params.push(todayIso);
@@ -176,17 +180,12 @@ export async function listInvoices(ctx: ModuleContext, raw: InvoiceListQuery = {
     where.push("i.contact_id = ?");
     params.push(options.contactId);
   }
-  if (options.q?.trim()) {
-    const pattern = likePattern(options.q.trim());
-    where.push("(i.number LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\')");
-    params.push(pattern, pattern);
-  }
-  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const whereSql = `WHERE ${where.join(" AND ")}`;
   const order = options.status === "overdue" ? "i.due_date ASC, i.number ASC" : "COALESCE(i.issued_at, i.created_at) DESC, i.created_at DESC";
   const limit = options.limit ?? 50;
   const offset = options.offset ?? 0;
   const [rows, total] = await Promise.all([
-    ctx.db.all<InvoiceRow>(`SELECT ${INVOICE_COLUMNS} ${INVOICE_FROM} ${whereSql} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, params),
+    ctx.db.all<InvoiceRow>(`SELECT ${INVOICE_COLUMNS} ${INVOICE_FROM} ${whereSql} ORDER BY ${search.orderBy(order)} LIMIT ${limit} OFFSET ${offset}`, [...params, ...search.orderParams]),
     ctx.db.value<number>(`SELECT COUNT(*) ${INVOICE_FROM} ${whereSql}`, params),
   ]);
   return { items: rows.map((row) => toInvoice(row, todayIso)), total: total ?? 0 };
@@ -393,10 +392,12 @@ export async function issueInvoice(ctx: ModuleContext, id: string, raw: IssueInp
     // draft, so a repeated or concurrent issue never consumes or rewrites a number.
     ctx.db.prepare("INSERT INTO sequences (name, value) SELECT 'invoice-issue-guard', NULL WHERE NOT EXISTS (SELECT 1 FROM invoices WHERE id = ? AND status = 'draft')", [id]),
     ...gapFreeNumberStatements(ctx.db, "invoices", id, business.invoicePrefix, Number(issueDate.slice(0, 4))),
+    // SQL made the number, so only its prefix is folded here; the rest is digits.
     ctx.db.prepare(
-      `UPDATE invoices SET status = 'issued', issue_date = ?, due_date = ?, seller = ?, buyer = ?, issued_at = ${NOW}, updated_at = ${NOW}
+      `UPDATE invoices SET status = 'issued', issue_date = ?, due_date = ?, seller = ?, buyer = ?, search_text = ? || substr(number, ?) || char(10) || ?,
+         issued_at = ${NOW}, updated_at = ${NOW}
        WHERE id = ? AND status = 'draft'`,
-      [issueDate, dueDate, JSON.stringify(sellerSnapshot(business)), JSON.stringify(buyerSnapshot(contact)), id],
+      [issueDate, dueDate, JSON.stringify(sellerSnapshot(business)), JSON.stringify(buyerSnapshot(contact)), foldText(business.invoicePrefix), [...business.invoicePrefix].length + 1, foldText(contact.name), id],
     ),
   ];
   const changed = await ctx.db.batch(statements).then(
@@ -617,10 +618,10 @@ export async function invoiceTotals(ctx: ModuleContext, kind: "revenue_30d" | "o
 }
 
 export async function searchInvoices(ctx: ModuleContext, term: string): Promise<Array<{ id: string; number: string | null; status: InvoiceStatus; totalCents: number; currency: string; contactName: string }>> {
-  const pattern = likePattern(term);
+  const search = textSearch(term, INVOICE_SEARCH);
   return ctx.db.all(
     `SELECT i.id, i.number, i.status, i.total_cents AS totalCents, i.currency, c.name AS contactName ${INVOICE_FROM}
-     WHERE i.number LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' ORDER BY COALESCE(i.issued_at, i.created_at) DESC LIMIT 8`,
-    [pattern, pattern],
+     WHERE ${search.where} ORDER BY ${search.typedFirst(["COALESCE(i.number, '')", "c.name"], "COALESCE(i.issued_at, i.created_at) DESC")} LIMIT 8`,
+    [...search.params, ...search.typedParams],
   );
 }

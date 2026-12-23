@@ -1,6 +1,7 @@
 import { Globe, Package, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { SEARCH_MAX } from "@/shared/search";
 import { useFormat } from "@/app/lib/format";
 import { Badge, Button, EmptyState, ErrorState, Input, PageHeader, Select, Spinner, Table, Td, Th, Tr } from "@/app/ui";
 import { useProducts, type ProductListParams } from "./api";
@@ -57,7 +58,7 @@ export default function ProductsPage() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label="Search products" placeholder="Search name or SKU" className="pl-9" value={term} onChange={(event) => setTerm(event.target.value)} />
+          <Input aria-label="Search products" placeholder="Search name or SKU" className="pl-9" maxLength={SEARCH_MAX} value={term} onChange={(event) => setTerm(event.target.value)} />
         </div>
         <Select aria-label="Status" className="w-auto" value={status} onChange={(event) => setParam("status", event.target.value === "archived" ? "archived" : null)}>
           <option value="active">Active</option>

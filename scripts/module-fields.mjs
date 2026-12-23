@@ -87,7 +87,7 @@ function parseField(text) {
 }
 
 // "new" is the address of the empty form, ?new=1.
-const OWN = new Set(["id", "createdAt", "updatedAt", "createdBy", "q", "limit", "offset", "new"]);
+const OWN = new Set(["id", "createdAt", "updatedAt", "createdBy", "searchText", "q", "limit", "offset", "new"]);
 
 function check(field) {
   if (field.name in {}) throw new FieldError(`${field.label}: JavaScript keeps ${field.name} for itself. Choose another name.`);

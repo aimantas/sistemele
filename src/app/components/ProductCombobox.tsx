@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type Key
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import type { ProductSummary } from "@/shared/lines";
+import { SEARCH_MAX } from "@/shared/search";
 import { api } from "../lib/api";
 import { useFormat } from "../lib/format";
 import { Input } from "../ui";
@@ -95,7 +96,7 @@ export function ProductCombobox({ value, onChange, onPick, ...props }: ProductCo
 
 /** No term finds nothing, so a list that opens again starts empty instead of with the last search. */
 async function findProducts(term: string): Promise<{ items: ProductSummary[] }> {
-  if (term.length < 2) return { items: [] };
+  if (term.length < 2 || term.length > SEARCH_MAX) return { items: [] };
   return api.get(`/api/catalog/products?q=${encodeURIComponent(term)}&limit=6`);
 }
 

@@ -26,7 +26,7 @@ change what is live. No other module depends on it.
 
 | Table | Purpose |
 | --- | --- |
-| `content_entries` | `type` (page, post), `slug` (unique per type), `title`, `summary` (≤ 300, for lists, link previews and the meta description), `body` (Markdown, ≤ 100,000), `image_url`/`image_alt`, `menu_order` (pages; NULL = not in the menu), `status`, `published_at`, `created_by`, `updated_by`, timestamps. |
+| `content_entries` | `type` (page, post), `slug` (unique per type), `title`, `summary` (≤ 300, for lists, link previews and the meta description), `body` (Markdown, ≤ 100,000), `image_url`/`image_alt`, `menu_order` (pages; NULL = not in the menu), `status`, `published_at`, `created_by`, `updated_by`, timestamps, `search_text` (`migrations/0011_search_text.sql`). |
 
 ## API (`/api/content`, signed in)
 
@@ -54,7 +54,7 @@ change what is live. No other module depends on it.
 | `content.published_30d` (number) | Entries that went live in the last 30 days; hint “N drafts · N scheduled”. |
 | `content.recent` (widget, 2 × 1) | Most recently edited pages and posts with their state. |
 
-Quick actions: New post, New page. Global search finds entries by title or address.
+Quick actions: New post, New page. Search finds entries by words of the title and address, in any order and without accents.
 Setup step: `content.home-page`, done while a page with the address `home` is live.
 
 ## Events

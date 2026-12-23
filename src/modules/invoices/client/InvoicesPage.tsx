@@ -2,6 +2,7 @@ import { clsx } from "clsx";
 import { Plus, Receipt, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { SEARCH_MAX } from "@/shared/search";
 import { useFormat } from "@/app/lib/format";
 import { Button, ButtonLink, EmptyState, ErrorState, Input, PageHeader, Spinner, Table, Td, Th, Tr } from "@/app/ui";
 import { INVOICE_FILTERS, type InvoiceFilter } from "../shared/schema";
@@ -96,7 +97,7 @@ export default function InvoicesPage() {
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative w-full max-w-sm">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" aria-label="Search invoices" placeholder="Search number or customer" className="pl-9" value={term} onChange={(event) => setTerm(event.target.value)} />
+            <Input type="search" aria-label="Search invoices" placeholder="Search number or customer" className="pl-9" maxLength={SEARCH_MAX} value={term} onChange={(event) => setTerm(event.target.value)} />
           </div>
           <p className="ml-auto text-sm text-muted-foreground" aria-live="polite">
             {invoices.data ? `${total} invoice${total === 1 ? "" : "s"}` : null}

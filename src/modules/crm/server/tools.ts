@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { searchQuerySchema } from "@/shared/search";
 import { defineTool, VISITOR_TEXT } from "@/modules/types.server";
 import {
   activityInputSchema,
@@ -28,8 +29,8 @@ export const crmTools = [
     name: "crm_list_leads",
     title: "List leads",
     description:
-      "Lists leads (people who asked or might buy, before there is a deal), newest first, with counts per status. `status`: open (default: new, contacted, qualified), new, contacted, qualified, disqualified, converted or all. `due: true` keeps open leads whose follow-up date is today or earlier. Returns { items, total, counts }. " + VISITOR_TEXT,
-    input: z.object({ status: z.enum(LEAD_FILTERS).default("open"), ownerId: owner, source: z.enum(leadSourceIds).optional(), query: z.string().max(100).optional(), due: z.boolean().default(false), limit: z.number().int().min(1).max(100).default(25), offset: z.number().int().min(0).default(0) }),
+      "Lists leads (people who asked or might buy, before there is a deal), newest first, with counts per status. `status`: open (default: new, contacted, qualified), new, contacted, qualified, disqualified, converted or all. `query` searches name, email, company and phone (any format). `due: true` keeps open leads whose follow-up date is today or earlier. Returns { items, total, counts }. " + VISITOR_TEXT,
+    input: z.object({ status: z.enum(LEAD_FILTERS).default("open"), ownerId: owner, source: z.enum(leadSourceIds).optional(), query: searchQuerySchema.optional(), due: z.boolean().default(false), limit: z.number().int().min(1).max(100).default(25), offset: z.number().int().min(0).default(0) }),
     readOnly: true,
     run: ({ query, ...filters }, ctx) => leads.listLeads(ctx, { ...filters, q: query }),
   }),
@@ -73,8 +74,8 @@ export const crmTools = [
   defineTool({
     name: "crm_list_contacts",
     title: "List contacts",
-    description: "Lists customers, newest activity first. Filter with `query` (name, email, company, phone) or `tag`. Returns { items, total }. " + VISITOR_TEXT,
-    input: z.object({ query: z.string().max(100).optional(), tag: z.string().max(40).optional(), limit: z.number().int().min(1).max(100).default(25), offset: z.number().int().min(0).default(0) }),
+    description: "Lists customers, newest activity first. Filter with `query` (name, email, company, or phone in any format) or `tag`. Returns { items, total }. " + VISITOR_TEXT,
+    input: z.object({ query: searchQuerySchema.optional(), tag: z.string().max(40).optional(), limit: z.number().int().min(1).max(100).default(25), offset: z.number().int().min(0).default(0) }),
     readOnly: true,
     run: ({ query, tag, limit, offset }, ctx) => crm.listContacts(ctx, { q: query, tag, limit, offset }),
   }),

@@ -6,7 +6,7 @@ messages arrive as leads. The reference implementation for every other module.
 
 | | |
 | --- | --- |
-| Tables | `leads`, `contacts`, `deals`, `pipeline_stages`, `activities` (`migrations/0002_crm.sql`, `0007_crm_leads_stages.sql`) |
+| Tables | `leads`, `contacts`, `deals`, `pipeline_stages`, `activities` (`migrations/0002_crm.sql`, `0007_crm_leads_stages.sql`, `0011_search_text.sql`) |
 | Requires | — |
 | Public | `POST /api/public/crm/inquiries`: the form on `/contact`, or JSON (see Contact form) |
 | Server files | `server/leads.ts` (leads, inquiries), `server/service.ts` (contacts, deals, timeline), `server/stages.ts` (pipeline stages) |
@@ -92,12 +92,13 @@ Timeline: `crm_add_activity`, `crm_list_open_tasks`. Team members for `ownerId`:
 - Status changes on a lead are written to its timeline as system entries.
 - Pipeline positions are fractional; a move writes one row. Moving to a won or lost stage sets `closed_at`; moving back clears it and the lost reason.
 - Archived contacts disappear from lists and search but keep their history.
+- Search (`q`, Ctrl/Cmd+K, `query` in the tools) finds leads and contacts by words of the name, email, company and phone. Ctrl/Cmd+K also finds deals, by title and contact name. Accents, capitals and word order do not matter. A phone number is found in any format: its last eight digits are compared, so `8 611 11111` finds `+370 611 11111`.
 
 ## Extending
 
 - More lead fields: add columns in a new migration, extend `leadInputSchema`, `LEAD_SELECT`, `LEAD_FIELD_COLUMNS` (`server/leads.ts`) and `LeadForm.tsx`.
 - More lead sources: add to `LEAD_SOURCES` in `shared/schema.ts` (the column is free text, validated by the schema).
-- Custom contact fields: add columns in a new migration, extend `contactInputSchema`, `CONTACT_COLUMNS`, `CONTACT_FIELD_COLUMNS` and the form.
+- Custom contact fields: add columns in a new migration, extend `contactInputSchema`, `CONTACT_COLUMNS`, `CONTACT_FIELD_COLUMNS` and the form. To search by one, add it to `contactSearchText` and to `searchEdit` in `updateContact`.
 - Reacting to a won deal or a converted lead (e.g. a delivery task): handle `deal.stage_changed` or `lead.converted` in your module's `events`.
 
 - Developer panel (dev mode): `client/dev.ts` lists each page's files, MCP tools and starter prompts for a coding agent. Update it when you add a page or move a file; `tests/dev-panel.test.ts` checks it.

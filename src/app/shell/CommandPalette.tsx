@@ -4,6 +4,7 @@ import { ArrowRight, Search } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import type { SearchResponse } from "@/shared/api";
+import { SEARCH_MAX } from "@/shared/search";
 import { clientModules } from "@/modules/client";
 import { api } from "../lib/api";
 
@@ -64,6 +65,7 @@ export function CommandPalette({ open, onClose, fallbackFocusRef }: { open: bool
         <Search className="size-4 text-muted-foreground" />
         <input
           autoFocus
+          maxLength={SEARCH_MAX}
           value={term}
           onChange={(event) => {
             setTerm(event.target.value);
@@ -78,7 +80,11 @@ export function CommandPalette({ open, onClose, fallbackFocusRef }: { open: bool
               event.preventDefault();
               setCursor((c) => Math.max(c - 1, 0));
             }
-            if (event.key === "Enter" && items[cursor]) go(items[cursor].to);
+            if (event.key === "Enter") {
+              // Closing moves focus back to the page, where the browser would press the focused button.
+              event.preventDefault();
+              if (items[cursor]) go(items[cursor].to);
+            }
           }}
           placeholder="Search contacts, products, quotes, invoices…"
           className="h-12 flex-1 bg-transparent outline-none"

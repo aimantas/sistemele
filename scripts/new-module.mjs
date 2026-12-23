@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { FieldError, planModule, TYPES } from "./module-fields.mjs";
-import { moduleFiles, withSafeNames } from "./module-files.mjs";
+import { moduleFiles, searchSeed, withSafeNames } from "./module-files.mjs";
 
 const USAGE = `Usage: npm run module:new <id> "<Name>" "<fields>"
 
@@ -37,8 +37,10 @@ const read = (path) => (existsSync(path) ? readFileSync(path, "utf8").replaceAll
 const code = (text) => text.replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gmu, (comment) => comment.replace(/./gu, " "));
 const sources = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts")).map((file) => read(`${dir}/${file}`)).join("\n") : "");
 const matches = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[1]);
+/** Fills the search text of every seed before it, so it stays the last one. */
+const SEARCH_SEED = "seed/99_search_text.sql";
 /** One more than the highest number in use, so a gap never leads to the same number twice. */
-const next = (dir, width) => String(Math.max(0, ...readdirSync(dir).map((file) => Number(/^(\d+)_.*\.sql$/u.exec(file)?.[1] ?? 0))) + 1).padStart(width, "0");
+const next = (dir, width) => String(Math.max(0, ...readdirSync(dir).filter((file) => `${dir}/${file}` !== SEARCH_SEED).map((file) => Number(/^(\d+)_.*\.sql$/u.exec(file)?.[1] ?? 0))) + 1).padStart(width, "0");
 
 const migrations = readdirSync("migrations").filter((file) => file.endsWith(".sql")).map((file) => read(`migrations/${file}`)).join("\n");
 let plan;
@@ -90,10 +92,20 @@ function enable(path) {
   return [path, last ? insert(config, start + last.index + last[0].length, `, "${id}"`) : insert(config, start, `"${id}"`)];
 }
 
+function fillSearch(path) {
+  const source = read(path);
+  const { collect, store } = searchSeed(plan);
+  if (source.includes(`SELECT '${plan.table}'`)) stop(`${path} still has ${plan.table}. Take it out first. Nothing was changed.`);
+  const [fold, drop] = ["\n\n-- 2.", "\nDROP TABLE search_fill;"].map((mark) => source.indexOf(mark));
+  if (fold < 0 || drop < fold) cannot(path, "steps 1 and 3");
+  return [path, insert(insert(source, drop, `\n${store}`), fold, `\n${collect}`)];
+}
+
 const registered = [
   register("src/modules/server.ts", `${id}Module`, `./${id}/server`),
   register("src/modules/client.ts", `${id}Client`, `./${id}/client`),
   enable("sistemele.config.ts"),
+  ...(existsSync(SEARCH_SEED) ? [fillSearch(SEARCH_SEED)] : []),
 ];
 const save = (path, content) => writeFileSync(path, existsSync(path) && readFileSync(path, "utf8").includes("\r\n") ? content.replaceAll("\n", "\r\n") : content);
 
@@ -110,7 +122,7 @@ for (const [path, content] of registered) {
 console.log(`
 One of them is called "${plan.one}". If that is wrong, or to change a field before you
 migrate: delete src/modules/${id} and the three files named after it, take ${id} out of
-the three files above, and run this again, with the name as "${plan.name}/Its name".
+the ${registered.length === 4 ? "four" : "three"} files above, and run this again, with the name as "${plan.name}/Its name".
 
 Next:
   npm run db:migrate

@@ -5,8 +5,10 @@ import { nowIso } from "@/shared/dates";
 import { newId } from "@/shared/ids";
 import { slugify } from "@/shared/slug";
 import type { ModuleContext, SitemapEntry } from "@/modules/types.server";
-import { likePattern, type SqlValue } from "@/worker/lib/db";
+import type { SqlValue } from "@/worker/lib/db";
 import { AppError, badRequest, forbidden, notFound } from "@/worker/lib/errors";
+import { searchEdit, searchText, textSearch } from "@/worker/lib/search";
+import { slugSeries } from "@/worker/lib/slugs";
 import type { SiteLink } from "@/worker/site/Layout";
 import {
   ENTRY_TYPE_LABELS,
@@ -64,8 +66,9 @@ function slugError(message: string): AppError {
 
 export async function listEntries(ctx: ModuleContext, raw: EntryListQuery = {}): Promise<Page<EntrySummary>> {
   ctx.requireRole("member");
-  const where: string[] = [];
-  const params: SqlValue[] = [];
+  const search = textSearch(raw.q, "e.search_text");
+  const where: string[] = [search.where];
+  const params: SqlValue[] = [...search.params];
   if (raw.type) {
     where.push("e.type = ?");
     params.push(raw.type);
@@ -84,16 +87,11 @@ export async function listEntries(ctx: ModuleContext, raw: EntryListQuery = {}):
       where.push("e.status = ?");
       params.push(raw.state);
   }
-  if (raw.q?.trim()) {
-    const pattern = likePattern(raw.q.trim());
-    where.push("(e.title LIKE ? ESCAPE '\\' OR e.slug LIKE ? ESCAPE '\\')");
-    params.push(pattern, pattern);
-  }
-  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const whereSql = `WHERE ${where.join(" AND ")}`;
   const limit = Math.min(Math.max(raw.limit ?? 50, 1), 200);
   const offset = Math.max(raw.offset ?? 0, 0);
   const [rows, total] = await Promise.all([
-    ctx.db.all<Row>(`SELECT ${SUMMARY_COLUMNS} FROM ${FROM} ${whereSql} ORDER BY e.updated_at DESC, e.id DESC LIMIT ${limit} OFFSET ${offset}`, params),
+    ctx.db.all<Row>(`SELECT ${SUMMARY_COLUMNS} FROM ${FROM} ${whereSql} ORDER BY ${search.orderBy("e.updated_at DESC, e.id DESC")} LIMIT ${limit} OFFSET ${offset}`, [...params, ...search.orderParams]),
     ctx.db.value<number>(`SELECT COUNT(*) FROM content_entries e ${whereSql}`, params),
   ]);
   return { items: rows.map(toEntry), total: total ?? 0 };
@@ -135,11 +133,9 @@ async function assertSlugUsable(ctx: ModuleContext, type: EntryType, slug: strin
 
 /** "about", then "about-2", "about-3" … skipping reserved page addresses. */
 async function uniqueSlug(ctx: ModuleContext, type: EntryType, base: string): Promise<string> {
-  const rows = await ctx.db.all<{ slug: string }>("SELECT slug FROM content_entries WHERE type = ? AND (slug = ? OR slug LIKE ?)", [type, base, `${base}-%`]);
-  const taken = new Set(rows.map((row) => row.slug));
-  if (type === "page") for (const reserved of RESERVED_PAGE_SLUGS) taken.add(reserved);
-  if (!taken.has(base)) return base;
-  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+  const series = slugSeries(base);
+  const rows = await ctx.db.all<{ slug: string }>(`SELECT slug FROM content_entries WHERE type = ? AND ${series.where}`, [type, ...series.params]);
+  return series.firstFree([...rows.map((row) => row.slug), ...(type === "page" ? RESERVED_PAGE_SLUGS : [])]);
 }
 
 const isSlugUniqueError = (error: unknown) => error instanceof Error && error.message.includes("UNIQUE") && error.message.includes("content_entries");
@@ -160,9 +156,9 @@ export async function createEntry(ctx: ModuleContext, raw: EntryInput): Promise<
     const slug = input.slug ?? (await uniqueSlug(ctx, input.type, slugify(input.title, input.type)));
     try {
       await ctx.db.run(
-        `INSERT INTO content_entries (id, type, slug, title, summary, body, image_url, image_alt, menu_order, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, input.type, slug, input.title, input.summary, input.body, input.imageUrl, input.imageAlt, input.menuOrder, user.id, user.id],
+        `INSERT INTO content_entries (id, type, slug, title, summary, body, image_url, image_alt, menu_order, created_by, updated_by, search_text)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, input.type, slug, input.title, input.summary, input.body, input.imageUrl, input.imageAlt, input.menuOrder, user.id, user.id, searchText(input.title, slug)],
       );
       break;
     } catch (error) {
@@ -210,8 +206,12 @@ export async function updateEntry(ctx: ModuleContext, id: string, raw: EntryPatc
     changed.push(field);
   }
   if (!sets.length) return before;
+  const edit: EntryPatch = Object.fromEntries(Object.entries(patch).filter(([field]) => changed.includes(field)));
+  const search = searchEdit(before, edit, ["title", "slug"], FIELD_COLUMNS, (entry) => searchText(entry.title, entry.slug));
   try {
-    await ctx.db.run(`UPDATE content_entries SET ${sets.join(", ")}, updated_by = ?, updated_at = ${NOW} WHERE id = ?`, [...params, user.id, id]);
+    const { meta } = await ctx.db.run(`UPDATE content_entries SET ${sets.join(", ")}${search.set}, updated_by = ?, updated_at = ${NOW} WHERE id = ?${search.where}`, [...params, ...search.setParams, user.id, id, ...search.whereParams]);
+    // Only what this edit changes, so a form with the old title does not undo a rename.
+    if (!meta.changes) return await updateEntry(ctx, id, edit);
   } catch (error) {
     if (isSlugUniqueError(error)) throw slugError(`${entryPath(before.type, patch.slug ?? before.slug)} is already used. Choose another address.`);
     throw error;
@@ -332,9 +332,10 @@ export async function sitemapEntries(ctx: ModuleContext): Promise<SitemapEntry[]
 
 export async function searchEntries(ctx: ModuleContext, term: string): Promise<SearchResult[]> {
   ctx.requireRole("member");
+  const search = textSearch(term, "search_text");
   const rows = await ctx.db.all<{ id: string; type: EntryType; slug: string; title: string; status: EntryStatus; publishedAt: string | null }>(
-    "SELECT id, type, slug, title, status, published_at AS publishedAt FROM content_entries WHERE status <> 'archived' AND (title LIKE ? ESCAPE '\\' OR slug LIKE ? ESCAPE '\\') ORDER BY updated_at DESC LIMIT 8",
-    [likePattern(term), likePattern(term)],
+    `SELECT id, type, slug, title, status, published_at AS publishedAt FROM content_entries WHERE status <> 'archived' AND ${search.where} ORDER BY ${search.typedFirst(["title", "slug"], "updated_at DESC")} LIMIT 8`,
+    [...search.params, ...search.typedParams],
   );
   return rows.map((row) => ({ module: "content", type: row.type, id: row.id, title: row.title, subtitle: `${capitalised(row.type)} · ${entryPath(row.type, row.slug)} · ${entryState(row)}`, href: `/app/content/${row.id}` }));
 }
