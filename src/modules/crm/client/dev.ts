@@ -102,6 +102,7 @@ export const crmDev: DevPage[] = [
     summary: "Follow-ups across leads, contacts and deals, overdue first.",
     files: [
       { path: "src/modules/crm/client/TasksPage.tsx", note: "Task list" },
+      { path: "src/modules/crm/client/TaskList.tsx", note: "Task rows, shared with the dashboard card" },
       { path: "src/modules/crm/server/service.ts", note: "Activities and tasks" },
     ],
     tools: ["crm_list_open_tasks", "crm_add_activity"],
