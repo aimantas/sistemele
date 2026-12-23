@@ -14,7 +14,8 @@ export function useFormat() {
       locale,
       currency,
       money: (cents: number | null | undefined, code: string = currency) => (cents == null ? "—" : formatMoney(cents, code, locale)),
-      number: (value: number) => number.format(value),
+      /** Below zero with a real minus sign (−8); Intl prints a hyphen in most languages. */
+      number: (value: number) => number.format(value).replace("-", "−"),
       percent: (ratio: number) => percent.format(ratio),
       vat: (bps: number) => percent.format(bps / 10_000),
       date: (value: string | null | undefined) => formatDate(value, locale),

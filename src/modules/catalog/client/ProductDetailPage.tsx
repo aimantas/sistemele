@@ -7,7 +7,7 @@ import { Badge, Button, buttonVariants, Card, CardHeader, ConfirmDialog, ErrorSt
 import type { Movement, Product } from "../shared/schema";
 import { useProduct, useSetProductStatus, useUpdateProduct } from "./api";
 import { ReasonBadge, SignedQuantity, StockBadge } from "./parts";
-import { formToInput, ProductBasicFields, ProductMoreFields, productToForm, type ProductFormState } from "./ProductForm";
+import { formToInput, ProductBasicFields, ProductMoreFields, productToForm, useLocalErrors, type ProductFormState } from "./ProductForm";
 import { StockDialog, type StockAction } from "./StockDialog";
 
 export default function ProductDetailPage() {
@@ -86,21 +86,27 @@ function DetailsForm({ product }: { product: Product }) {
   const toast = useToast();
   const [saved, setSaved] = useState<ProductFormState>(() => productToForm(product));
   const [form, setForm] = useState<ProductFormState>(saved);
-  const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
+  const { formElement, localErrors, setLocalErrors } = useLocalErrors();
   const errors = (field: string) => localErrors[field] ?? fieldError(update.error, field);
   const set = (patch: Partial<ProductFormState>) => setForm((current) => ({ ...current, ...patch }));
-  const dirty = JSON.stringify(form) !== JSON.stringify(saved);
+  // Compared as input: 45 typed over 45.00 is tidied back to 45.00 and is not a change.
+  const dirty = JSON.stringify(formToInput(form)) !== JSON.stringify(formToInput(saved));
+  const [discards, setDiscards] = useState(0);
 
   return (
     <Card>
       <CardHeader title="Details" />
       <form
+        // An amount field keeps text it cannot read, so Discard starts the fields afresh.
+        key={discards}
+        ref={formElement}
         className="grid gap-4 p-5 sm:grid-cols-2"
         onSubmit={(event) => {
           event.preventDefault();
           const result = formToInput(form);
           setLocalErrors(result.errors ?? {});
-          if (!result.input) return;
+          // Nothing was sent, so the last answer of the server no longer applies.
+          if (!result.input) return update.reset();
           update.mutate(result.input, {
             onSuccess: (next) => {
               const fresh = productToForm(next);
@@ -121,7 +127,7 @@ function DetailsForm({ product }: { product: Product }) {
             Save changes
           </Button>
           {dirty ? (
-            <Button variant="ghost" onClick={() => (setForm(saved), setLocalErrors({}), update.reset())}>
+            <Button variant="ghost" onClick={() => (setForm(saved), setLocalErrors({}), setDiscards(discards + 1), update.reset())}>
               Discard
             </Button>
           ) : null}
