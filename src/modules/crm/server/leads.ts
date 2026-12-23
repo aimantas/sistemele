@@ -3,8 +3,9 @@ import { newId } from "@/shared/ids";
 import type { ModuleContext } from "@/modules/types.server";
 import { notifyStaff } from "@/worker/email/staff";
 import { appOrigin } from "@/worker/env";
-import { likePattern, type SqlValue } from "@/worker/lib/db";
+import type { SqlValue } from "@/worker/lib/db";
 import { AppError, conflict, notFound } from "@/worker/lib/errors";
+import { phoneDigits, searchEdit, searchText, textSearch } from "@/worker/lib/search";
 import { assertTeamMember } from "@/worker/lib/team";
 import {
   LEAD_STATUSES,
@@ -56,8 +57,9 @@ export async function listLeads(ctx: ModuleContext, options: LeadFilters = {}): 
   const user = ctx.requireRole("member");
   const status = options.status ?? "open";
   // Filters other than status; the counts respect them too.
-  const base: string[] = [];
-  const params: SqlValue[] = [];
+  const search = textSearch(options.q, "l.search_text", { phones: true });
+  const base: string[] = [search.where];
+  const params: SqlValue[] = [...search.params];
   if (options.ownerId === "none") base.push("l.owner_id IS NULL");
   else if (options.ownerId) {
     base.push("l.owner_id = ?");
@@ -66,11 +68,6 @@ export async function listLeads(ctx: ModuleContext, options: LeadFilters = {}): 
   if (options.source) {
     base.push("l.source = ?");
     params.push(options.source);
-  }
-  if (options.q?.trim()) {
-    const pattern = likePattern(options.q.trim());
-    base.push("(l.name LIKE ? ESCAPE '\\' OR l.email LIKE ? ESCAPE '\\' OR l.company LIKE ? ESCAPE '\\' OR l.phone LIKE ? ESCAPE '\\')");
-    params.push(pattern, pattern, pattern, pattern);
   }
   const where = [...base];
   const listParams = [...params];
@@ -81,12 +78,12 @@ export async function listLeads(ctx: ModuleContext, options: LeadFilters = {}): 
   }
   if (options.due) where.push(`${OPEN_SQL} AND l.follow_up_on IS NOT NULL AND l.follow_up_on <= ${TODAY}`);
 
-  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
-  const baseSql = base.length ? `WHERE ${base.join(" AND ")}` : "";
+  const whereSql = `WHERE ${where.join(" AND ")}`;
+  const baseSql = `WHERE ${base.join(" AND ")}`;
   const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
   const offset = Math.max(options.offset ?? 0, 0);
   const [items, total, countRow] = await Promise.all([
-    ctx.db.all<Lead>(`${LEAD_SELECT} ${whereSql} ORDER BY l.created_at DESC LIMIT ${limit} OFFSET ${offset}`, listParams),
+    ctx.db.all<Lead>(`${LEAD_SELECT} ${whereSql} ORDER BY ${search.orderBy("l.created_at DESC")} LIMIT ${limit} OFFSET ${offset}`, [...listParams, ...search.orderParams]),
     ctx.db.value<number>(`SELECT COUNT(*) FROM leads l ${whereSql}`, listParams),
     ctx.db.first<Record<string, number>>(
       `SELECT COUNT(*) AS "all", COALESCE(SUM(${OPEN_SQL}), 0) AS open,
@@ -126,11 +123,13 @@ export async function createLead(ctx: ModuleContext, raw: LeadInput): Promise<Le
   return insertLead(ctx, { ...input, ownerId, followUpOn: input.followUpOn || null });
 }
 
+const leadSearchText = (lead: Pick<Lead, "name" | "email" | "company" | "phone">) => searchText(lead.name, lead.email, lead.company, lead.phone, phoneDigits(lead.phone));
+
 async function insertLead(ctx: ModuleContext, input: Required<Omit<LeadInput, "ownerId" | "followUpOn">> & { ownerId: string | null; followUpOn: string | null }): Promise<Lead> {
   const id = newId("ld");
   await ctx.db.run(
-    "INSERT INTO leads (id, name, email, phone, company, message, source, value_cents, owner_id, follow_up_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    [id, input.name, input.email.toLowerCase(), input.phone, input.company, input.message, input.source, input.valueCents, input.ownerId, input.followUpOn],
+    "INSERT INTO leads (id, name, email, phone, company, message, source, value_cents, owner_id, follow_up_on, search_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [id, input.name, input.email.toLowerCase(), input.phone, input.company, input.message, input.source, input.valueCents, input.ownerId, input.followUpOn, leadSearchText(input)],
   );
   await ctx.audit({ action: "lead.created", entityType: "lead", entityId: id, summary: `New lead ${input.name}${input.company ? ` (${input.company})` : ""} from ${input.source}` });
   await ctx.emit("lead.created", { leadId: id, source: input.source });
@@ -170,7 +169,9 @@ export async function updateLead(ctx: ModuleContext, id: string, raw: LeadPatch)
     params.push(field === "followUpOn" ? (value as string | null) || null : field === "email" ? String(value).toLowerCase() : (value as SqlValue));
   }
   if (!sets.length) return lead;
-  await ctx.db.run(`UPDATE leads SET ${sets.join(", ")}, updated_at = ${NOW} WHERE id = ?`, [...params, id]);
+  const search = searchEdit(lead, patch, ["name", "email", "company", "phone"], LEAD_FIELD_COLUMNS, leadSearchText);
+  const { meta } = await ctx.db.run(`UPDATE leads SET ${sets.join(", ")}${search.set}, updated_at = ${NOW} WHERE id = ?${search.where}`, [...params, ...search.setParams, id, ...search.whereParams]);
+  if (!meta.changes) return updateLead(ctx, id, raw);
 
   if (patch.status && patch.status !== lead.status) {
     const reason = patch.status === "disqualified" ? ` Reason: ${patch.disqualifyReason ?? lead.disqualifyReason}` : "";

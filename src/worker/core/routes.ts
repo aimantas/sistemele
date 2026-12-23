@@ -7,12 +7,13 @@ import { brandingSchema } from "@/shared/branding";
 import { businessProfileSchema } from "@/shared/business";
 import type { InviteResult } from "@/shared/email";
 import { newId } from "@/shared/ids";
+import { SEARCH_MAX } from "@/shared/search";
 import { describeScope } from "@/shared/token-scope";
 import type { ServerModule } from "@/modules/types.server";
 import { requireAccountManager, requireEveryModule } from "../auth/token-scope";
 import { getContext } from "../context";
 import { renderEmail } from "../email/layout";
-import { emailSetup, type EmailResult } from "../email/send";
+import { emailFailure, emailSetup, type EmailResult } from "../email/send";
 import { sendTestEmail, whyNotSent } from "../email/test-email";
 import { listDeliveries, retryDelivery } from "../events/process";
 import { appOrigin, isDemo, type AppEnv } from "../env";
@@ -120,7 +121,7 @@ export function coreRoutes(modules: readonly ServerModule[]) {
       // The person is on the team now, so an email that fails is part of the answer, not an error.
       const email = await ctx
         .sendEmail({ to: input.email, subject: `You have access to ${c.env.APP_NAME}`, template: "core.user_invited", ...content })
-        .catch((error: unknown): EmailResult => ({ status: "failed", id: "", error: error instanceof AppError ? `hourly limit: ${error.message}` : String(error) }));
+        .catch((error: unknown): EmailResult => (error instanceof AppError ? { status: "failed", id: "", error: `hourly limit: ${error.message}` } : emailFailure(error)));
       return c.json({ id, email: { status: email.status, reason: whyNotSent(c.env, email) } } satisfies InviteResult, 201);
     })
     .patch("/users/:id", async (c) => {
@@ -302,7 +303,7 @@ export function coreRoutes(modules: readonly ServerModule[]) {
     .get("/search", async (c) => {
       const ctx = getContext(c);
       ctx.requireRole("member");
-      const term = (c.req.query("q") ?? "").trim().slice(0, 100);
+      const term = (c.req.query("q") ?? "").trim().slice(0, SEARCH_MAX);
       if (term.length < 2) return c.json({ items: [], failed: [] } satisfies SearchResponse);
       return c.json(await searchModules(ctx, modules, term));
     })

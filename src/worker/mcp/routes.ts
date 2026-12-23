@@ -1,11 +1,12 @@
 import { Hono, type Context } from "hono";
 import { describeScope } from "@/shared/token-scope";
+import { explainToolIssue } from "@/shared/zod-messages";
 import type { ModuleContext, ServerModule, ToolDefinition } from "@/modules/types.server";
 import { TOKEN_CHALLENGE } from "../auth/sessions";
 import { toolRefusal } from "../auth/token-scope";
 import { getContext } from "../context";
 import type { AppEnv } from "../env";
-import { forbidden, toErrorBody } from "../lib/errors";
+import { forbidden, reportError } from "../lib/errors";
 import { isObject, refuseUnknownArguments, toolInputJsonSchema } from "./arguments";
 import { coreTools } from "./core-tools";
 import { failure, INVALID_REQUEST, type JsonRpcResponse, parseMessage, SUPPORTED_VERSIONS } from "./protocol";
@@ -45,22 +46,25 @@ function annotations(tool: ToolDefinition) {
 }
 
 /** Runs a tool. What goes wrong in it is a result the agent can read and act on, with the same error body as the REST API. */
-async function callTool({ tool, module }: OwnedTool, args: Record<string, unknown>, ctx: ModuleContext) {
+async function callTool({ tool, module }: OwnedTool, args: Record<string, unknown>, c: Context<AppEnv>) {
+  const ctx = getContext(c);
   try {
     const refusal = toolRefusal(ctx.user, tool, module);
     if (refusal) throw forbidden(refusal);
     refuseUnknownArguments(tool, args);
-    const result = await tool.run(tool.input.parse(args), ctx);
+    const result = await tool.run(tool.input.parse(args, { error: explainToolIssue }), ctx);
     const structuredContent = isObject(result) ? result : { result };
     return { content: [{ type: "text", text: JSON.stringify(structuredContent) }], structuredContent };
   } catch (error) {
-    const { body } = toErrorBody(error);
+    const { body } = reportError(error, c, tool.name);
     const details = body.error.issues ? `\n${JSON.stringify(body.error.issues)}` : "";
     return { isError: true, content: [{ type: "text", text: `${body.error.message}${details}` }], structuredContent: body };
   }
 }
 
-async function handle(value: unknown, ctx: ModuleContext, modules: readonly ServerModule[], tools: OwnedTool[], appName: string): Promise<JsonRpcResponse | null> {
+async function handle(value: unknown, c: Context<AppEnv>, modules: readonly ServerModule[], tools: OwnedTool[]): Promise<JsonRpcResponse | null> {
+  const ctx = getContext(c);
+  const appName = c.env.APP_NAME;
   const message = parseMessage(value);
   if ("error" in message) return message;
   const { id, method, params } = message;
@@ -99,7 +103,7 @@ async function handle(value: unknown, ctx: ModuleContext, modules: readonly Serv
       if (!isObject(args)) return failure(id, -32602, 'Pass "params.arguments" as an object.');
       const tool = tools.find((candidate) => candidate.tool.name === name);
       if (!tool) return failure(id, -32602, `Unknown tool: ${name}`);
-      return ok(await callTool(tool, args, ctx));
+      return ok(await callTool(tool, args, c));
     }
     default:
       return failure(id, -32601, `Method not found: ${method}`);
@@ -139,7 +143,7 @@ export function mcpRoutes(modules: readonly ServerModule[]) {
       }
 
       if (!Array.isArray(payload)) {
-        const response = await handle(payload, ctx, modules, tools, c.env.APP_NAME);
+        const response = await handle(payload, c, modules, tools);
         if (!response) return c.body(null, 202);
         return c.json(response, "error" in response && response.error.code === INVALID_REQUEST ? 400 : 200);
       }
@@ -151,7 +155,7 @@ export function mcpRoutes(modules: readonly ServerModule[]) {
       const responses: JsonRpcResponse[] = [];
       // One after another: a later call may build on what an earlier one wrote.
       for (const message of payload) {
-        const response = await handle(message, ctx, modules, tools, c.env.APP_NAME);
+        const response = await handle(message, c, modules, tools);
         if (response) responses.push(response);
       }
       return responses.length ? c.json(responses) : c.body(null, 202);

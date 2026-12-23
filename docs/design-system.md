@@ -95,16 +95,20 @@ Import everything from `@/app/ui`:
 | --- | --- |
 | Actions | `Button` (`variant`: default, outline, secondary, ghost, destructive, link; `size`: sm, default, lg, icon, icon-sm; `loading`, `icon`, `asChild`), `ButtonLink`, `IconButton` (needs a `label`), `CopyButton` (`text`, `label`) |
 | Forms | `Field` (label, hint, error; render prop gives the input id), `Input`, `Textarea`, `Select` (native), `CheckboxField`, `NumberInput` (`min`, `max`), `MoneyInput` (cents), `FormError` |
-| Layout | `PageHeader` (title, description, actions), `Card` + `CardHeader` (title, description, actions) + `CardContent` + `CardFooter`, `DetailList`, `CodeBlock` (title, code; wraps, with a Copy button) |
+| Layout | `PageHeader` (title, description, actions; also names the browser tab, without the badge; for a fixed name set `handle: { title }` on the route), `Card` + `CardHeader` (title, description, actions) + `CardContent` + `CardFooter`, `DetailList`, `CodeBlock` (title, code; wraps, with a Copy button) |
 | Data | `Table` + `TableHeader`/`TableBody`/`TableRow`/`TableHead`/`TableCell` (or the short `Th`, `Td`, `Tr`), `Badge` (`tone`: neutral, brand, success, warning, danger, info, outline) |
 | Overlays | `Dialog` (open, onClose, title, description, footer, size), `ConfirmDialog`; Radix primitives `DialogRoot`, `DialogContent` … for custom cases; `Sheet` + `SheetTrigger` + `SheetContent` (`side`: right, left, top, bottom) with `SheetHeader`, `SheetTitle`, `SheetFooter` for a panel that slides in from an edge (the phone menu) |
-| Feedback | `Spinner`, `Skeleton`, `EmptyState`, `ErrorState`, `Alert`, `useToast` |
+| Feedback | `Spinner`, `Skeleton`, `EmptyState`, `ErrorState`, `Alert`, `useToast` (`toast("Saved")`; `{ action: { label: "Undo", onClick } }` adds one button) |
 
 To put fields side by side, use a plain grid (`grid gap-4 sm:grid-cols-2`) and
 add nothing for alignment. `Field` keeps its label and control at the top of
 its cell, so a hint or an error under one field does not move the field beside
 it. It also shrinks with its column, so a long value can truncate instead of
 widening the page on a phone.
+
+In an edit form, save only what changed: `changedFields(opened, form)` from
+`@/app/lib/changed-fields`. A colleague or an agent may have changed the other
+fields while the form was open.
 
 Type numbers into `NumberInput` or `MoneyInput`, not an `Input` with
 `Number(event.target.value)`, which drops the dot of "2." and turns 2.5 into 25.
@@ -139,6 +143,16 @@ the kit in plain classes: `.button` / `.button.primary`, `.card`, `.badge`,
 sentence under it (`.field-error`). The starter home adds `.lp-*` classes
 (hero, logo strip, steps, feature rows, module index). Keep new site classes in
 `src/worker/site/styles.css` and reuse the tokens.
+
+The header (`src/worker/site/Layout.tsx`) needs no setup. Up to 640px wide it
+shows the links as they are when they should fit one row of a 320px screen,
+such as Home, Docs, Products and Contact. More links go behind a Menu button, a
+native `<details>`, which opens them on half the screen at most. The header is
+sticky, so the button that closes the menu stays in reach. "Skip to content"
+moves focus to `<main>`. When you change the header's height, check what lands
+below it: `scroll-margin-top` on `.docs-prose h2` and `h3` (docs headings) and
+on `.form :target` (contact form), and `scroll-padding-top` on `html` for the
+open menu. `main` needs no change.
 
 ## Checklist for a new screen
 

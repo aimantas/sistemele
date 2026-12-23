@@ -26,7 +26,7 @@ import { Button, ConfirmDialog, Dialog, IconButton, PageHeader, Spinner, Textare
 import { useMetrics } from "./core-widgets";
 import { findWidget, moduleIds, widgetRegistry, widgetTypes } from "./registry";
 import { dashboardTemplates, layoutFromTemplate, type AvailableCards } from "./templates";
-import { WidgetError, WidgetFallback } from "./WidgetFallback";
+import { withCode, WidgetError, WidgetFallback } from "./WidgetFallback";
 
 // Static class maps so Tailwind can see every class.
 const COL_SPAN: Record<WidgetSize["w"], string> = { 1: "", 2: "sm:col-span-2", 3: "sm:col-span-2 xl:col-span-3", 4: "sm:col-span-2 xl:col-span-4" };
@@ -76,7 +76,7 @@ export default function DashboardPage() {
       setDraft(null);
       toast(message);
     },
-    onError: () => toast("Could not save the dashboard. Try again.", "danger"),
+    onError: (error) => toast(withCode("Could not save the dashboard. Try again.", error), "danger"),
   });
   const reset = useMutation({
     mutationFn: () => api.delete("/api/dashboard/layout"),
@@ -86,7 +86,7 @@ export default function DashboardPage() {
       setConfirmingReset(false);
       toast("Dashboard reset to the default");
     },
-    onError: () => toast("Could not reset the dashboard. Try again.", "danger"),
+    onError: (error) => toast(withCode("Could not reset the dashboard. Try again.", error), "danger"),
   });
 
   const sensors = useSensors(
@@ -150,7 +150,7 @@ export default function DashboardPage() {
 
       {saved.isFetched && !saved.data ? (
         <div className="mb-4 rounded-xl border bg-card px-4 py-3">
-          <WidgetError message="Could not load your saved layout. These are the default cards, and Customize is off until it loads." retry={() => saved.refetch()} retrying={saved.isFetching} />
+          <WidgetError message={withCode("Could not load your saved layout. These are the default cards, and Customize is off until it loads.", saved.error)} retry={() => saved.refetch()} retrying={saved.isFetching} />
         </div>
       ) : null}
       {!saved.isFetched ? (

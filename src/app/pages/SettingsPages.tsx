@@ -282,6 +282,7 @@ export function ApiSettingsPage() {
       queryClient.invalidateQueries({ queryKey: ["api-tokens"] });
       toast("Token revoked");
     },
+    onError: (error) => toast(error.message, "danger"),
   });
   const origin = window.location.origin;
   const setup = mcpSetup(origin, created);
@@ -313,6 +314,7 @@ export function ApiSettingsPage() {
         ) : null}
       </Card>
 
+      {tokens.error ? <ErrorState error={tokens.error} retry={() => tokens.refetch()} /> : null}
       {tokens.data?.items.length ? (
         <Table>
           <thead>

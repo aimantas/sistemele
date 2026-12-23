@@ -204,6 +204,9 @@ numbers `full`. Every edge is a 1px hairline.
 - **Dialogs and sheets:** focus trap, Escape closes, actions bottom right. A sheet is a dialog docked to an edge; the phone menu is one.
 - **Sidebar nav:** 32px items, 40px in the phone menu. The active one sits on `sidebar-accent` with its icon in primary.
 - **Section tabs:** one row on a hairline with a 2px primary underline. Where they do not fit, the row scrolls, the open tab moves to the middle and the edge fades.
+- **Scrolling rows:** boxes side by side, such as the pipeline's stages, share the width. Where they do not fit, the row scrolls and the edge fades.
+- **Toasts:** one line on what happened, at the bottom, for 4 seconds. Something easy to do by accident, such as dropping a card, gets Undo and 8 seconds.
+- **Site header** (public site): up to 640px wide, links that should fit one row of a 320px screen stay in view, at least 44px high. More go behind an outline Menu button that opens them as rows, on half the screen at most, with the current page in 600 on `accent`. A long name takes two lines at most there. Focus rings in the header and on the skip link are `foreground`, so they show with any brand colour.
 - **Empty states:** a dashed hairline box, an icon, one sentence on what to do, one action.
 - **Edit this page** (demo and local only): a dashed brand-tinted card naming the admin screen and the files behind a public page.
 

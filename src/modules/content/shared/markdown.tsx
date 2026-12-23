@@ -14,6 +14,12 @@ import { slugify } from "@/shared/slug";
  * ![images](https://… "title"), bare https:// links, bulleted and numbered
  * lists (nested by indenting two spaces), > quotes and --- rules.
  * Not supported: raw HTML, tables, footnotes.
+ *
+ * Anyone who can write a page can make the Worker parse 100,000 characters, so
+ * the time must follow the length: double the text, about double the time.
+ * Never search the rest of the text again for every mark (look it up in an
+ * index made once, or remember that the search failed), and never use a regular
+ * expression that can split the same characters between two repeats.
  */
 
 export type Inline =
@@ -34,7 +40,7 @@ export type Block =
 
 /** Nesting limit for quotes, lists and emphasis; deeper text stays plain. */
 const MAX_DEPTH = 8;
-/** Longest link text and address the parser looks at, which keeps it linear on hostile input. */
+/** Longest link text and address the parser looks at. */
 const MAX_LABEL = 500;
 const MAX_URL = 2000;
 
@@ -64,10 +70,28 @@ export function safeImageSrc(url: string): string | null {
 
 // Blocks
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([\w+-]*)[^`]*$/u;
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*#*[ \t]*$/u;
+// The lookaheads settle at the first try what a failing match would otherwise retry at every character.
+const FENCE = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(?=[^`]*$)\s*([\w+-]*)/u;
+const HEADING = /^ {0,3}(#{1,6}) +(?! )(.*)$/u;
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/u;
 const QUOTE = /^ {0,3}>[ ]?(.*)$/u;
+const BULLET = /^( {0,3})([-*+])( +)(?! )(.*)$/u;
+const NUMBERED = /^( {0,3})(\d{1,9})([.)])( +)(?! )(.*)$/u;
+
+/** `text` without the given characters at its end. (`/ +$/` would start over at every space inside the text.) */
+function trimEndOf(text: string, chars: string): string {
+  let end = text.length;
+  while (end > 0 && chars.includes(text[end - 1])) end--;
+  return text.slice(0, end);
+}
+
+/** Level and text of a "## Heading ##" line; null for other lines and for headings without text. */
+function headingLine(line: string): { level: number; text: string } | null {
+  const match = HEADING.exec(line);
+  if (!match) return null;
+  const text = trimEndOf(trimEndOf(match[2], " "), "#").trim();
+  return text ? { level: match[1].length, text } : null;
+}
 
 interface ListMarker {
   ordered: boolean;
@@ -80,9 +104,9 @@ interface ListMarker {
 }
 
 function listMarker(line: string): ListMarker | null {
-  const bullet = /^( {0,3})([-*+])( +)(.*)$/u.exec(line);
+  const bullet = BULLET.exec(line);
   if (bullet) return { ordered: false, delimiter: bullet[2], number: 1, content: bullet[4], width: bullet[1].length + 1 + bullet[3].length };
-  const numbered = /^( {0,3})(\d{1,9})([.)])( +)(.*)$/u.exec(line);
+  const numbered = NUMBERED.exec(line);
   if (numbered) return { ordered: true, delimiter: numbered[3], number: Number(numbered[2]), content: numbered[5], width: numbered[1].length + numbered[2].length + 1 + numbered[4].length };
   return null;
 }
@@ -91,9 +115,7 @@ const indentOf = (line: string) => line.length - line.trimStart().length;
 
 /** True when the line starts a block that ends a running paragraph. */
 function interruptsParagraph(line: string): boolean {
-  if (FENCE.test(line) || RULE.test(line) || QUOTE.test(line)) return true;
-  const heading = HEADING.exec(line);
-  if (heading && heading[2]?.trim()) return true;
+  if (FENCE.test(line) || RULE.test(line) || QUOTE.test(line) || headingLine(line)) return true;
   const marker = listMarker(line);
   // Only "1." may interrupt a paragraph, so "2024. was a good year" stays text.
   return Boolean(marker && marker.content.trim() && (!marker.ordered || marker.number === 1));
@@ -125,10 +147,10 @@ function parseBlocks(lines: string[], depth: number): Block[] {
       continue;
     }
 
-    const heading = HEADING.exec(line);
-    if (heading && heading[2]?.trim()) {
-      const level = Math.min(Math.max(heading[1].length, 2), 4) as 2 | 3 | 4;
-      blocks.push({ type: "heading", level, children: parseInline(heading[2].trim(), depth) });
+    const heading = headingLine(line);
+    if (heading) {
+      const level = Math.min(Math.max(heading.level, 2), 4) as 2 | 3 | 4;
+      blocks.push({ type: "heading", level, children: parseInline(heading.text, depth) });
       i++;
       continue;
     }
@@ -239,6 +261,62 @@ function findCloser(text: string, from: number, size: 1 | 2, char: string): numb
   return -1;
 }
 
+/**
+ * Answers "where does this end?" for one text. Every index is made on first use
+ * in a single pass, so asking for each of thousands of marks stays cheap.
+ * Ask `nextCodeEnd` in the order of the text: it forgets the runs behind `from`.
+ */
+function createIndex(text: string) {
+  let brackets: Map<number, number> | undefined;
+  let parentheses: Map<number, number> | undefined;
+  let codeRuns: Map<number, number[]> | undefined;
+  let spaces: Int32Array | undefined;
+
+  const pairs = (open: string, close: string, escapes: boolean) => {
+    const found = new Map<number, number>();
+    const waiting: number[] = [];
+    for (let i = 0; i < text.length; i++) {
+      const char = text[i];
+      if (char === "\\" && escapes) i++;
+      else if (char === open) waiting.push(i);
+      else if (char === close && waiting.length) found.set(waiting.pop()!, i);
+    }
+    return found;
+  };
+
+  return {
+    /** Position of the "]" that closes the "[" at `open`. */
+    closingBracket: (open: number) => (brackets ??= pairs("[", "]", true)).get(open),
+    /** Position of the ")" that closes the "(" at `open`; addresses have no escapes. */
+    closingParenthesis: (open: number) => (parentheses ??= pairs("(", ")", false)).get(open),
+    /** Position of the first run of exactly `size` backticks at or after `from`. */
+    nextCodeEnd(size: number, from: number): number | undefined {
+      if (!codeRuns) {
+        codeRuns = new Map();
+        // Last run first, so runs that are behind us come off the end of the list.
+        for (const run of [...text.matchAll(/`+/gu)].reverse()) {
+          const starts = codeRuns.get(run[0].length);
+          if (starts) starts.push(run.index);
+          else codeRuns.set(run[0].length, [run.index]);
+        }
+      }
+      const starts = codeRuns.get(size) ?? [];
+      while (starts.length && starts[starts.length - 1] < from) starts.pop();
+      return starts[starts.length - 1];
+    },
+    /** Position of the first white space at or after `from`, or the end of the text. */
+    nextSpace(from: number): number {
+      if (!spaces) {
+        spaces = new Int32Array(text.length + 1).fill(text.length);
+        for (let i = text.length - 1; i >= 0; i--) spaces[i] = /\s/u.test(text[i]) ? i : spaces[i + 1];
+      }
+      return spaces[from];
+    },
+  };
+}
+
+type TextIndex = ReturnType<typeof createIndex>;
+
 interface LinkMatch {
   label: string;
   url: string;
@@ -247,47 +325,28 @@ interface LinkMatch {
 }
 
 /** `[label](url "title")` starting at `open` (the "["), or null. */
-function matchLink(text: string, open: number): LinkMatch | null {
-  let level = 0;
-  let close = -1;
-  const limit = Math.min(text.length, open + MAX_LABEL);
-  for (let j = open; j < limit; j++) {
-    const char = text[j];
-    if (char === "\\") j++;
-    else if (char === "[") level++;
-    else if (char === "]" && --level === 0) {
-      close = j;
-      break;
-    }
-  }
-  if (close < 0 || text[close + 1] !== "(") return null;
-  const destination = matchDestination(text, close + 1);
+function matchLink(text: string, open: number, index: TextIndex): LinkMatch | null {
+  const close = index.closingBracket(open);
+  if (close === undefined || close >= open + MAX_LABEL || text[close + 1] !== "(") return null;
+  const destination = matchDestination(text, close + 1, index);
   return destination ? { label: text.slice(open + 1, close), ...destination } : null;
 }
 
 /** `(url "title")` starting at `open` (the "("). URLs may contain balanced parentheses: /wiki/Gate_(fence). */
-function matchDestination(text: string, open: number): { url: string; title?: string; end: number } | null {
+function matchDestination(text: string, open: number, index: TextIndex): { url: string; title?: string; end: number } | null {
   const limit = Math.min(text.length, open + MAX_URL);
   let j = open + 1;
   while (j < limit && text[j] === " ") j++;
   let url: string;
   if (text[j] === "<") {
-    const end = text.indexOf(">", j);
-    if (end < 0 || end >= limit || text.slice(j, end).includes("\n")) return null;
-    url = text.slice(j + 1, end);
-    j = end + 1;
+    const length = text.slice(j, limit).indexOf(">");
+    if (length < 0) return null;
+    url = text.slice(j + 1, j + length);
+    if (url.includes("\n")) return null;
+    j += length + 1;
   } else {
     const start = j;
-    let level = 0;
-    for (; j < limit; j++) {
-      const char = text[j];
-      if (/\s/u.test(char)) break;
-      if (char === "(") level++;
-      else if (char === ")") {
-        if (level === 0) break;
-        level--;
-      }
-    }
+    j = Math.min(limit, index.nextSpace(start), index.closingParenthesis(open) ?? limit);
     url = text.slice(start, j);
   }
   let title: string | undefined;
@@ -308,11 +367,12 @@ function parseInline(text: string, depth: number, inLink = false): Inline[] {
     buffer = "";
   };
   const lineBreak = () => {
-    buffer = buffer.replace(/[ \t]+$/u, "");
+    buffer = trimEndOf(buffer, " ");
     flush();
     out.push({ type: "break" });
   };
-  /** Delimiters known to have no closer further on (keeps hostile input linear). */
+  const index = createIndex(text);
+  /** Emphasis marks known to have no closer further on, so the search is not repeated. */
   const unmatched = new Set<string>();
 
   let i = 0;
@@ -342,27 +402,22 @@ function parseInline(text: string, depth: number, inLink = false): Inline[] {
     if (char === "`") {
       let runEnd = i;
       while (text[runEnd] === "`") runEnd++;
-      const run = text.slice(i, runEnd);
-      if (!unmatched.has(run)) {
-        let close = text.indexOf(run, runEnd);
-        while (close >= 0 && (text[close + run.length] === "`" || text[close - 1] === "`")) close = text.indexOf(run, close + run.length + 1);
-        if (close >= 0) {
-          flush();
-          let code = text.slice(runEnd, close).replace(/\n/gu, " ");
-          if (code.length > 2 && code.startsWith(" ") && code.endsWith(" ") && code.trim()) code = code.slice(1, -1);
-          out.push({ type: "code", text: code });
-          i = close + run.length;
-          continue;
-        }
-        unmatched.add(run);
+      const close = index.nextCodeEnd(runEnd - i, runEnd);
+      if (close !== undefined) {
+        flush();
+        let code = text.slice(runEnd, close).replace(/\n/gu, " ");
+        if (code.length > 2 && code.startsWith(" ") && code.endsWith(" ") && code.trim()) code = code.slice(1, -1);
+        out.push({ type: "code", text: code });
+        i = close + (runEnd - i);
+        continue;
       }
-      buffer += run;
+      buffer += text.slice(i, runEnd);
       i = runEnd;
       continue;
     }
 
-    if (char === "!" && text[i + 1] === "[" && !unmatched.has("]")) {
-      const link = matchLink(text, i + 1);
+    if (char === "!" && text[i + 1] === "[") {
+      const link = matchLink(text, i + 1, index);
       if (link) {
         flush();
         const src = safeImageSrc(link.url);
@@ -371,11 +426,10 @@ function parseInline(text: string, depth: number, inLink = false): Inline[] {
         i = link.end;
         continue;
       }
-      if (text.indexOf("]", i) < 0) unmatched.add("]");
     }
 
-    if (char === "[" && !inLink && !unmatched.has("]")) {
-      const link = matchLink(text, i);
+    if (char === "[" && !inLink) {
+      const link = matchLink(text, i, index);
       if (link) {
         flush();
         const children = depth < MAX_DEPTH ? parseInline(link.label, depth + 1, true) : [{ type: "text" as const, text: link.label }];
@@ -385,7 +439,6 @@ function parseInline(text: string, depth: number, inLink = false): Inline[] {
         i = link.end;
         continue;
       }
-      if (text.indexOf("]", i) < 0) unmatched.add("]");
     }
 
     if (char === "<" && !inLink) {
@@ -401,7 +454,7 @@ function parseInline(text: string, depth: number, inLink = false): Inline[] {
     if (char === "h" && !inLink && (i === 0 || !/[\p{L}\p{N}/]/u.test(text[i - 1]))) {
       const bare = BARE_URL.exec(text.slice(i, i + MAX_URL));
       if (bare) {
-        const url = bare[0].replace(/[.,:;!?'")\]*_~]+$/u, "");
+        const url = trimEndOf(bare[0], ".,:;!?'\")]*_~");
         if (url.length > "https://".length) {
           flush();
           out.push({ type: "link", href: url, children: [{ type: "text", text: url }] });
@@ -528,18 +581,33 @@ function renderInline(nodes: Inline[], key: string, opts: RenderOptions): ReactN
   });
 }
 
-function renderBlocks(blocks: Block[], key: string, ids: Set<string>, opts: RenderOptions): ReactNode[] {
+/** Gives every heading of a page its own id: "same", "same-2", "same-3" … */
+class HeadingIds {
+  // "main" is the skip-link target of the public layout; never reuse it as a heading id.
+  private readonly used = new Set(["main"]);
+  /** The number to try next per id. Lower ones are taken, so a repeated heading does not count from 2 again. */
+  private readonly next = new Map<string, number>();
+
+  add(text: string): string {
+    // slugify drops accents and turns other combining marks into "-", but sorts them first, which is slow for long stacks.
+    const base = slugify(text.replace(/[\u0300-\u036f]+/gu, "").replace(/\p{M}+/gu, "-"), "section");
+    let id = base;
+    let number = this.next.get(base) ?? 2;
+    while (this.used.has(id)) id = `${base}-${number++}`;
+    this.next.set(base, number);
+    this.used.add(id);
+    return id;
+  }
+}
+
+function renderBlocks(blocks: Block[], key: string, ids: HeadingIds, opts: RenderOptions): ReactNode[] {
   return blocks.map((block, index) => {
     const k = `${key}.${index}`;
     switch (block.type) {
       case "heading": {
         const Tag = `h${block.level}` as const;
-        const base = slugify(inlineText(block.children), "section");
-        let id = base;
-        for (let n = 2; ids.has(id); n++) id = `${base}-${n}`;
-        ids.add(id);
         return (
-          <Tag key={k} id={id}>
+          <Tag key={k} id={ids.add(inlineText(block.children))}>
             {renderInline(block.children, k, opts)}
           </Tag>
         );
@@ -577,6 +645,5 @@ function renderBlocks(blocks: Block[], key: string, ids: Set<string>, opts: Rend
 
 /** Renders Markdown as React elements. Wrap it in an element with the `prose` class for spacing. */
 export function Markdown({ source, ugc = false }: { source: string; ugc?: boolean }) {
-  // "main" is the skip-link target of the public layout; never reuse it as a heading id.
-  return <>{renderBlocks(parseMarkdown(source), "md", new Set(["main"]), { ugc })}</>;
+  return <>{renderBlocks(parseMarkdown(source), "md", new HeadingIds(), { ugc })}</>;
 }

@@ -35,10 +35,24 @@ const SISTEMELE_REPO = "https://github.com/aimantas/sistemele";
 /** The author's credit, shown on the public demo only; your own site keeps its footer to itself. */
 const AUTHOR_URL = "https://aimantas.com";
 
+/** Roughly how wide a character is in the header, in pixels: Chinese and the like, capitals, the rest. */
+const characterWidth = (character: string) => (character >= "\u1100" ? 15 : character !== character.toLowerCase() ? 11 : 8);
+
+/**
+ * True when the links should fit on one row of a 320px screen: 312px for the
+ * letters and the space around each link. Then screens up to 640px wide show
+ * them as they are; more links go behind a Menu button. It is an estimate: a
+ * row that comes out wider wraps.
+ */
+function fitPhoneRow(links: SiteLink[]): boolean {
+  return links.reduce((width, { label }) => width + [...label].reduce((sum, character) => sum + characterWidth(character), 26), 0) <= 312;
+}
+
 /** Full HTML document for public pages. Server-rendered, no client JavaScript. */
 export function Layout({ meta, origin, siteName, language, business, themeCss, logoUrl, logoMark, edit, links, currentPath, demo, children }: LayoutProps) {
   const canonical = `${origin}${meta.path}`;
   const fullTitle = meta.title === siteName ? siteName : `${meta.title} | ${siteName}`;
+  const phoneMenu = !fitPhoneRow(links);
   return (
     <html lang={language}>
       <head>
@@ -79,11 +93,23 @@ export function Layout({ meta, origin, siteName, language, business, themeCss, l
           </p>
         ) : null}
         <header className="site-header">
-          <div className="wrap header-row">
+          <div className={phoneMenu ? "wrap header-row has-menu" : "wrap header-row"}>
             <a className="brand" href="/">
               <BrandLockup name={business.name} logoUrl={logoUrl} logoMark={logoMark} />
             </a>
             <nav aria-label="Main">
+              {phoneMenu ? (
+                // Up to 640px wide: opens the list after it (styles.css). From 641px the list is always there.
+                <details className="menu">
+                  <summary className="button">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                      <path className="menu-bars" d="M4 6h16M4 12h16M4 18h16" />
+                      <path className="menu-x" d="M6 6l12 12M18 6 6 18" />
+                    </svg>
+                    Menu
+                  </summary>
+                </details>
+              ) : null}
               <ul>
                 {links.map((link) => (
                   <li key={link.href}>
@@ -96,7 +122,7 @@ export function Layout({ meta, origin, siteName, language, business, themeCss, l
             </nav>
           </div>
         </header>
-        <main id="main">
+        <main id="main" tabIndex={-1}>
           <SiteBrandContext.Provider value={{ name: business.name, logoUrl, logoMark: Boolean(logoMark) }}>{children}</SiteBrandContext.Provider>
           {edit ? <EditNotice hint={edit} /> : null}
         </main>

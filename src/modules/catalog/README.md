@@ -8,7 +8,7 @@ through events. Optional public pages list products on the website.
 - Shared: `shared/schema.ts` (Zod schemas, types, `slugify`, `stockLevel`)
 - Client: `client/index.tsx` (nav, routes, widgets), `api.ts` (TanStack Query hooks), pages, `widgets.tsx`
 - Developer panel (dev mode): `client/dev.ts` lists each page's files, MCP tools and starter prompts for a coding agent; `tests/dev-panel.test.ts` checks it.
-- Migration: `migrations/0003_catalog.sql` · Seed: `seed/03_catalog.sql` · Tests: `tests/catalog.test.ts`
+- Migration: `migrations/0003_catalog.sql` · Seed: `seed/03_catalog.sql` · Tests: `tests/catalog.test.ts`, `tests/catalog-ui.test.tsx` (the screens)
 
 ## Rules
 
@@ -20,6 +20,7 @@ through events. Optional public pages list products on the website.
 - **Low stock** = tracked and `stock_on_hand <= reorder_point` (this includes out of stock).
 - The slug is generated from the name on creation (lowercase ASCII; ą→a, č→c, ė→e, š→s, ū→u, ž→z and other accents removed; `-2`, `-3` … on clashes) and does not change on rename, so public links keep working.
 - SKUs are unique, case-insensitive, including archived products (409 with the name of the product that has it).
+- **Search** matches words of the name and SKU, in any order and without accents; names that start with the text come first. Both are kept in `search_text`, written with the product.
 - Archiving hides a product from lists, search, the line editor and the website. History stays; restore brings it back.
 - Every write checks `member` role and is audited (`product.*`, `stock.*`).
 
@@ -27,14 +28,14 @@ through events. Optional public pages list products on the website.
 
 | Table | Purpose |
 | --- | --- |
-| `products` | Product or service: SKU, slug, name, description, kind, unit, price, cost, VAT, `track_stock`, `stock_on_hand` (cache), `reorder_point`, `is_public`, `image_url`, status. |
+| `products` | Product or service: SKU, slug, name, description, kind, unit, price, cost, VAT, `track_stock`, `stock_on_hand` (cache), `reorder_point`, `is_public`, `image_url`, status, `search_text` (`migrations/0011_search_text.sql`). |
 | `stock_movements` | Ledger: `quantity` (signed), `reason` (receipt, sale, return, adjustment, count), `reference_type`/`reference_id` (`invoice`, `invoice_void`), note, author. A partial unique index allows one `sale` per product and invoice. |
 
 ## API (`/api/catalog`, signed in)
 
 | Method and path | What |
 | --- | --- |
-| `GET /products?q=&status=active\|archived&kind=product\|service&lowStock=1&limit=&offset=` | `{ items: Product[], total }`. `q` matches name or SKU. Items are a superset of `ProductSummary` (`src/shared/lines.ts`), which the line editor reads with `?q=<term>&limit=6`. |
+| `GET /products?q=&status=active\|archived&kind=product\|service&lowStock=1&limit=&offset=` | `{ items: Product[], total }`. `q` searches name and SKU. Items are a superset of `ProductSummary` (`src/shared/lines.ts`), which the line editor reads with `?q=<term>&limit=6`. |
 | `POST /products` | Create. Returns the product (201). |
 | `GET /products/:id` | `{ product, movements }` — last 50 movements, newest first, each with `balanceAfter`. |
 | `PATCH /products/:id` | Change only the fields sent. Stock cannot be set here. |
@@ -86,7 +87,7 @@ Setup step: `catalog.first-product`, done with any product.
 
 ## Extending
 
-- **New product field:** add a column in a new migration, the field in `productFields` (`shared/schema.ts`), `PRODUCT_COLUMNS` and `PRODUCT_FIELD_COLUMNS` in `service.ts`, the INSERT in `createProduct`, then the form (`client/ProductForm.tsx`).
+- **New product field:** add a column in a new migration, the field in `productFields` (`shared/schema.ts`), `PRODUCT_COLUMNS` and `PRODUCT_FIELD_COLUMNS` in `service.ts`, the INSERT in `createProduct`, then the form (`client/ProductForm.tsx`). To search by it, add it to `searchText` in `createProduct`, and to `searchEdit` in `updateProduct`.
 - **New movement reason:** it needs a migration (the `reason` CHECK), `MOVEMENT_REASONS`/labels in the schema, a branch in `movementInputSchema`, and a badge tone in `client/parts.tsx`.
 - **React to stock elsewhere:** handle `stock.low` in another module's `events` (for example, a purchasing task); do not import catalog server code.
 - **Reserve stock for quotes:** add a reason or reference type and write movements from a `quote.accepted` handler; keep the cache rule.

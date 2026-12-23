@@ -1,10 +1,12 @@
-import type { MetricsResponse, MetricValue, SearchResponse } from "@/shared/api";
+import type { MetricsResponse, MetricValue, SearchResponse, SearchResult } from "@/shared/api";
 import { roleAtLeast } from "@/shared/auth";
 import type { SetupInfo } from "@/shared/setup";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
 import { allowsModule, requireEveryModule } from "../auth/token-scope";
 import { emailSetup } from "../email/send";
 import { emailProven } from "../email/test-email";
+import { logError } from "../lib/errors";
+import { foldText } from "../lib/search";
 
 /**
  * Core services that ask every module, shared by the JSON API (./routes.ts)
@@ -20,7 +22,7 @@ async function settleEach<T, R>(items: readonly T[], label: (item: T) => string,
   for (const [index, result] of results.entries()) {
     if (result.status === "fulfilled") done.push(result.value);
     else {
-      console.error(`[core] ${label(items[index])} failed`, result.reason);
+      logError(`[core] ${label(items[index])} failed`, result.reason);
       failed.push(items[index]);
     }
   }
@@ -43,7 +45,7 @@ export async function readMetrics(ctx: ModuleContext, modules: readonly ServerMo
   };
 }
 
-/** Records matching `term` from every module that offers search and that a token may read, at most 30. */
+/** Records matching `term` from every module that offers search and that a token may read, at most 30 of each. Titles that start with it come first. */
 export async function searchModules(ctx: ModuleContext, modules: readonly ServerModule[], term: string): Promise<SearchResponse> {
   const user = ctx.requireRole("member");
   const { done, failed } = await settleEach(
@@ -51,7 +53,11 @@ export async function searchModules(ctx: ModuleContext, modules: readonly Server
     (module) => `${module.id} search`,
     (module) => module.search!(term, ctx),
   );
-  return { items: done.flat().slice(0, 30), failed: failed.map(({ id, name }) => ({ module: id, name })) };
+  const start = foldText(term);
+  const startsWithTerm = (item: SearchResult) => foldText(item.title).startsWith(start);
+  // Cut per module, so one with many results never hides another's.
+  const items = done.flatMap((found) => found.slice(0, 30)).sort((a, b) => Number(startsWithTerm(b)) - Number(startsWithTerm(a)));
+  return { items, failed: failed.map(({ id, name }) => ({ module: id, name })) };
 }
 
 /** `business.name` in sistemele.config.ts as the kit ships it. */

@@ -46,11 +46,13 @@ interface State {
   title: string;
   headings: DocHeading[];
   ids: Set<string>;
+  /** The number to try next per heading id; lower ones are taken. */
+  nextId: Map<string, number>;
 }
 
 export function renderDocMarkdown(source: string, options: RenderOptions = {}): RenderedDoc {
   const { body, frontMatter } = splitFrontMatter(source.replace(/\r\n?/gu, "\n"));
-  const state: State = { options, title: "", headings: [], ids: new Set() };
+  const state: State = { options, title: "", headings: [], ids: new Set(), nextId: new Map() };
   const html = renderBlocks(body.split("\n"), state, true);
   return { title: state.title || frontMatter.name || "", frontMatter, headings: state.headings, html };
 }
@@ -233,7 +235,9 @@ function cells(row: string): string[] {
 function uniqueId(text: string, state: State): string {
   const base = slugify(text) || "section";
   let id = base;
-  for (let n = 2; state.ids.has(id); n++) id = `${base}-${n}`;
+  let number = state.nextId.get(base) ?? 2;
+  while (state.ids.has(id)) id = `${base}-${number++}`;
+  state.nextId.set(base, number);
   state.ids.add(id);
   return id;
 }

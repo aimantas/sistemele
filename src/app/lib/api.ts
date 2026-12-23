@@ -18,6 +18,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     credentials: "same-origin",
     headers: body === undefined ? { accept: "application/json" } : { accept: "application/json", "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch((cause: unknown) => {
+    // No answer at all. Browsers only say "Failed to fetch" or "Load failed".
+    throw new Error("Could not reach the server. Check your connection and try again.", { cause });
   });
   if (response.status === 204) return undefined as T;
   const data = (await response.json().catch(() => null)) as unknown;

@@ -59,16 +59,16 @@ and `npm run dev`.
 - The script says what it calls one of them ("booking"). When that is wrong, give both: `"Staff/Employee"`.
 - A name the code around it already uses gets another one there: "Cases" becomes `CaseRecord`, because `case` is a JavaScript word. People still read "case".
 - Without fields you get `name:text, notes:long?`.
-- Everything is checked before the first file is written, and existing files are never overwritten. To start over, delete what the script made and take the module out of the three files it is registered in; it refuses to run on leftovers.
+- Everything is checked before the first file is written, and existing files are never overwritten. To start over, delete what the script made and take the module out of the four files it is registered in (`seed/99_search_text.sql` is one); it refuses to run on leftovers.
 - The migration gets the number after the highest one in use.
 
 What it does not write is what only you know: rules between fields, who may do
 what beyond "members may", events, public pages. What to keep to when you
 change or add code:
 
-- **Tables.** TEXT ids (`newId("<prefix>")`), `created_at` and `updated_at` as ISO text with a `strftime('%Y-%m-%dT%H:%M:%fZ','now')` default, cents and bps as integers, CHECK constraints for enums, indexes for list filters. Then `npm run db:migrate`.
+- **Tables.** TEXT ids (`newId("<prefix>")`), `created_at` and `updated_at` as ISO text with a `strftime('%Y-%m-%dT%H:%M:%fZ','now')` default, cents and bps as integers, CHECK constraints for enums, indexes for list filters, and `search_text TEXT NOT NULL DEFAULT ''` on a table people [search](#search). Then `npm run db:migrate`.
 - **Schemas.** `.trim()`, `.max()` and messages a customer understands. Response types in camelCase.
-- **Services.** One exported function per use case. Reads check the role, alias columns to camelCase and return `{ items, total }` for lists; search uses `likePattern()` with `ESCAPE '\'`. Multi-row writes go in one `ctx.db.batch([...])`. Errors are `notFound("Booking")`, `conflict("…")`, `badRequest("…")` and `forbidden()` from `@/worker/lib/errors`. A write that could hand the installation to someone else (people, roles, payment details, keys) also calls `requireAccountManager(user)` from `src/worker/auth/token-scope.ts`, so an API token needs an owner's permission. A write looks like this:
+- **Services.** One exported function per use case. Reads check the role, alias columns to camelCase and return `{ items, total }` for lists; search uses `textSearch(q, "search_text")`, never `LIKE` on typed text, and every write keeps `search_text` up to date ([Search](#search)). Multi-row writes go in one `ctx.db.batch([...])`. Errors are `notFound("Booking")`, `conflict("…")`, `badRequest("…")` and `forbidden()` from `@/worker/lib/errors`. A write that could hand the installation to someone else (people, roles, payment details, keys) also calls `requireAccountManager(user)` from `src/worker/auth/token-scope.ts`, so an API token needs an owner's permission. A write looks like this:
 
   ```ts
   export async function createBooking(ctx: ModuleContext, raw: BookingInput) {
@@ -82,7 +82,7 @@ change or add code:
   }
   ```
 
-- **Routes and tools.** Both call services with `getContext(c)` or `ctx` and hold no logic or SQL. Signed-in routes go in `api`. Anonymous ones go in `publicApi` with `enforceRateLimit`. Tools: [Adding an MCP tool](extending.md#adding-an-mcp-tool).
+- **Routes and tools.** Both call services with `getContext(c)` or `ctx` and hold no logic or SQL. Read the body with `readJson` and the query with `readQuery` (`src/worker/lib/validate.ts`), so bad input is a 400 or 422, never a 500. Signed-in routes go in `api`. Anonymous ones go in `publicApi` with `enforceRateLimit`. Tools: [Adding an MCP tool](extending.md#adding-an-mcp-tool).
 - **Screens.** The kit in `@/app/ui`, hooks in `client/api.ts`, `fieldError(error, "field")` in forms, a back link on detail pages. Write a note in `client/dev.ts` for every route.
 - **Dashboard.** A [widget or metric](dashboard.md) if there is a number or a list worth seeing daily, and a [setup step](dashboard.md#the-setup-checklist) if a new installation has something to do first.
 - **Staff email.** `notifyStaff` tells the team what a customer did ([email.md](email.md)). Never send to `business.email` yourself: it is empty in a new installation.
@@ -106,6 +106,19 @@ Add the event and its payload to `src/modules/events.ts`, call `ctx.emit` after
 the write, and handle it in the other module's `events`. Handlers must be
 idempotent, because a failed delivery runs again
 ([deliveries and retries](architecture.md#deliveries-and-retries)).
+
+## Search
+
+A table people search has a `search_text` column: one line per field, the title
+first, in lower case and without accents, so "savarza" finds "Sąvarža". The
+scaffold sets it up. The helpers are in `src/worker/lib/search.ts`.
+
+- **Write** it with `searchText(title, ...otherFields)` in the same INSERT as the record. For a phone number, pass the number and `phoneDigits(phone)`.
+- **Edit** it with `searchEdit`, which rewrites it only when a searched field changes. Run the update again when it changed no row: another edit came first, and its text would be lost.
+- **Read** it with `textSearch(q, "search_text")`, in the list and in `search()`. Every word must match, in any order, and titles that start with the query come first.
+- **Accept** it with `searchQuerySchema` (`src/shared/search.ts`), up to 100 characters, as `q` in routes and `query` in tools.
+- **Seed files** leave it out. `seed/99_search_text.sql` runs last and fills it for every demo row; the scaffold adds your table there, so change those two lines when you rename the table or its fields.
+- **A table that already has rows** gets the column and its first values in a new migration: copy `migrations/0011_search_text.sql`. Letters it does not know, such as ř, fold when the record is saved again.
 
 ## The contract
 
@@ -131,6 +144,27 @@ idempotent, because a failed delivery runs again
 `quickActions`, `setupSteps` (the title, text and link of each setup step),
 `dev` (developer panel notes: for each route, its files, MCP tools and starter
 prompts for a coding agent; required for every route).
+
+### Names
+
+The id decides where a module's API is and what its tools and metrics are
+called, so the names are checked when the Worker starts
+(`src/worker/lib/validate-modules.ts`). If one does not fit, the Worker refuses
+to start and says which module, which name and what to change.
+
+| Name | Rule |
+| --- | --- |
+| `id` | 2 to 31 lowercase letters and digits, starting with a letter. No two modules share one. Not a name of the core: `auth`, `public`, `core`, `mcp`, or the first part of a core API path, such as `settings`, `team` or `search`. |
+| Tools | Start with the id and `_`: `bookings_list_bookings`. No name twice. |
+| Metric keys | Start with the id and a dot: `bookings.total`. No key twice. |
+
+`npm run module:new` keeps to these rules.
+
+To rename a module that is already in use, first let its waiting event
+deliveries finish (Settings → Events), before you update a kit that did not
+check names yet. Afterwards create new API tokens in place of those limited to
+that module, and add its number cards to the dashboard again: tokens, deliveries
+and saved cards remember the old name.
 
 ## Switching modules off
 

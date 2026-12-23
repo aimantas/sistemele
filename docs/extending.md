@@ -27,7 +27,7 @@ change, a new field or a new screen on an existing module.
 | Email | `renderEmail` + `ctx.sendEmail` to a customer, `notifyStaff` to tell staff (`docs/email.md`) |
 | First steps of a new installation | `setup` and `setupSteps` in the module; they appear in the Getting started card (`docs/dashboard.md`) |
 | Dashboard numbers | A metric in the module's `metrics`; it appears in Customize → Add card |
-| Search | The module's `search()` hook (Ctrl/Cmd+K) |
+| Search | `searchText` and `textSearch` (`src/worker/lib/search.ts`) for lists, tools and the module's `search()` hook (Ctrl/Cmd+K); see [modules.md](modules.md#search) |
 | Public pages, SEO | `renderPage` with unique meta, sitemap entry (`docs/seo.md`) |
 | Agent access | `defineTool` in the module's `server/tools.ts`, served at `/mcp`; [recipe](#adding-an-mcp-tool) |
 | UI pieces | `src/app/ui` (shadcn/ui: Button, Field, Dialog, Table, EmptyState …); see `docs/design-system.md` and `/app/design` |

@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import type { HomeContribution, ServerModule } from "@/modules/types.server";
 import { getContext } from "../context";
 import { appOrigin, isDemo, type AppEnv } from "../env";
+import { logError } from "../lib/errors";
 import { turnstileKeys } from "../lib/turnstile";
 import { renderContactForm, renderContactSent } from "./contact";
 import { siteContent } from "./content";
@@ -32,7 +33,7 @@ export function sitePages(modules: readonly ServerModule[]) {
       const contributions = await Promise.all(
         modules.map((module) =>
           (module.home?.(ctx) ?? Promise.resolve<HomeContribution>({})).catch((error: unknown) => {
-            console.error(`Home page section from ${module.id} failed`, error);
+            logError(`Home page section from ${module.id} failed`, error);
             return {} as HomeContribution;
           }),
         ),

@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
+import { searchQuerySchema } from "@/shared/search";
 import { getContext } from "@/worker/context";
 import type { AppEnv } from "@/worker/env";
 import { AppError, badRequest } from "@/worker/lib/errors";
@@ -12,7 +13,7 @@ const listQuerySchema = z.object({
   status: z.enum(quoteListStatuses).optional(),
   contactId: z.string().max(80).optional(),
   dealId: z.string().max(80).optional(),
-  q: z.string().max(100).optional(),
+  q: searchQuerySchema.optional(),
   limit: z.coerce.number().int().optional(),
   offset: z.coerce.number().int().optional(),
 });

@@ -64,11 +64,87 @@ describe("markdown", () => {
     expect(excerpt("word ".repeat(100), 20)).toBe("word word word word…");
   });
 
-  it("stays fast on hostile input", () => {
-    const started = performance.now();
-    for (const source of ["*a ".repeat(30_000), "[".repeat(50_000), "`".repeat(40_000), "_x ".repeat(30_000), "> ".repeat(5_000) + "deep", "- ".repeat(5_000) + "deep", "~~".repeat(30_000)]) {
-      markdownText(source);
+  it("numbers repeated headings with the first free id", () => {
+    const ids = (source: string) => [...html(source).matchAll(/ id="([^"]+)"/gu)].map((match) => match[1]);
+    expect(ids("# a\n# a\n# a")).toEqual(["a", "a-2", "a-3"]);
+    expect(ids("# a\n# a-2\n# a\n# a-2\n# a\n> # a")).toEqual(["a", "a-2", "a-3", "a-2-2", "a-4", "a-5"]);
+    expect(ids("# a\n# a\n# a-2\n# a-3\n# a")).toEqual(["a", "a-2", "a-2-2", "a-3", "a-4"]);
+    expect(ids("# !\n# section\n# ?")).toEqual(["section", "section-2", "section-3"]);
+    expect(ids("# e\u0301\u0323a\u05c1\u0301b")).toEqual(["ea-b"]);
+  });
+
+  it("reads closing marks, code spans and brackets on long or odd lines", () => {
+    expect(html("## a ## b ##  ")).toBe('<h2 id="a-b">a ## b</h2>');
+    expect(html("# a#")).toBe('<h2 id="a">a</h2>');
+    expect(html("# #")).toBe("<p># #</p>");
+    expect(html("####### a")).toBe("<p>####### a</p>");
+    expect(html("~~~~ js x\n~~~\n~~~~")).toBe('<pre><code class="language-js">~~~</code></pre>');
+    expect(html("```a`b")).toBe("<p>```a`b</p>");
+    expect(html("a   \nb \\\nc")).toBe("<p>a<br/>b<br/>c</p>");
+    expect(html("``a ` b`` `c")).toBe("<p><code>a ` b</code> `c</p>");
+    expect(html("\\`a` b`")).toBe("<p>`a<code> b</code></p>");
+    expect(html("[[a] [b](/b) \\[c](/c)")).toBe('<p><a href="/c">[a] [b](/b) [c</a></p>');
+    // The outer brackets ask for their address first, further on than the inner link's.
+    expect(html('[a [b](/b "t") c](d e)')).toBe('<p>[a <a href="/b" title="t">b</a> c](d e)</p>');
+    expect(html("[a [b\\] c]](/d (e) f) [g](/h(i) [j](</k l> \"m\")")).toBe('<p>[a [b] c]](/d (e) f) [g](/h(i) <a href="/k l" title="m">j</a></p>');
+    expect(html(`[${"a".repeat(498)}](/b)`)).toContain("<a href");
+    expect(html(`[${"a".repeat(499)}](/b)`)).not.toContain("<a href");
+    expect(html("See https://example.com/a_).*, ok")).toBe('<p>See <a href="https://example.com/a">https://example.com/a</a>_).*, ok</p>');
+  });
+
+  /** `part` over and over between `before` and `after`, `length` characters in all. */
+  const fill = (part: string, before = "", after = "") => (length: number) => before + part.repeat(Math.ceil(length / part.length)).slice(0, length - before.length - after.length) + after;
+  /** Runs of 1, 2, 3 … times `char`, so no two runs match. */
+  const growingRuns = (char: string) => (length: number) => {
+    let out = "";
+    for (let size = 1; out.length < length; size++) out += `${char.repeat(size)} `;
+    return out.slice(0, length);
+  };
+
+  it.each<[string, (length: number) => string]>([
+    ["the same heading", fill("# a\n")],
+    ["headings that look numbered", fill("# a\n# a-2\n")],
+    ["a heading with a gap of spaces", fill(" ", "# a", "b")],
+    ["a heading with # inside", fill(" #", "# a", "b")],
+    ["a heading with stacked accents", fill("\u0301\u0323", "# a", "b")],
+    ["a heading with stacked vowel points", fill("\u05c1\u05b0", "# a", "b")],
+    ["a code fence line that is text", fill(" ", "```", "`")],
+    ["a tilde line that is text", fill("~", "~~~", "`")],
+    ["a list line with a line separator", fill(" ", "-", "\u2028")],
+    ["a gap of spaces before a line break", fill(" ", "a", "b\nc")],
+    ["list items", fill("- a\n")],
+    ["blank lines in a list", fill("- a\n\n\n\n  b\n")],
+    ["nested markers", fill("> - ", "", "deep")],
+    ["code fences", fill("- ```\n")],
+    ["open brackets", fill("[", "", "]")],
+    ["open links", fill("[a](")],
+    ["open <links>", fill("[a](<", "", ">")],
+    ["open images", fill("![a](")],
+    ["open link titles", fill('[a](b "')],
+    ["open code spans of every length", growingRuns("`")],
+    ["backticks", fill("`")],
+    ["an address with closing brackets", fill(`https://a.b/${")".repeat(1_950)}b `)],
+    ["open <addresses>", fill("<https://a")],
+    ["open *", fill("*a ")],
+    ["open _", fill("_x ")],
+    ["open ~~", fill("~~")],
+    ["open marks of every kind", fill("*a [b](c `d **e ~~f _g ![h](<i https://j ")],
+  ])("takes time in proportion to the text: %s", { timeout: 120_000 }, (_name, make) => {
+    // CPU time, so a busy machine does not count. Four times the text may take eight times as long
+    // (quadratic work takes sixteen); 25 ms are free, which absorbs the noise of short runs.
+    let limit = 25;
+    for (const length of [1_500, 6_000, 25_000, 100_000]) {
+      const source = make(length);
+      expect(source).toHaveLength(length);
+      let ms = Number.POSITIVE_INFINITY;
+      for (let attempt = 0; attempt < 4 && ms > limit; attempt++) {
+        const before = process.cpuUsage();
+        html(source);
+        const { user, system } = process.cpuUsage(before);
+        ms = Math.min(ms, (user + system) / 1_000);
+      }
+      expect(ms, `CPU ms for ${length} characters`).toBeLessThanOrEqual(limit);
+      limit = 8 * ms + 25;
     }
-    expect(performance.now() - started).toBeLessThan(2_000);
   });
 });

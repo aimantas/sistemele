@@ -1,5 +1,5 @@
 import { AlertCircle, Inbox, Loader2 } from "lucide-react";
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "../lib/api";
 import { Alert, AlertDescription } from "./alert";
@@ -53,42 +53,101 @@ export function FormError({ error }: { error: unknown }) {
   );
 }
 
-interface ToastItem {
-  id: number;
-  message: string;
-  tone: "success" | "danger";
+type ToastTone = "success" | "danger";
+
+interface ToastOptions {
+  tone?: ToastTone;
+  /**
+   * One thing to do about it, such as Undo. The toast stays twice as long and
+   * closes when it is used. `focusAfter` finds what gets the keyboard focus
+   * when the toast closes with the focus on the button; otherwise the page does.
+   */
+  action?: { label: string; onClick: () => void; focusAfter?: () => HTMLElement | null };
 }
 
-const ToastContext = createContext<(message: string, tone?: ToastItem["tone"]) => void>(() => undefined);
+interface ToastItem extends ToastOptions {
+  id: number;
+  message: string;
+}
 
-/** `const toast = useToast(); toast("Saved")`. */
+const ToastContext = createContext<(message: string, options?: ToastTone | ToastOptions) => void>(() => undefined);
+
+/** `const toast = useToast(); toast("Saved")`, `toast("Could not save.", "danger")` or `toast("Deal moved", { action: { label: "Undo", onClick } })`. */
 export function useToast() {
   return useContext(ToastContext);
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
-  const push = useCallback((message: string, tone: ToastItem["tone"] = "success") => {
-    const id = Date.now() + Math.random();
-    setItems((current) => [...current, { id, message, tone }]);
-    setTimeout(() => setItems((current) => current.filter((item) => item.id !== id)), 4000);
+  const close = useCallback((id: number) => setItems((current) => current.filter((item) => item.id !== id)), []);
+  const push = useCallback((message: string, options: ToastTone | ToastOptions = {}) => {
+    const { tone, action }: ToastOptions = typeof options === "string" ? { tone: options } : options;
+    // Undo belongs to the last thing that happened: next to a newer message it would not say what it undoes.
+    setItems((current) => [...current.filter((item) => !item.action), { id: Date.now() + Math.random(), message, tone, action }]);
   }, []);
   return (
     <ToastContext.Provider value={push}>
       {children}
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex flex-col items-center gap-2 px-4" aria-live="polite">
         {items.map((item) => (
-          <div
-            key={item.id}
-            className={cn(
-              "pointer-events-auto animate-in rounded-lg border px-4 py-2.5 text-sm font-medium wrap-anywhere shadow-lg fade-in-0 slide-in-from-bottom-2",
-              item.tone === "success" ? "border-transparent bg-foreground text-background" : "border-transparent bg-destructive text-destructive-foreground",
-            )}
-          >
-            {item.message}
-          </div>
+          <Toast key={item.id} item={item} close={close} />
         ))}
       </div>
     </ToastContext.Provider>
+  );
+}
+
+function Toast({ item, close }: { item: ToastItem; close: (id: number) => void }) {
+  const { id, message, tone, action } = item;
+  const box = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const inUse = hovered || focused;
+
+  // While it is in use it stays; after that its time starts again.
+  useEffect(() => {
+    if (inUse) return;
+    const timer = setTimeout(() => close(id), action ? 8000 : 4000);
+    return () => clearTimeout(timer);
+  }, [inUse, id, action, close]);
+
+  // Without this the focus would fall to the top of the page together with the pressed button.
+  useLayoutEffect(() => {
+    const element = box.current;
+    return () => {
+      if (!element?.contains(document.activeElement)) return;
+      const next = action?.focusAfter?.();
+      if (next) next.focus();
+      else document.getElementById("main")?.focus({ preventScroll: true });
+    };
+  }, [action]);
+
+  return (
+    <div
+      ref={box}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      // An open dialog closes on a press outside it, which it hears of on the document. A toast is on top of the dialog, not outside.
+      onPointerDown={(event) => event.stopPropagation()}
+      className={cn(
+        "pointer-events-auto flex max-w-xl animate-in items-center gap-3 rounded-lg border px-4 py-2.5 text-sm font-medium wrap-anywhere shadow-lg fade-in-0 slide-in-from-bottom-2",
+        tone === "danger" ? "border-transparent bg-destructive text-destructive-foreground" : "border-transparent bg-foreground text-background",
+      )}
+    >
+      <span className="min-w-0">{message}</span>
+      {action ? (
+        <button
+          type="button"
+          className="-my-2 -mr-2 h-10 shrink-0 rounded-md px-2 underline underline-offset-4 outline-current hover:no-underline"
+          // The mouse leaves the focus where it is, such as in the field of an open dialog.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => (close(id), action.onClick())}
+        >
+          {action.label}
+        </button>
+      ) : null}
+    </div>
   );
 }

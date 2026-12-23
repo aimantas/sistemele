@@ -50,8 +50,3 @@ export function parseJsonColumn<T>(value: string | null | undefined, fallback: T
     return fallback;
   }
 }
-
-/** Escapes LIKE wildcards; use with `LIKE ? ESCAPE '\'`. */
-export function likePattern(term: string): string {
-  return `%${term.replace(/[\\%_]/gu, (char) => `\\${char}`)}%`;
-}

@@ -3,6 +3,7 @@ import { config } from "../../sistemele.config";
 import type { Channel } from "@/shared/audit";
 import type { SessionUser } from "@/shared/auth";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
+import "@/shared/zod-messages"; // Every schema, MCP tools included, explains its errors in plain words.
 import { authRoutes } from "./auth/routes";
 import { bearerToken, hasSessionCookie, TOKEN_CHALLENGE, userFromApiToken, userFromSession } from "./auth/sessions";
 import { enforceTokenAccess, enforceTokenModule } from "./auth/token-scope";
@@ -11,6 +12,7 @@ import { coreRoutes } from "./core/routes";
 import { appOrigin, isDevelopment, isIndexable, type AppEnv } from "./env";
 import { Db } from "./lib/db";
 import { forbidden, handleError, unauthorized } from "./lib/errors";
+import { validateModules } from "./lib/validate-modules";
 import { mcpRoutes, mcpUnauthorized } from "./mcp/routes";
 import { brandRoutes } from "./site/brand";
 import { discoveryRoutes } from "./site/discovery";
@@ -149,15 +151,6 @@ async function serveApp(c: Context<AppEnv>): Promise<Response> {
   return new Response(response.body, { status: response.status, headers });
 }
 
-export function validateModules(modules: readonly ServerModule[]): void {
-  const ids = new Set(modules.map((module) => module.id));
-  for (const module of modules) {
-    for (const required of module.requires ?? []) {
-      if (!ids.has(required)) throw new Error(`Module "${module.id}" requires "${required}". Enable it in sistemele.config.ts.`);
-    }
-  }
-}
-
 export function createApp(modules: readonly ServerModule[]) {
   validateModules(modules);
   setSiteNavigation({
@@ -183,6 +176,8 @@ export function createApp(modules: readonly ServerModule[]) {
   for (const module of modules) if (module.publicApi) app.route(`/api/public/${module.id}`, module.publicApi);
   app.route("/api", coreRoutes(modules));
   for (const module of modules) if (module.api) app.route(`/api/${module.id}`, module.api);
+  // After every API route and before the site, which would answer with a web page.
+  app.all("/api/*", (c) => c.notFound());
   app.route("/mcp", mcpRoutes(modules));
 
   app.route("/", brandRoutes);

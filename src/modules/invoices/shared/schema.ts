@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { linesSchema, type PartySnapshot, type StoredLine } from "@/shared/lines";
 import type { VatGroup } from "@/shared/money";
+import { searchQuerySchema } from "@/shared/search";
 import { patchSchema } from "@/shared/zod";
 
 /** Invoice shapes shared by the API, MCP tools and the dashboard screens. */
@@ -65,7 +66,7 @@ export const voidInputSchema = z.object({
 export const listQuerySchema = z.object({
   status: z.enum(INVOICE_FILTERS).optional(),
   contactId: z.string().max(80).optional(),
-  q: z.string().max(100).optional(),
+  q: searchQuerySchema.optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
   offset: z.coerce.number().int().min(0).optional(),
 });

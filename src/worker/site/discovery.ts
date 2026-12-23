@@ -10,6 +10,13 @@ import { DOCS } from "./docs/sources";
 
 const xmlEscape = (value: string) => value.replace(/[<>&'"]/gu, (char) => `&#${char.charCodeAt(0)};`);
 
+/**
+ * What crawlers stay out of: the dashboard, the API and customers' quote and
+ * invoice links. A rule matches every path that starts with it, so a plain
+ * "/app" would also hide a page such as /appointments. "$" is the end of the path.
+ */
+const PRIVATE_PATHS = ["/app$", "/app/", "/app?", "/api/", "/q/", "/i/"];
+
 /** sitemap.xml, robots.txt and llms.txt, generated from enabled modules. */
 export function discoveryRoutes(modules: readonly ServerModule[]) {
   const hasCrm = modules.some((module) => module.id === "crm");
@@ -33,7 +40,7 @@ export function discoveryRoutes(modules: readonly ServerModule[]) {
       const origin = appOrigin(c.env);
       // Preview and development deployments are never indexed, unless ALLOW_INDEXING is set (a public demo).
       const body = isIndexable(c.env)
-        ? `User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /api/\nDisallow: /q/\nDisallow: /i/\n\nSitemap: ${origin}/sitemap.xml\n`
+        ? `User-agent: *\nAllow: /\n${PRIVATE_PATHS.map((path) => `Disallow: ${path}\n`).join("")}\nSitemap: ${origin}/sitemap.xml\n`
         : "User-agent: *\nDisallow: /\n";
       return c.body(body, 200, { "Content-Type": "text/plain; charset=utf-8" });
     })

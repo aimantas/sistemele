@@ -80,13 +80,14 @@ No code needed: pipeline stages (Pipeline → Stages), text pages and blog posts
 ## Conventions
 
 - Ids are `newId("<prefix>")` → `ct_01jd…`. Taken: usr, tok, ct, ld, dl, act, prd, mv, qt, ql, inv, il, pay, aud, eml, cnt, evd. Pipeline stages use permanent slugs (`qualified`).
-- API JSON is camelCase; alias columns in SQL (`company_name AS companyName`). Errors are `{ error: { code, message, issues? } }` through the `AppError` helpers.
+- API JSON is camelCase; alias columns in SQL (`company_name AS companyName`). Errors are `{ error: { code, message, issues?, id? } }` through the `AppError` helpers. Log one you catch with `logError`, not `console.error` ([why](docs/architecture.md#errors)).
 - PATCH schemas use `patchSchema(createSchema)` from `src/shared/zod.ts`: Zod 4 keeps `.default()` inside `.partial()`, which would reset unsent fields.
-- Validation messages are sentences a customer understands ("Enter a valid email.").
+- Validation messages are sentences a customer understands ("Enter a valid email."). `src/shared/zod-messages.ts` writes one for every rule without its own; add a message only when you can say more.
 - Query keys start with the module id (`["crm", …]`). Invalidate `["metrics"]` after a write that changes a number.
 - UI comes from `src/app/ui` with token classes; colours are settings, never hard-coded.
 - Public pages ship no client JavaScript.
-- Slugs use `slugify` and `SLUG_PATTERN` from `src/shared/slug.ts`.
+- Slugs use `slugify` and `SLUG_PATTERN` from `src/shared/slug.ts`; `slugSeries` (`src/worker/lib/slugs.ts`) numbers one that is taken.
+- Search goes through `searchText` and `textSearch` ([docs/modules.md](docs/modules.md#search)). Never `LIKE` on typed text or a slug: D1 refuses patterns over 50 bytes.
 
 ## Definition of done
 

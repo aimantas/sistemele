@@ -5,6 +5,7 @@ import { config } from "../../../sistemele.config";
 import type { ModuleContext } from "@/modules/types.server";
 import { logoIsMark, themeCss } from "@/shared/branding";
 import { getContext } from "../context";
+import { logError } from "../lib/errors";
 import { getBranding } from "../lib/settings";
 import { logoUrl } from "./brand";
 import { appOrigin, isDemo, isDevelopment, type AppEnv } from "../env";
@@ -33,7 +34,7 @@ async function siteLinks(ctx: ModuleContext): Promise<SiteLink[]> {
   const dynamic = await Promise.all(
     navigation.menus.map((menu) =>
       menu(ctx).catch((error: unknown) => {
-        console.error("Site menu failed", error);
+        logError("Site menu failed", error);
         return [];
       }),
     ),

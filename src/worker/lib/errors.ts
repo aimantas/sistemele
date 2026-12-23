@@ -2,7 +2,9 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { ZodError } from "zod";
-import type { ApiErrorBody } from "@/shared/api";
+import { ERROR_CODE_NOTE, type ApiErrorBody } from "@/shared/api";
+import { newId } from "@/shared/ids";
+import type { AppEnv } from "../env";
 
 /**
  * Throw AppError from any route, service or tool. The global handler turns it
@@ -48,8 +50,52 @@ export function toErrorBody(error: unknown): { status: ContentfulStatusCode; bod
   return { status: 500, body: { error: { code: "internal_error", message: "Something went wrong on our side. Try again." } } };
 }
 
-export function handleError(error: unknown, c: Context): Response {
+/** For the log: an error, or what a provider answered, can name someone's address. It ends at a slash, so file paths in a stack stay whole. */
+export const withoutAddresses = (text: string) => text.replace(/[^\s<>()"'`/]{1,64}(?:@|%40)[^\s<>()"'`/]+/gu, "[address]");
+
+/** For the log: V8 quotes up to 20 characters of the text that JSON.parse could not read, which can be what someone typed. */
+const withoutQuotedJson = (text: string) => text.replace(/(Unexpected token '[^]', )?(?:\.{3})?"[^]{0,40}?"(?:\.{3})? is not valid JSON/gu, "$1[text] is not valid JSON");
+
+/** For the log: no query string, and no secret from a private link such as /q/:token. Capitals tell what randomToken() makes from ids and slugs. */
+const pathForLog = (url: string) => withoutAddresses(new URL(url).pathname.replace(/[\w%-]{32,}/gu, (part) => (/[A-Z]/u.test(part) ? "[token]" : part)));
+
+/** An error as its stack, a plain object as JSON. */
+function thrownText(thrown: unknown): string {
+  if (thrown instanceof Error && thrown.stack) return thrown.stack;
+  try {
+    const text = String(thrown);
+    return text === "[object Object]" ? JSON.stringify(thrown) : text;
+  } catch {
+    return "[object Object]";
+  }
+}
+
+/** With its causes, at most five: they can go in a circle. */
+function withCauses(error: unknown, limit = 5): string {
+  const cause = error instanceof Error && limit > 0 ? error.cause : undefined;
+  return thrownText(error) + (cause ? `\nCaused by: ${withCauses(cause, limit - 1)}` : "");
+}
+
+/** Writes an error to the Worker log after `label`. Use it instead of console.error, which would print the email addresses and the typed text an error can hold. */
+export function logError(label: string, error: unknown): void {
+  console.error(`${label} ${withoutAddresses(withoutQuotedJson(withCauses(error)))}`);
+}
+
+/**
+ * The answer to a failed request or MCP tool (`tool` is its name). An error
+ * nobody planned gets a short code: in the body, in the sentence people read,
+ * and in the one entry it writes to the Worker log, so a report can be found.
+ */
+export function reportError(error: unknown, c: Context<AppEnv>, tool?: string): { status: ContentfulStatusCode; body: ApiErrorBody } {
   const { status, body } = toErrorBody(error);
-  if (status >= 500) console.error("[sistemele] unhandled error", error);
+  if (status < 500) return { status, body };
+  const id = newId("err").slice(-8);
+  const user = c.get("user");
+  logError(["[sistemele] unhandled error", id, c.req.method, pathForLog(c.req.url), tool, user && `user=${user.id}`].filter(Boolean).join(" "), error);
+  return { status, body: { error: { ...body.error, id, message: `${body.error.message} ${ERROR_CODE_NOTE} ${id}` } } };
+}
+
+export function handleError(error: unknown, c: Context<AppEnv>): Response {
+  const { status, body } = reportError(error, c);
   return c.json(body, status);
 }

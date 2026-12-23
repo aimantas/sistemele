@@ -75,8 +75,8 @@ describe("numbers and search when one module fails", () => {
   it("keeps the cause in the log and out of the answer", async () => {
     const answers = JSON.stringify([await metrics(owner), await search("Rasa")]);
     expect(answers).not.toContain("no such table");
-    expect(logged).toHaveBeenCalledWith("[core] metric probe.shaky failed", expect.objectContaining({ message: "no such table: probe_numbers" }));
-    expect(logged).toHaveBeenCalledWith("[core] probe search failed", expect.objectContaining({ message: "no such table: probe_records" }));
+    expect(logged).toHaveBeenCalledWith(expect.stringMatching(/^\[core\] metric probe\.shaky failed Error: no such table: probe_numbers\n/u));
+    expect(logged).toHaveBeenCalledWith(expect.stringMatching(/^\[core\] probe search failed Error: no such table: probe_records\n/u));
   });
 
   it("computes only the numbers asked for", async () => {

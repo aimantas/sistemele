@@ -18,22 +18,22 @@ const id = z.string().max(80);
 export const crmApi = new Hono<AppEnv>()
   // Leads
   .get("/leads", async (c) => {
-    const query = readQuery(c, z.object({ status: z.enum(LEAD_FILTERS).optional(), ownerId: id.optional(), source: z.string().max(40).optional(), q: z.string().max(100).optional(), due: z.enum(["1", "0"]).optional(), limit: z.coerce.number().optional(), offset: z.coerce.number().optional() }));
+    const query = readQuery(c, z.object({ status: z.enum(LEAD_FILTERS).optional(), ownerId: id.optional(), source: z.string().max(40).optional(), q: z.string().max(100).optional(), due: z.enum(["1", "0"]).optional(), limit: z.coerce.number().int().optional(), offset: z.coerce.number().int().optional() }));
     return c.json(await leads.listLeads(getContext(c), { ...query, due: query.due === "1" }));
   })
-  .post("/leads", async (c) => c.json(await leads.createLead(getContext(c), await c.req.json()), 201))
+  .post("/leads", async (c) => c.json(await leads.createLead(getContext(c), await readJson(c)), 201))
   .get("/leads/:id", async (c) => c.json(await leads.getLeadDetail(getContext(c), c.req.param("id"))))
-  .patch("/leads/:id", async (c) => c.json(await leads.updateLead(getContext(c), c.req.param("id"), await c.req.json())))
-  .post("/leads/:id/convert", async (c) => c.json(await leads.convertLead(getContext(c), c.req.param("id"), await c.req.json())))
+  .patch("/leads/:id", async (c) => c.json(await leads.updateLead(getContext(c), c.req.param("id"), await readJson(c))))
+  .post("/leads/:id/convert", async (c) => c.json(await leads.convertLead(getContext(c), c.req.param("id"), await readJson(c))))
 
   // Contacts
   .get("/contacts", async (c) => {
-    const query = readQuery(c, z.object({ q: z.string().max(100).optional(), tag: z.string().max(40).optional(), limit: z.coerce.number().optional(), offset: z.coerce.number().optional() }));
+    const query = readQuery(c, z.object({ q: z.string().max(100).optional(), tag: z.string().max(40).optional(), limit: z.coerce.number().int().optional(), offset: z.coerce.number().int().optional() }));
     return c.json(await crm.listContacts(getContext(c), query));
   })
-  .post("/contacts", async (c) => c.json(await crm.createContact(getContext(c), await c.req.json()), 201))
+  .post("/contacts", async (c) => c.json(await crm.createContact(getContext(c), await readJson(c)), 201))
   .get("/contacts/:id", async (c) => c.json(await crm.getContactDetail(getContext(c), c.req.param("id"))))
-  .patch("/contacts/:id", async (c) => c.json(await crm.updateContact(getContext(c), c.req.param("id"), await c.req.json())))
+  .patch("/contacts/:id", async (c) => c.json(await crm.updateContact(getContext(c), c.req.param("id"), await readJson(c))))
   .delete("/contacts/:id", async (c) => {
     await crm.archiveContact(getContext(c), c.req.param("id"));
     return c.json({ ok: true });
@@ -41,9 +41,9 @@ export const crmApi = new Hono<AppEnv>()
 
   // Pipeline stages (changes need owner or admin)
   .get("/stages", async (c) => c.json({ items: await stages.listStages(getContext(c)) }))
-  .post("/stages", async (c) => c.json(await stages.createStage(getContext(c), await c.req.json()), 201))
-  .post("/stages/order", async (c) => c.json({ items: await stages.reorderStages(getContext(c), await c.req.json()) }))
-  .patch("/stages/:id", async (c) => c.json(await stages.updateStage(getContext(c), c.req.param("id"), await c.req.json())))
+  .post("/stages", async (c) => c.json(await stages.createStage(getContext(c), await readJson(c)), 201))
+  .post("/stages/order", async (c) => c.json({ items: await stages.reorderStages(getContext(c), await readJson(c)) }))
+  .patch("/stages/:id", async (c) => c.json(await stages.updateStage(getContext(c), c.req.param("id"), await readJson(c))))
   .delete("/stages/:id", async (c) => {
     const query = readQuery(c, z.object({ moveTo: z.string().max(60).optional() }));
     await stages.deleteStage(getContext(c), c.req.param("id"), query);
@@ -55,17 +55,17 @@ export const crmApi = new Hono<AppEnv>()
     const query = readQuery(c, z.object({ stage: z.string().max(60).optional(), contactId: id.optional(), ownerId: id.optional(), status: z.enum(DEAL_STATUSES).optional() }));
     return c.json({ items: await crm.listDeals(getContext(c), query) });
   })
-  .post("/deals", async (c) => c.json(await crm.createDeal(getContext(c), await c.req.json()), 201))
+  .post("/deals", async (c) => c.json(await crm.createDeal(getContext(c), await readJson(c)), 201))
   .get("/deals/:id", async (c) => c.json(await crm.getDeal(getContext(c), c.req.param("id"))))
-  .patch("/deals/:id", async (c) => c.json(await crm.updateDeal(getContext(c), c.req.param("id"), await c.req.json())))
-  .post("/deals/:id/move", async (c) => c.json(await crm.moveDeal(getContext(c), c.req.param("id"), await c.req.json())))
+  .patch("/deals/:id", async (c) => c.json(await crm.updateDeal(getContext(c), c.req.param("id"), await readJson(c))))
+  .post("/deals/:id/move", async (c) => c.json(await crm.moveDeal(getContext(c), c.req.param("id"), await readJson(c))))
 
   // Timeline
   .get("/activities", async (c) => {
     const query = readQuery(c, z.object({ contactId: id.optional(), dealId: id.optional(), leadId: id.optional(), open: z.enum(["1", "0"]).optional() }));
     return c.json({ items: await crm.listActivities(getContext(c), { contactId: query.contactId, dealId: query.dealId, leadId: query.leadId, openTasks: query.open === "1" }) });
   })
-  .post("/activities", async (c) => c.json(await crm.addActivity(getContext(c), await c.req.json()), 201))
+  .post("/activities", async (c) => c.json(await crm.addActivity(getContext(c), await readJson(c)), 201))
   .post("/activities/:id/complete", async (c) => {
     await crm.completeTask(getContext(c), c.req.param("id"));
     return c.json({ ok: true });
