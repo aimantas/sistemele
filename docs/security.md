@@ -14,6 +14,7 @@
 
 - Roles: **owner** (everything, manages owners) > **admin** (team, settings, voids, audit) > **member** (records).
 - Every service calls `ctx.requireRole(...)`; routes stay thin, so REST and MCP enforce the same rules.
+- Every `/api` route needs a sign-in or an API token, except `/api/auth/*` and `/api/public/*`. A module's `api` is mounted at `/api/<id>`, so the Worker refuses to start with a module called `auth` or `public`. It also refuses one that takes another name of the core, the id of another module, or a tool or metric name that does not start with its own id: no module can stand in for another's tool. The [rules for names](modules.md#names).
 - At least one active owner always remains; nobody can disable or demote themselves.
 
 ## API tokens
