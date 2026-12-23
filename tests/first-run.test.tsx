@@ -557,7 +557,7 @@ describe("the setup checklist", () => {
     expect(info.failed).toEqual([{ module: "probe", name: "Probe" }]);
     expect(info.steps).toHaveLength(8);
     expect(JSON.stringify(info)).not.toContain("no such table");
-    expect(logged()).toContain("[core] probe setup failed Error: no such table: probes");
+    expect(logged()).toContainEqual(expect.stringMatching(/^\[core\] probe setup failed Error: no such table: probes\n/u));
     await t.dispose();
   });
 

@@ -144,6 +144,16 @@ sentence under it (`.field-error`). The starter home adds `.lp-*` classes
 (hero, logo strip, steps, feature rows, module index). Keep new site classes in
 `src/worker/site/styles.css` and reuse the tokens.
 
+The header (`src/worker/site/Layout.tsx`) needs no setup. Up to 640px wide it
+shows the links as they are when they should fit one row of a 320px screen,
+such as Home, Docs, Products and Contact. More links go behind a Menu button, a
+native `<details>`, which opens them on half the screen at most. The header is
+sticky, so the button that closes the menu stays in reach. "Skip to content"
+moves focus to `<main>`. When you change the header's height, check what lands
+below it: `scroll-margin-top` on `.docs-prose h2` and `h3` (docs headings) and
+on `.form :target` (contact form), and `scroll-padding-top` on `html` for the
+open menu. `main` needs no change.
+
 ## Rules
 
 1. **Use the kit.** No one-off buttons, inputs or cards.

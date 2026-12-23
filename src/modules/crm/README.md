@@ -61,7 +61,7 @@ Defaults: Qualified 20%, Proposal 50%, Negotiation 80%, Won, Lost.
 | POST | `/deals` | Create (`dealInputSchema`); stage defaults to the first open stage, owner to the creator |
 | GET/PATCH | `/deals/:id` | Read / update (title, value, close date, owner, stage, lost reason) |
 | POST | `/deals/:id/move` | `{ stage, position, lostReason? }` — the board's drag and drop |
-| GET | `/activities?contactId=&dealId=&leadId=&open=1` | Timeline or open tasks |
+| GET | `/activities?contactId=&dealId=&leadId=&open=1` | Timeline or open tasks. `open=1` returns at most 100, most urgent first, without a total. |
 | POST | `/activities` | Note, call, email, meeting or task (`dueAt`) on a lead, contact or deal |
 | POST | `/activities/:id/complete` | Complete a task |
 

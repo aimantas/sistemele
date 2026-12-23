@@ -9,7 +9,7 @@ import { EMAIL_CAP_REASON, recordUnsent, sendEmail } from "./email/send";
 import { recordDeliveries, runDelivery } from "./events/deliveries";
 import type { AppEnv, Env } from "./env";
 import { Db } from "./lib/db";
-import { forbidden, tooManyRequests, unauthorized } from "./lib/errors";
+import { forbidden, logError, tooManyRequests, unauthorized } from "./lib/errors";
 import { consumeRateLimit, rateLimitReached } from "./lib/rate-limit";
 import { getBusinessProfile } from "./lib/settings";
 
@@ -85,7 +85,7 @@ export function createModuleContext(input: ContextInput): ModuleContext {
       // retried by the Cron Trigger instead of lost. See ./events/deliveries.ts.
       // If the record cannot be written, the handlers still run once, as before the outbox.
       const deliveries = await recordDeliveries(db, { event, payload, modules: input.modules, actor: input.user, author, channel }).catch((error: unknown) => {
-        console.error(`[events] could not record ${event}; delivering without retries`, error);
+        logError(`[events] could not record ${event}; delivering without retries`, error);
         return input.modules.filter((module) => module.events?.[event]).map((module) => ({ id: "", module, deferred: false }));
       });
       for (const delivery of deliveries) {
@@ -114,7 +114,7 @@ export function createModuleContext(input: ContextInput): ModuleContext {
 
     waitUntil(promise) {
       if (input.waitUntil) input.waitUntil(promise);
-      else void promise.catch((error) => console.error("[waitUntil]", error));
+      else void promise.catch((error) => logError("[waitUntil]", error));
     },
   };
   return ctx;

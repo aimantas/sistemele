@@ -14,6 +14,7 @@
 
 - Roles: **owner** (everything, manages owners) > **admin** (team, settings, voids, audit) > **member** (records).
 - Every service calls `ctx.requireRole(...)`; routes stay thin, so REST and MCP enforce the same rules.
+- Every `/api` route needs a sign-in or an API token, except `/api/auth/*` and `/api/public/*`. A module's `api` is mounted at `/api/<id>`, so the Worker refuses to start with a module called `auth` or `public`. It also refuses one that takes another name of the core, the id of another module, or a tool or metric name that does not start with its own id: no module can stand in for another's tool. The [rules for names](modules.md#names).
 - At least one active owner always remains; nobody can disable or demote themselves.
 
 ## API tokens
@@ -74,6 +75,8 @@ curl -X POST https://your-domain/api/public/crm/inquiries \
 - **Email caps**: 100 emails an hour per signed-in person, 300 an hour for automatic emails (such as website-form notifications); sign-in links have their own limits. Line breaks never reach a subject.
 - **SVG logos** are only shown through `<img>` and served with a sandboxing CSP; the upload also refuses namespaced elements, encoded attributes, `@import` and CDATA.
 - **Private document links** (`/q/:token`, `/i/:token`) use 256-bit random tokens stored hashed; re-sending rotates the token; pages are `noindex` and `Cache-Control: private, no-store`.
+- **Unexpected errors** never show their cause to the caller, only a short code that finds the entry in the Worker log ([how, and which failures have none](architecture.md#errors)). That entry has the method, the path, the user id and the stack with its causes. It leaves out the query string and the secret of a private link. The secret is recognised by its form: make the ones for your own links with `randomToken()`.
+- **Errors the core writes to the Worker log** have email addresses replaced with `[address]`, and the piece of a body that `JSON.parse` quotes with `[text]`. Two lines in modules still print the error as it is: the contact form's, and the one for a quote email whose failure could not be audited. An error that nothing catches is not cleaned either. Any other text in an error stays, so do not put names or tokens in the errors you throw.
 - SQL is always parameterised. Search compares typed text with `instr()`, so `%` and `_` have no special meaning.
 
 ## Data integrity

@@ -30,7 +30,7 @@ GitHub; a live site never shows it. Every core and module page sets one.
 | --- | --- |
 | `/sitemap.xml` | Core pages + every module's `sitemap()` (e.g. public products, live pages and posts with `lastmod`). |
 | `/blog/feed.xml` | RSS for the latest 20 posts (content module). |
-| `/robots.txt` | Production, or any environment with `ALLOW_INDEXING=1` (e.g. a public demo): allow all, disallow `/app`, `/api/`, `/q/`, `/i/`, link to sitemap. Otherwise: disallow all, and every response carries `X-Robots-Tag: noindex, nofollow`. |
+| `/robots.txt` | Production, or any environment with `ALLOW_INDEXING=1` (e.g. a public demo): allow all, disallow the dashboard (`/app$`, `/app/`, `/app?`), `/api/`, `/q/` and `/i/`, link to sitemap. A rule matches every path that starts with it, so a plain `/app` would also hide a page such as `/appointments`. Otherwise: disallow all, and every response carries `X-Robots-Tag: noindex, nofollow`. |
 | `/llms.txt` | Business summary, public pages, how to send a request, MCP tool list. |
 
 ## Rules for new pages

@@ -3,6 +3,7 @@ import type { SessionUser } from "@/shared/auth";
 import { newId } from "@/shared/ids";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
 import { type Db, placeholders } from "../lib/db";
+import { logError } from "../lib/errors";
 
 /**
  * Durable event deliveries (the outbox behind ctx.emit).
@@ -132,7 +133,7 @@ export async function runDelivery(
     const attempts = delivery.attempts + 1;
     const message = errorText(error);
     const exhausted = attempts >= MAX_ATTEMPTS || !handler;
-    console.error(`[events] ${delivery.module.id} failed on ${delivery.event} (attempt ${attempts})`, error);
+    logError(`[events] ${delivery.module.id} failed on ${delivery.event} (attempt ${attempts})`, error);
     await ctx.db
       .run("UPDATE event_deliveries SET status = ?, attempts = ?, last_error = ?, next_attempt_at = ? WHERE id = ?", [
         exhausted ? "failed" : "pending",
@@ -141,7 +142,7 @@ export async function runDelivery(
         iso(Date.now() + retryDelayMs(attempts)),
         delivery.id,
       ])
-      .catch((storeError) => console.error("[events] could not store the failed attempt", storeError));
+      .catch((storeError) => logError("[events] could not store the failed attempt", storeError));
     if (attempts === 1 || exhausted) {
       await ctx
         .audit({

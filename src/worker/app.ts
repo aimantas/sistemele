@@ -12,6 +12,7 @@ import { coreRoutes } from "./core/routes";
 import { appOrigin, isDevelopment, isIndexable, type AppEnv } from "./env";
 import { Db } from "./lib/db";
 import { forbidden, handleError, unauthorized } from "./lib/errors";
+import { validateModules } from "./lib/validate-modules";
 import { mcpRoutes, mcpUnauthorized } from "./mcp/routes";
 import { brandRoutes } from "./site/brand";
 import { discoveryRoutes } from "./site/discovery";
@@ -148,15 +149,6 @@ async function serveApp(c: Context<AppEnv>): Promise<Response> {
   headers.set("X-Robots-Tag", "noindex, nofollow");
   headers.set("Cache-Control", "no-cache");
   return new Response(response.body, { status: response.status, headers });
-}
-
-export function validateModules(modules: readonly ServerModule[]): void {
-  const ids = new Set(modules.map((module) => module.id));
-  for (const module of modules) {
-    for (const required of module.requires ?? []) {
-      if (!ids.has(required)) throw new Error(`Module "${module.id}" requires "${required}". Enable it in sistemele.config.ts.`);
-    }
-  }
 }
 
 export function createApp(modules: readonly ServerModule[]) {

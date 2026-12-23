@@ -13,7 +13,7 @@ import type { ServerModule } from "@/modules/types.server";
 import { requireAccountManager, requireEveryModule } from "../auth/token-scope";
 import { getContext } from "../context";
 import { renderEmail } from "../email/layout";
-import { emailSetup, type EmailResult } from "../email/send";
+import { emailFailure, emailSetup, type EmailResult } from "../email/send";
 import { sendTestEmail, whyNotSent } from "../email/test-email";
 import { listDeliveries, retryDelivery } from "../events/process";
 import { appOrigin, isDemo, type AppEnv } from "../env";
@@ -121,7 +121,7 @@ export function coreRoutes(modules: readonly ServerModule[]) {
       // The person is on the team now, so an email that fails is part of the answer, not an error.
       const email = await ctx
         .sendEmail({ to: input.email, subject: `You have access to ${c.env.APP_NAME}`, template: "core.user_invited", ...content })
-        .catch((error: unknown): EmailResult => ({ status: "failed", id: "", error: error instanceof AppError ? `hourly limit: ${error.message}` : String(error) }));
+        .catch((error: unknown): EmailResult => (error instanceof AppError ? { status: "failed", id: "", error: `hourly limit: ${error.message}` } : emailFailure(error)));
       return c.json({ id, email: { status: email.status, reason: whyNotSent(c.env, email) } } satisfies InviteResult, 201);
     })
     .patch("/users/:id", async (c) => {

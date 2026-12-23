@@ -8,8 +8,13 @@ export interface ApiErrorBody {
     message: string;
     /** Field-level problems: path like "lines.0.quantity" → message. */
     issues?: Record<string, string>;
+    /** Only for an unexpected error: the code that finds it in the Worker log. It is in `message` too. */
+    id?: string;
   };
 }
+
+/** Comes before that code in the message. The dashboard finds the code by it. */
+export const ERROR_CODE_NOTE = "If it happens again, tell us this code:";
 
 export interface Page<T> {
   items: T[];

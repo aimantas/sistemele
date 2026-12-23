@@ -1,6 +1,7 @@
 import type { ModuleContext } from "@/modules/types.server";
 import { adminEmails } from "../auth/first-run";
 import { appOrigin } from "../env";
+import { logError } from "../lib/errors";
 import { renderEmail, type EmailContent } from "./layout";
 import type { EmailStatus, OutgoingEmail } from "./send";
 
@@ -15,7 +16,7 @@ export type StaffNotice = Omit<EmailContent, "footer"> & Pick<OutgoingEmail, "su
  * the response; a failure never reaches the customer.
  */
 export function notifyStaff(ctx: ModuleContext, notice: StaffNotice): void {
-  ctx.waitUntil(deliver(ctx, notice).catch((error: unknown) => console.error(`[email:${notice.template}] not sent:`, error)));
+  ctx.waitUntil(deliver(ctx, notice).catch((error: unknown) => logError(`[email:${notice.template}] not sent:`, error)));
 }
 
 async function deliver(ctx: ModuleContext, { subject, template, replyTo, related, ...content }: StaffNotice): Promise<void> {
@@ -27,7 +28,7 @@ async function deliver(ctx: ModuleContext, { subject, template, replyTo, related
       return (await ctx.sendEmail({ to, subject, template, replyTo, related, ...rendered })).status;
     } catch (error) {
       // The next person still gets theirs.
-      console.error(`[email:${template}] not sent:`, error);
+      logError(`[email:${template}] not sent:`, error);
       return "failed";
     }
   };

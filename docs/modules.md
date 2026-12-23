@@ -122,6 +122,27 @@ scaffold sets it up. The helpers are in `src/worker/lib/search.ts`.
 `dev` (developer panel notes: for each route, its files, MCP tools and starter
 prompts for a coding agent; required for every route).
 
+### Names
+
+The id decides where a module's API is and what its tools and metrics are
+called, so the names are checked when the Worker starts
+(`src/worker/lib/validate-modules.ts`). If one does not fit, the Worker refuses
+to start and says which module, which name and what to change.
+
+| Name | Rule |
+| --- | --- |
+| `id` | 2 to 31 lowercase letters and digits, starting with a letter. No two modules share one. Not a name of the core: `auth`, `public`, `core`, `mcp`, or the first part of a core API path, such as `settings`, `team` or `search`. |
+| Tools | Start with the id and `_`: `bookings_list_bookings`. No name twice. |
+| Metric keys | Start with the id and a dot: `bookings.total`. No key twice. |
+
+`npm run module:new` keeps to these rules.
+
+To rename a module that is already in use, first let its waiting event
+deliveries finish (Settings → Events), before you update a kit that did not
+check names yet. Afterwards create new API tokens in place of those limited to
+that module, and add its number cards to the dashboard again: tokens, deliveries
+and saved cards remember the old name.
+
 ## Switching modules off
 
 Remove the id from `modules` in `sistemele.config.ts`. Routes, navigation,

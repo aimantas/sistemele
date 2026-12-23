@@ -64,6 +64,27 @@ describe("docs markdown", () => {
     expect(doc.html).not.toContain("<script>");
   });
 
+  it("numbers repeated headings with the first free id", () => {
+    const ids = (source: string) => renderDocMarkdown(source).headings.map((heading) => heading.id);
+    expect(ids("## a\n## a-2\n## a\n## a-2\n## a")).toEqual(["a", "a-2", "a-3", "a-2-2", "a-4"]);
+    expect(ids("## a\n## a\n## a-2\n## a-3\n## a")).toEqual(["a", "a-2", "a-2-2", "a-3", "a-4"]);
+  });
+
+  it("numbers thousands of equal headings about as fast as different ones", { timeout: 120_000 }, () => {
+    // CPU time, so a busy machine does not count; the best of three runs.
+    const cpuMs = (source: string) =>
+      Math.min(
+        ...[1, 2, 3].map(() => {
+          const before = process.cpuUsage();
+          renderDocMarkdown(source);
+          const { user, system } = process.cpuUsage(before);
+          return (user + system) / 1_000;
+        }),
+      );
+    const different = cpuMs(Array.from({ length: 5_000 }, (_, index) => `## a${index}\n`).join(""));
+    expect(cpuMs("## a\n".repeat(5_000))).toBeLessThan(5 * different + 50);
+  });
+
   it("links docs to /docs and other repository files to GitHub", () => {
     expect(docHref("docs/extending.md", "../AGENTS.md")).toBe("/docs/agents");
     expect(docHref("docs/extending.md", "modules.md#contract")).toBe("/docs/modules#contract");
