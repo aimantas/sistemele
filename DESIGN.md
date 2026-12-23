@@ -260,6 +260,7 @@ edge is a 1px hairline.
 - **Sidebar nav**: 32px items (40px in the phone menu), muted text, active item on `sidebar-accent` with the icon in primary.
 - **Section tabs** (`ScrollTabs` in `src/app/components`): links in one row on a hairline, the open one with a 2px primary underline. Where they do not fit, the row scrolls, the open tab moves to the middle and the edge fades while more tabs wait there.
 - **Brand lockup** (`BrandLockup`): a square logo is a mark, 28–30px, with the business name beside it in Inter 650 at a gap of a third of the mark; a wide logo shows alone. Clear space is a quarter of the mark; smallest sizes are 16px (favicon) and 24px (interface).
+- **Site header** (public site): up to 640px wide, links that should fit one row of a 320px screen stay in view, at least 44px high; more go behind an outline Menu button that opens them as rows, on half the screen at most, with the current page in 600 on the accent fill. A long name takes two lines at most there. Focus rings in the header and on the skip link are `foreground`, not the brand ring, so they show with any brand colour.
 - **Edit this page** (public site, demo and local development only): a dashed brand-tinted card at the end of the page naming the admin screen and the repository files behind it.
 - **Empty states**: dashed hairline box, icon in a mist tile, one sentence on what to do, one action.
 

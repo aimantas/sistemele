@@ -85,7 +85,13 @@ code { font-family: var(--font-mono); font-size: 0.875em; }
 .small { font-size: 0.875rem; }
 .plain { list-style: none; padding: 0; margin: 0; }
 .skip { position: absolute; left: -9999px; }
-.skip:focus { left: 16px; top: 16px; background: var(--card); padding: 8px 12px; z-index: 10; border-radius: 8px; }
+.skip:focus { position: fixed; left: 16px; top: 8px; z-index: 30; display: flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--input); border-radius: calc(var(--radius) - 2px); background: var(--card); color: var(--foreground); font-size: 0.9375rem; font-weight: 500; text-decoration: none; box-shadow: var(--shadow-lg); }
+/* The skip link moves focus here. A margin of a whole screen goes to the top of the page, where main starts right under the header, whatever its height. */
+main { scroll-margin-top: 100vh; }
+main:focus-visible { outline: none; }
+/* The --ring colour is too faint here, and a light brand colour would be too. */
+.skip:focus-visible, .site-header :focus-visible { outline-color: var(--foreground); }
+.demo-bar a:focus-visible { outline-color: currentColor; }
 .no-print { }
 
 /* Header */
@@ -105,12 +111,31 @@ code { font-family: var(--font-mono); font-size: 0.875em; }
 .site-header nav a { display: block; padding: 6px 12px; border-radius: calc(var(--radius) - 2px); color: var(--muted-foreground); text-decoration: none; font-size: 0.875rem; font-weight: 500; transition: color 0.15s, background-color 0.15s; }
 .site-header nav a:hover { background: var(--accent); color: var(--foreground); }
 .site-header nav a[aria-current="page"] { color: var(--foreground); }
+.menu { display: none; }
 @media (max-width: 640px) {
-  .header-row { padding-block: 10px 4px; gap: 6px; }
-  .site-header nav { width: calc(100% + 12px); margin-left: -12px; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
-  .site-header nav::-webkit-scrollbar { display: none; }
-  .site-header ul { flex-wrap: nowrap; padding-right: 40px; }
-  .site-header nav a { white-space: nowrap; }
+  /* A long name takes two lines at most and a wide logo shrinks to the space it has. */
+  .brand, .brand-lockup, .brand-name { min-width: 0; }
+  .site-header .brand-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; }
+  .site-header .brand-logo { max-width: min(200px, 100%); object-fit: contain; object-position: left; }
+  /* A few links stay in view: beside the name, or on a row under it. */
+  .header-row { gap: 0 24px; padding-block: 8px 2px; }
+  .site-header nav { margin-inline: -12px; }
+  .site-header nav a { display: flex; align-items: center; min-height: 44px; }
+  /* More links: a Menu button opens the list as rows under the name. It takes half the screen at most and then scrolls. */
+  .has-menu { display: grid; grid-template: minmax(60px, auto) auto / minmax(0, 1fr) auto; gap: 0 12px; padding-block: 0; }
+  .has-menu .brand { justify-self: start; max-width: 100%; }
+  .has-menu nav { display: contents; }
+  .menu { display: block; }
+  .menu summary { min-height: 44px; padding: 0 14px; list-style: none; }
+  .menu summary::-webkit-details-marker { display: none; }
+  .menu[open] .menu-bars, .menu:not([open]) .menu-x, .menu:not([open]) + ul { display: none; }
+  .has-menu ul { grid-column: 1 / -1; display: block; margin-inline: -12px; padding-bottom: 8px; max-height: 50dvh; overflow-y: auto; }
+  .has-menu nav a { font-size: 1rem; overflow-wrap: anywhere; }
+  .has-menu nav a:focus-visible { outline-offset: -2px; }
+  .has-menu nav a[aria-current="page"] { background: var(--accent); font-weight: 600; }
+  /* The header stays at the top, so what gets focus or is linked to lands below the open menu: the list and the row above it (two lines at large text). Not while focus is in the header, or the page would scroll with every Tab through the menu. */
+  html:has(.menu[open]):not(:has(.site-header :focus)) { scroll-padding-top: calc(50dvh + max(61px, 2.75rem)); }
+  html:has(.menu[open]) :target { scroll-margin-top: 2rem; }
 }
 
 /* Buttons and chips (shadcn button: default and outline) */
@@ -428,8 +453,8 @@ code { font-family: var(--font-mono); font-size: 0.875em; }
 /* Rendered repository Markdown */
 .docs-prose { font-size: 0.9875rem; line-height: 1.7; }
 .docs-prose > :first-child { margin-top: 0; }
-.docs-prose h2 { font-size: 1.375rem; margin: 2.2em 0 0.6em; padding-top: 0.2em; scroll-margin-top: 84px; }
-.docs-prose h3 { font-size: 1.0625rem; margin: 1.8em 0 0.5em; scroll-margin-top: 84px; }
+.docs-prose h2 { font-size: 1.375rem; margin: 2.2em 0 0.6em; padding-top: 0.2em; scroll-margin-top: 6.5rem; }
+.docs-prose h3 { font-size: 1.0625rem; margin: 1.8em 0 0.5em; scroll-margin-top: 6.5rem; }
 .docs-prose h4 { font-size: 0.9375rem; margin: 1.5em 0 0.4em; }
 .docs-prose h2, .docs-prose h3, .docs-prose h4 { position: relative; }
 .docs-prose .anchor { position: absolute; left: -0.9em; width: 0.9em; color: var(--muted-foreground); text-decoration: none; opacity: 0; font-weight: 400; }
@@ -543,7 +568,7 @@ code { font-family: var(--font-mono); font-size: 0.875em; }
 
 @media print {
   :root { --background: #fff; --foreground: #111; --card: #fff; --border: #ddd; --muted-foreground: #555; --muted: #f4f4f5; color-scheme: light; }
-  .site-header, .site-footer, .actions, .no-print, .demo-bar, .edit-notice { display: none !important; }
+  .skip, .site-header, .site-footer, .actions, .no-print, .demo-bar, .edit-notice { display: none !important; }
   body { background: #fff; }
   .doc { border: 0; padding: 0; box-shadow: none; }
 }
