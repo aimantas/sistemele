@@ -1,5 +1,5 @@
 import { ArrowLeft, Ban, Banknote, Copy, Pencil, Printer, Send, Stamp, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { config } from "../../../../sistemele.config";
 import { fieldError } from "@/app/lib/api";
@@ -15,8 +15,13 @@ import { DocumentLogo } from "@/app/components/DocumentLogo";
 
 type DialogName = "issue" | "payment" | "void" | "delete" | null;
 
+/** An open dialog, what is typed in it and the customer link belong to one invoice, so another one starts a new page. */
 export default function InvoiceDetailPage() {
   const { id = "" } = useParams();
+  return <InvoicePage key={id} id={id} />;
+}
+
+function InvoicePage({ id }: { id: string }) {
   const navigate = useNavigate();
   const toast = useToast();
   const isAdmin = useCan("admin");
@@ -130,7 +135,7 @@ export default function InvoiceDetailPage() {
       </div>
 
       <IssueDialog invoice={data} open={dialog === "issue"} onClose={() => setDialog(null)} onIssued={afterSend} />
-      {canPay ? <PaymentDialog key={`${data.updatedAt}-${dialog}`} invoice={data} open={dialog === "payment"} onClose={() => setDialog(null)} /> : null}
+      {dialog === "payment" ? <PaymentDialog invoice={data} onClose={() => setDialog(null)} /> : null}
       <VoidDialog invoice={data} open={dialog === "void"} onClose={() => setDialog(null)} />
       <ConfirmDialog
         open={dialog === "delete"}
@@ -392,38 +397,52 @@ function IssueDialog({ invoice, open, onClose, onIssued }: { invoice: InvoiceDet
   );
 }
 
-function PaymentDialog({ invoice, open, onClose }: { invoice: InvoiceDetail; open: boolean; onClose: () => void }) {
+/** Mounted while open. Starts from the amount due; a change to the invoice meanwhile leaves the fields alone. */
+function PaymentDialog({ invoice, onClose }: { invoice: InvoiceDetail; onClose: () => void }) {
+  const format = useFormat();
   const toast = useToast();
   const record = useRecordPayment(invoice.id);
+  // `isPending` arrives with the next render, too late for a second click right after the first.
+  const saving = useRef(false);
   const [amountCents, setAmountCents] = useState<number | null>(invoice.amountDueCents);
   const [paidOn, setPaidOn] = useState(todayDate(config.timezone));
   const [method, setMethod] = useState<PaymentMethod>("bank_transfer");
   const [reference, setReference] = useState("");
+
+  const save = async () => {
+    if (saving.current) return;
+    saving.current = true;
+    const money = (cents: number) => format.money(cents, invoice.currency);
+    const amount = amountCents ?? 0;
+    try {
+      const updated = await record.mutateAsync({ amountCents: amount, paidOn, method, reference });
+      onClose();
+      toast(`Recorded ${money(amount)}. ${updated.status === "paid" ? `${updated.number} is paid in full.` : `${money(updated.amountDueCents)} is still due.`}`);
+    } catch {
+      // The form shows record.error.
+      saving.current = false;
+    }
+  };
+
   return (
     <Dialog
-      open={open}
-      onClose={onClose}
+      open
+      onClose={() => {
+        if (!saving.current) onClose();
+      }}
       title="Record payment"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={record.isPending} onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            variant="default"
-            loading={record.isPending}
-            onClick={() =>
-              record.mutate(
-                { amountCents: amountCents ?? 0, paidOn, method, reference },
-                { onSuccess: (updated) => (onClose(), toast(updated.status === "paid" ? `${updated.number} is paid in full.` : "Payment recorded.")) },
-              )
-            }
-          >
+          <Button variant="default" loading={record.isPending} onClick={save}>
             Record payment
           </Button>
         </>
       }
     >
+      {/* Not a form: Enter in the search over this dialog closes the search, lands on the field focused before and would submit it. */}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Amount" error={fieldError(record.error, "amountCents")}>
           {(props) => <MoneyInput {...props} value={amountCents} onValueChange={setAmountCents} />}
