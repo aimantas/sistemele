@@ -30,15 +30,17 @@ In other agents, ask for the same thing in words: `AGENTS.md` leads to the same 
 
 ### Continuous improvement
 
-The `improve` skill runs one cycle: it picks the most valuable open item (a
-broken check, work that never landed, then the [roadmap](roadmap.md)), builds
-it, proves it and opens one pull request. It never merges or deploys.
+The `improve` skill runs a round: it picks about six small open items (broken
+checks, work that never landed, then the [roadmap](roadmap.md)), has subagents
+build them in parallel, and opens one pull request with a commit per item. Every
+item and the project as a whole are measured before and after, and an item that is
+not measurably better is dropped. It never merges or deploys.
 
-- **One cycle:** `/improve` in Claude Code, `$improve` in Codex.
-- **On one topic:** `/improve invoices` or `$improve invoices`.
+- **One round:** `/improve` in Claude Code, `$improve` in Codex.
+- **A topic or another size:** `/improve invoices`, `/improve 10`.
 - **Again and again while the session is open:** `/loop 4h /improve` in Claude Code.
 
-It stops when three of its pull requests wait for review, so the queue stays
+A round stops when two of its pull requests wait for review, so the queue stays
 short enough to read. The text is in `.agents/skills/improve/SKILL.md`.
 
 ### Keeping the agent files short
