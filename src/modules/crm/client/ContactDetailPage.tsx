@@ -1,11 +1,11 @@
 import { ArrowLeft, Archive, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { fieldError } from "@/app/lib/api";
 import { useFormat } from "@/app/lib/format";
-import { Badge, Button, Card, CardHeader, ConfirmDialog, DetailList, Dialog, ErrorState, Field, FormError, Input, MoneyInput, PageHeader, Select, Spinner } from "@/app/ui";
-import { useArchiveContact, useContact, useCreateDeal, useStages } from "./api";
+import { Badge, Button, Card, CardHeader, ConfirmDialog, DetailList, ErrorState, PageHeader, Spinner } from "@/app/ui";
+import { useArchiveContact, useContact } from "./api";
 import { ContactFormDialog } from "./ContactForm";
+import { NewDealDialog } from "./DealForm";
 import { LeadStatusBadge, stageTone, Timeline } from "./parts";
 
 export default function ContactDetailPage() {
@@ -106,7 +106,7 @@ export default function ContactDetailPage() {
         </div>
       </div>
       <ContactFormDialog key={contact.updatedAt} open={editing} onClose={() => setEditing(false)} contact={contact} />
-      <NewDealDialog contactId={contact.id} open={addingDeal} onClose={() => setAddingDeal(false)} />
+      {addingDeal ? <NewDealDialog contactId={contact.id} onClose={() => setAddingDeal(false)} /> : null}
       <ConfirmDialog
         open={archiving}
         title={`Archive ${contact.name}?`}
@@ -117,51 +117,5 @@ export default function ContactDetailPage() {
         onClose={() => setArchiving(false)}
       />
     </div>
-  );
-}
-
-export function NewDealDialog({ contactId, open, onClose }: { contactId: string; open: boolean; onClose: () => void }) {
-  const create = useCreateDeal();
-  const stages = useStages();
-  const [title, setTitle] = useState("");
-  const [valueCents, setValueCents] = useState<number | null>(null);
-  const [stage, setStage] = useState("");
-  return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="New deal"
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="default" loading={create.isPending} onClick={() => create.mutate({ contactId, title, valueCents: valueCents ?? 0, stage: stage || undefined }, { onSuccess: () => (onClose(), setTitle(""), setValueCents(null)) })}>
-            Create deal
-          </Button>
-        </>
-      }
-    >
-      <div className="grid gap-4">
-        <Field label="Title" error={fieldError(create.error, "title")}>
-          {(props) => <Input {...props} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="40 m² steel mesh" />}
-        </Field>
-        <Field label="Expected value (net)" error={fieldError(create.error, "valueCents")}>
-          {(props) => <MoneyInput {...props} value={valueCents} onValueChange={setValueCents} />}
-        </Field>
-        <Field label="Stage">
-          {(props) => (
-            <Select {...props} value={stage || (stages.data?.find((s) => s.kind === "open")?.id ?? "")} onChange={(event) => setStage(event.target.value)}>
-              {(stages.data ?? []).map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <FormError error={create.error} />
-      </div>
-    </Dialog>
   );
 }

@@ -21,6 +21,7 @@ import type {
   StageInput,
   TeamMember,
 } from "../shared/schema";
+import { movedSince, placeDeal } from "./board";
 
 /** CRM data hooks. Query keys start with "crm" so one invalidate refreshes the module. */
 export const crmKeys = {
@@ -120,21 +121,50 @@ export function useUpdateDeal(id: string) {
   return useMutation({ mutationFn: (input: DealPatch) => api.patch<Deal>(`/api/crm/deals/${id}`, input), onSuccess: invalidate });
 }
 
+/** Moves and undos of deals run one after the other, so an undo sees the moves made before it. */
+const DEAL_MOVES = { id: "crm-deal-moves" };
+
+/** Shows a deal as the server returned it, without waiting for the list to load again. */
+function useShowDeal(listKey: object) {
+  const queryClient = useQueryClient();
+  return (deal: Deal) => void queryClient.setQueryData<Deal[]>(crmKeys.deals(listKey), (deals) => deals?.map((item) => (item.id === deal.id ? deal : item)));
+}
+
 /** Optimistic: the card stays where it was dropped while the request runs. `listKey` is the board's deals query params. */
 export function useMoveDeal(listKey: object = {}) {
   const queryClient = useQueryClient();
   const invalidate = useInvalidateCrm();
+  const showDeal = useShowDeal(listKey);
   return useMutation({
+    scope: DEAL_MOVES,
     mutationFn: ({ id, ...move }: DealMove & { id: string }) => api.post<Deal>(`/api/crm/deals/${id}/move`, move),
     onMutate: async ({ id, stage, position }) => {
       const key = crmKeys.deals(listKey);
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<Deal[]>(key);
-      queryClient.setQueryData<Deal[]>(key, (deals) => deals?.map((deal) => (deal.id === id ? { ...deal, stage, position } : deal)));
+      const target = queryClient.getQueryData<Stage[]>(crmKeys.stages)?.find((item) => item.id === stage);
+      if (target) queryClient.setQueryData<Deal[]>(key, (deals) => deals?.map((deal) => (deal.id === id ? placeDeal(deal, target, position) : deal)));
       return { previous, key };
     },
+    onSuccess: showDeal,
     onError: (_error, _input, context) => (context ? queryClient.setQueryData(context.key, context.previous) : undefined),
-    onSettled: invalidate,
+    // Not awaited: the move is done, and what says so need not wait for the lists to load again.
+    onSettled: () => void invalidate(),
+  });
+}
+
+/** Puts a deal `back` from where a move `left` it. Null, and nothing changed, when it has been moved again since. */
+export function useUndoMove(listKey: object = {}) {
+  const invalidate = useInvalidateCrm();
+  const showDeal = useShowDeal(listKey);
+  return useMutation({
+    scope: DEAL_MOVES,
+    mutationFn: async ({ left, back }: { left: Deal; back: DealMove }) => {
+      const now = await api.get<Deal>(`/api/crm/deals/${left.id}`);
+      return movedSince(left, now) ? null : api.post<Deal>(`/api/crm/deals/${left.id}/move`, back);
+    },
+    onSuccess: (deal) => (deal ? showDeal(deal) : undefined),
+    onSettled: () => void invalidate(),
   });
 }
 

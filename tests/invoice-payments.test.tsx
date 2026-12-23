@@ -75,6 +75,9 @@ class FakeNode {
   all(): FakeNode[] {
     return this.childNodes.flatMap((node) => [node, ...node.all()]);
   }
+  contains(node: unknown): boolean {
+    return node === this || this.all().includes(node as FakeNode);
+  }
   setAttribute() {}
   removeAttribute() {}
   addEventListener() {}

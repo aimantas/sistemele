@@ -443,10 +443,13 @@ export default function DesignSystemPage() {
                   <Skeleton className="h-8 w-full" />
                 </CardContent>
               </Card>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <Spinner label="Loading" />
                 <Button variant="outline" onClick={() => toast("Saved")}>
                   Show a toast
+                </Button>
+                <Button variant="outline" onClick={() => toast("Garden gate moved to Won", { action: { label: "Undo", onClick: () => toast("Garden gate is back in Proposal") } })}>
+                  Show a toast with Undo
                 </Button>
               </div>
             </div>

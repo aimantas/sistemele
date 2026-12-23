@@ -75,9 +75,12 @@ export const crmDev: DevPage[] = [
     title: "Pipeline",
     summary: "Deals on a drag-and-drop board of your own stages, with open and weighted value.",
     files: [
-      { path: "src/modules/crm/client/PipelinePage.tsx", note: "The board, deal dialog, lost reason" },
+      { path: "src/modules/crm/client/PipelinePage.tsx", note: "The board: dragging, Undo, lost reason" },
+      { path: "src/modules/crm/client/board.ts", note: "Where a dropped deal lands" },
+      { path: "src/modules/crm/client/DealForm.tsx", note: "New and edit deal dialogs" },
       { path: "src/modules/crm/server/service.ts", note: "Deal services and moves" },
       { path: "src/modules/crm/server/stages.ts", note: "Stages and win probability" },
+      { path: "tests/pipeline-board.test.tsx", note: "Board tests" },
     ],
     tools: ["crm_list_deals", "crm_create_deal", "crm_update_deal", "crm_move_deal"],
     prompts: [
