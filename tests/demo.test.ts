@@ -79,7 +79,7 @@ describe("indexing", () => {
     const t = await createTestApp({ env: { DEMO_MODE: "1", APP_ENV: "demo", ADMIN_EMAILS: "", ALLOW_INDEXING: "1" } });
     const robots = await (await t.request("/robots.txt")).text();
     expect(robots).toContain("Allow: /");
-    expect(robots).toContain("Disallow: /app");
+    expect(robots).toContain("Disallow: /app/\n");
     const home = await t.request("/");
     expect(home.headers.get("x-robots-tag")).toBeNull();
     expect(await home.text()).toContain('<meta name="robots" content="index, follow, max-image-preview:large"/>');
