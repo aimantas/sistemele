@@ -1,4 +1,4 @@
-import { Inbox, KanbanSquare, ListTodo, UserPlus, Users } from "lucide-react";
+import { Handshake, Inbox, KanbanSquare, ListTodo, UserPlus, Users } from "lucide-react";
 import { lazy } from "react";
 import type { ClientModule } from "@/modules/types.client";
 import { crmDev } from "./dev";
@@ -34,6 +34,7 @@ export const crmClient: ClientModule = {
   quickActions: [
     { label: "New lead", to: "/app/crm/leads?new=1", icon: Inbox },
     { label: "New contact", to: "/app/crm/contacts?new=1", icon: UserPlus },
+    { label: "New deal", to: "/app/crm/pipeline?new=1", icon: Handshake },
   ],
   setupSteps: [{ id: "crm.first-lead", title: "Get your first lead", text: "The contact page on your website collects them. You can also add one yourself.", href: "/app/crm/leads" }],
   dev: crmDev,

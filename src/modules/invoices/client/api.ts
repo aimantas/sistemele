@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Page } from "@/shared/api";
 import type { BusinessProfile } from "@/shared/business";
-import { api, queryString } from "@/app/lib/api";
+import { api, ApiError, queryString } from "@/app/lib/api";
 import type { Invoice, InvoiceActionResult, InvoiceDetail, InvoiceFilter, InvoiceInput, IssueInput, PaymentInput } from "../shared/schema";
 
 /** Invoice data hooks. Query keys start with "invoices" so one invalidate refreshes the module. */
@@ -32,16 +32,16 @@ export function useBusiness() {
   return useQuery({ queryKey: ["settings", "business"], queryFn: () => api.get<{ business: BusinessProfile }>("/api/settings/business"), staleTime: 60_000 });
 }
 
-/** Refresh lists, numbers and the CRM timeline (issue and payment events write to it). */
+/**
+ * Refresh lists, numbers and the CRM timeline (issue and payment events write to it).
+ * Mutations do not wait for this: the page would show the new invoice first, and a
+ * dialog or form that it replaces never gets to run its own onSuccess.
+ */
 function useRefresh() {
   const queryClient = useQueryClient();
-  return (invoice?: InvoiceDetail) => {
-    if (invoice) queryClient.setQueryData(invoiceKeys.detail(invoice.id), invoice);
-    return Promise.all([
-      queryClient.invalidateQueries({ queryKey: invoiceKeys.all }),
-      queryClient.invalidateQueries({ queryKey: ["metrics"] }),
-      queryClient.invalidateQueries({ queryKey: ["crm"] }),
-    ]);
+  return (invoice: InvoiceDetail) => {
+    queryClient.setQueryData(invoiceKeys.detail(invoice.id), invoice);
+    for (const queryKey of [invoiceKeys.all, ["metrics"], ["crm"]]) void queryClient.invalidateQueries({ queryKey });
   };
 }
 
@@ -75,8 +75,21 @@ export function useSendInvoice(id: string) {
 }
 
 export function useRecordPayment(id: string) {
+  const queryClient = useQueryClient();
   const refresh = useRefresh();
-  return useMutation({ mutationFn: (input: PaymentInput) => api.post<InvoiceDetail>(`/api/invoices/${id}/payments`, input), onSuccess: (invoice) => refresh(invoice) });
+  return useMutation({
+    mutationFn: (input: PaymentInput) =>
+      api.post<InvoiceDetail>(`/api/invoices/${id}/payments`, input).catch((error: unknown) => {
+        if (error instanceof ApiError) throw error;
+        // The API cannot recognise a retry, so "try again" could book it twice.
+        throw new Error("No answer from the server, so the payment may already be saved. Check the payments on this invoice before you record it again.", { cause: error });
+      }),
+    // Offline, fail now. The default is to wait and send the payment once the connection is back.
+    networkMode: "always",
+    onSuccess: (invoice) => refresh(invoice),
+    // Shows the payment if it was saved after all, or the one that came in between.
+    onError: () => void queryClient.invalidateQueries({ queryKey: invoiceKeys.all }),
+  });
 }
 
 export function useDeletePayment(id: string) {

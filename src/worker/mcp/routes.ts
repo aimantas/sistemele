@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { describeScope } from "@/shared/token-scope";
+import { explainToolIssue } from "@/shared/zod-messages";
 import type { ModuleContext, ServerModule, ToolDefinition } from "@/modules/types.server";
 import { TOKEN_CHALLENGE } from "../auth/sessions";
 import { toolRefusal } from "../auth/token-scope";
@@ -51,7 +52,7 @@ async function callTool({ tool, module }: OwnedTool, args: Record<string, unknow
     const refusal = toolRefusal(ctx.user, tool, module);
     if (refusal) throw forbidden(refusal);
     refuseUnknownArguments(tool, args);
-    const result = await tool.run(tool.input.parse(args), ctx);
+    const result = await tool.run(tool.input.parse(args, { error: explainToolIssue }), ctx);
     const structuredContent = isObject(result) ? result : { result };
     return { content: [{ type: "text", text: JSON.stringify(structuredContent) }], structuredContent };
   } catch (error) {

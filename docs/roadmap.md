@@ -6,8 +6,8 @@ Pick an open item, give its line to a coding agent together with `AGENTS.md`, an
 
 | Group | Items | Done |
 | --- | --- | --- |
-| Must | 53 | 22 |
-| Should | 135 | 10 |
+| Must | 53 | 26 |
+| Should | 135 | 13 |
 | Could | 59 | 0 |
 | Won't | 18 | – |
 
@@ -30,7 +30,7 @@ Without these the kit gives wrong results, loses work or is unsafe to hand to an
 - [x] **Agents and scripts can use the public API.** The cross-site check protects cookies only, so `POST /api/public/crm/inquiries` works from curl. [#15](https://github.com/aimantas/sistemele/pull/15)
 - [x] **Exact line totals.** Fractional quantities are calculated with exact decimals; half a cent rounds up. [#22](https://github.com/aimantas/sistemele/pull/22)
 - [x] **Module ids, tool names and metric names are checked at startup**, so a module cannot open its API to the public or hide another's tool. [#32](https://github.com/aimantas/sistemele/pull/32)
-- [ ] **API errors are always JSON, in plain words.**
+- [x] **API errors are always JSON, in plain words.** [#33](https://github.com/aimantas/sistemele/pull/33)
 - [ ] **Export and erase a person's data**, with invoices kept and said so.
 - [ ] **A change, its audit entry and its events are stored together or not at all.**
 - [x] **Errors you can trace**: an unexpected error in the API, a public page or an MCP tool is logged with a code that the answer gives too, without email addresses. [#32](https://github.com/aimantas/sistemele/pull/32)
@@ -73,14 +73,14 @@ Without these the kit gives wrong results, loses work or is unsafe to hand to an
 - [ ] **Missing seller or buyer details are caught before issuing**, and no invoice ever goes out in the demo seller's name.
 - [ ] **Void, correct and delete drafts over MCP.**
 - [ ] **Export for the accountant** with VAT per rate.
-- [ ] **A payment is recorded once**: the dialog closes and says what was saved, instead of offering the rest as the next payment.
+- [x] **A payment is recorded once**: the dialog closes and says what was saved, instead of offering the rest as the next payment. [#33](https://github.com/aimantas/sistemele/pull/33)
 
 ### Catalog and stock
 
 - [ ] **Members cannot change what the website shows** without an admin.
 - [ ] **Stock follows every issued invoice**, however many lines it has.
-- [ ] **Long names and long searches work**; today a 59-letter title or a search of 25 letters such as ž fails.
-- [ ] **Search ignores accents**: 'savarza' finds 'Sąvarža', in every module.
+- [x] **Long names and long searches work**, such as a 59-letter title or a search of 25 letters ž. [#33](https://github.com/aimantas/sistemele/pull/33)
+- [x] **Search ignores accents**: 'savarza' finds 'Sąvarža', in every module. [#33](https://github.com/aimantas/sistemele/pull/33)
 
 ### Website and content
 
@@ -153,7 +153,7 @@ What a small business or a team building its own tools will miss in the first we
 - [x] **Aligned forms.** Hints and errors no longer push neighbouring fields out of line. [#14](https://github.com/aimantas/sistemele/pull/14)
 - [x] **Phone menu and sidebar** with pinned account controls, real focus handling and full-size rows. [#16](https://github.com/aimantas/sistemele/pull/16)
 - [x] **Settings that work on a phone.** [#21](https://github.com/aimantas/sistemele/pull/21)
-- [ ] **A title per browser tab.**
+- [x] **A title per browser tab.** [#33](https://github.com/aimantas/sistemele/pull/33)
 - [ ] **Links survive sign-in**: you land on the page you asked for.
 - [ ] **Enter submits dialogs, failed actions say so, role changes ask first.**
 - [ ] **Command palette as a launcher** for pages, settings, commands and records, with keyboard shortcuts and a help sheet.
@@ -169,10 +169,10 @@ What a small business or a team building its own tools will miss in the first we
 
 ### CRM
 
-- [ ] **The board works on phones**: swipe scrolls, press and hold drags, Undo after a move, New deal.
+- [x] **The board works on phones**: swipe scrolls, press and hold drags, Undo after a move, New deal. [#33](https://github.com/aimantas/sistemele/pull/33)
 - [ ] **Forms do not overwrite newer changes** made by a colleague or an agent.
 - [ ] **A page for each deal** with its timeline, tasks, quotes and invoices.
-- [ ] **Search finds deals, phone numbers and notes.**
+- [ ] **Search finds notes.** Deals and phone numbers are found since [#33](https://github.com/aimantas/sistemele/pull/33).
 - [ ] **Restore archived contacts.**
 - [ ] **Move someone's records to a colleague** when they leave.
 - [ ] **Today means today where the business is**, not in UTC.
@@ -221,7 +221,7 @@ What a small business or a team building its own tools will miss in the first we
 
 ### Catalog and stock
 
-- [ ] **Names and words instead of ids and codes** in the stock ledger; a warning below zero.
+- [x] **Names and words instead of ids and codes** in the stock ledger; a warning below zero. [#33](https://github.com/aimantas/sistemele/pull/33)
 - [ ] **Voids put back exactly what was taken**; services never have stock.
 - [ ] **Low-stock emails**, once per product.
 - [ ] **A unit that does not match is never taken from stock silently.**

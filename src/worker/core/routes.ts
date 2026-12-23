@@ -7,6 +7,7 @@ import { brandingSchema } from "@/shared/branding";
 import { businessProfileSchema } from "@/shared/business";
 import type { InviteResult } from "@/shared/email";
 import { newId } from "@/shared/ids";
+import { SEARCH_MAX } from "@/shared/search";
 import { describeScope } from "@/shared/token-scope";
 import type { ServerModule } from "@/modules/types.server";
 import { requireAccountManager, requireEveryModule } from "../auth/token-scope";
@@ -302,7 +303,7 @@ export function coreRoutes(modules: readonly ServerModule[]) {
     .get("/search", async (c) => {
       const ctx = getContext(c);
       ctx.requireRole("member");
-      const term = (c.req.query("q") ?? "").trim().slice(0, 100);
+      const term = (c.req.query("q") ?? "").trim().slice(0, SEARCH_MAX);
       if (term.length < 2) return c.json({ items: [], failed: [] } satisfies SearchResponse);
       return c.json(await searchModules(ctx, modules, term));
     })

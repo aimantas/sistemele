@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { searchQuerySchema } from "@/shared/search";
 import { defineTool } from "@/modules/types.server";
 import { ENTRY_STATES, ENTRY_TYPES, entryInputSchema, entryPatchSchema, publishInputSchema } from "../shared/schema";
 import * as content from "./service";
@@ -17,7 +18,7 @@ export const contentTools = [
     input: z.object({
       type: z.enum(ENTRY_TYPES).optional(),
       state: z.enum(ENTRY_STATES).optional(),
-      query: z.string().max(100).optional(),
+      query: searchQuerySchema.optional(),
       limit: z.number().int().min(1).max(100).default(25),
       offset: z.number().int().min(0).default(0),
     }),

@@ -1,5 +1,7 @@
-import { createBrowserRouter, Link } from "react-router";
+import { createBrowserRouter, Link, Outlet, useLocation, useMatches, type RouteObject } from "react-router";
 import { clientModules } from "@/modules/client";
+import { buildDevEntries, findDevEntry } from "./dev/match";
+import { useBusinessName, useTabTitle } from "./lib/page-title";
 import { AppShell } from "./shell/AppShell";
 import { BrandSettingsPage } from "./pages/BrandSettingsPage";
 import { LoginPage, VerifyPage } from "./pages/LoginPage";
@@ -18,33 +20,49 @@ function NotFound() {
   );
 }
 
+/** The names in each module's client/dev.ts, for a screen that has no header yet. Every route has one (tests/dev-panel.test.ts). */
+const moduleScreens = buildDevEntries([], clientModules);
+
+/** Around every screen: names the browser tab. The screen's PageHeader gives the name, unless its route has a fixed one in `handle.title`. */
+function Screens() {
+  const { pathname } = useLocation();
+  const titles = useMatches().map((match) => (match.handle as { title?: string } | undefined)?.title);
+  useTabTitle("route", titles.filter(Boolean).reverse().join(" · "));
+  useTabTitle("screen", findDevEntry(moduleScreens, pathname).page.title);
+  useTabTitle("business", useBusinessName());
+  return <Outlet />;
+}
+
 /** Dashboard routes. Modules add theirs through `routes` in their client module. */
-export const router = createBrowserRouter([
-  { path: "/app/login", element: <LoginPage /> },
-  { path: "/app/login/verify", element: <VerifyPage /> },
+const routes: RouteObject[] = [
+  { path: "/app/login", handle: { title: "Sign in" }, element: <LoginPage /> },
+  { path: "/app/login/verify", handle: { title: "Sign-in link" }, element: <VerifyPage /> },
   // Public: the live design system reference (no sign-in; served noindex like all of /app).
   { path: "/app/design", lazy: () => import("./pages/DesignSystemPage").then((m) => ({ Component: m.default })) },
   {
     path: "/app",
     element: <AppShell />,
     children: [
-      { index: true, lazy: () => import("./dashboard/DashboardPage").then((m) => ({ Component: m.default })) },
+      { index: true, handle: { title: "Dashboard" }, lazy: () => import("./dashboard/DashboardPage").then((m) => ({ Component: m.default })) },
       {
         path: "settings",
+        handle: { title: "Settings" },
         element: <SettingsLayout />,
         children: [
-          { index: true, element: <BusinessSettingsPage /> },
-          { path: "brand", element: <BrandSettingsPage /> },
-          { path: "team", element: <TeamSettingsPage /> },
-          { path: "api", element: <ApiSettingsPage /> },
-          { path: "email", element: <EmailSettingsPage /> },
-          { path: "events", element: <EventsSettingsPage /> },
-          { path: "audit", element: <AuditSettingsPage /> },
-          { path: "modules", element: <ModulesSettingsPage /> },
+          { index: true, handle: { title: "Company" }, element: <BusinessSettingsPage /> },
+          { path: "brand", handle: { title: "Brand" }, element: <BrandSettingsPage /> },
+          { path: "team", handle: { title: "Team" }, element: <TeamSettingsPage /> },
+          { path: "api", handle: { title: "API & agents" }, element: <ApiSettingsPage /> },
+          { path: "email", handle: { title: "Email" }, element: <EmailSettingsPage /> },
+          { path: "events", handle: { title: "Events" }, element: <EventsSettingsPage /> },
+          { path: "audit", handle: { title: "Audit log" }, element: <AuditSettingsPage /> },
+          { path: "modules", handle: { title: "Modules" }, element: <ModulesSettingsPage /> },
         ],
       },
       ...clientModules.flatMap((module) => module.routes),
-      { path: "*", element: <NotFound /> },
+      { path: "*", handle: { title: "Page not found" }, element: <NotFound /> },
     ],
   },
-]);
+];
+
+export const router = createBrowserRouter([{ element: <Screens />, children: routes }]);

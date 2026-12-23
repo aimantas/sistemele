@@ -33,10 +33,11 @@ export interface TestApp {
 
 export const ORIGIN = "http://localhost";
 
-export function migrationStatements(): string[] {
+/** Statements of every migration, or of the files `keep` picks (to test one against older data). */
+export function migrationStatements(keep: (file: string) => boolean = () => true): string[] {
   const dir = join(process.cwd(), "migrations");
   return readdirSync(dir)
-    .filter((file) => file.endsWith(".sql"))
+    .filter((file) => file.endsWith(".sql") && keep(file))
     .sort()
     .flatMap((file) =>
       readFileSync(join(dir, file), "utf8")

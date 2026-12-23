@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { searchQuerySchema } from "@/shared/search";
 import { SLUG_PATTERN } from "@/shared/slug";
 
 /**
@@ -99,7 +100,7 @@ export const entryListQuerySchema = z.object({
   type: z.enum(ENTRY_TYPES).optional(),
   /** Omit for everything except archived entries. */
   state: z.enum(ENTRY_STATES).optional(),
-  q: z.string().max(100).optional(),
+  q: searchQuerySchema.optional(),
   limit: z.coerce.number().int().optional(),
   offset: z.coerce.number().int().optional(),
 });

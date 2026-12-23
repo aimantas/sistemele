@@ -1,20 +1,7 @@
 import { useEffect, useRef } from "react";
 import { NavLink, useLocation } from "react-router";
 import { cn } from "@/lib/utils";
-
-const FADE_PX = 40;
-
-/** How far each edge fades: as much as is scrolled out of sight there, so an edge with nothing behind it stays sharp. */
-export function edgeFades({ scrollLeft, clientWidth, scrollWidth }: { scrollLeft: number; clientWidth: number; scrollWidth: number }) {
-  const fade = (hidden: number) => Math.min(FADE_PX, Math.max(0, hidden));
-  return { start: fade(scrollLeft), end: fade(scrollWidth - clientWidth - scrollLeft) };
-}
-
-function fadeEdges(strip: HTMLElement) {
-  const { start, end } = edgeFades(strip);
-  strip.style.setProperty("--fade-start", `${start}px`);
-  strip.style.setProperty("--fade-end", `${end}px`);
-}
+import { edgeFadeClass, fadeEdges } from "./ScrollRow";
 
 /** Scrolls the row only: scrollIntoView could move the page as well. offsetLeft counts from the strip because it is `relative`. */
 function centerTab(strip: HTMLElement, tab: HTMLElement, behavior?: ScrollBehavior) {
@@ -54,7 +41,7 @@ export function ScrollTabs({ label, tabs }: { label: string; tabs: Array<{ to: s
           // Browsers leave a half-hidden tab where it is. Only for the keyboard: the row must not move away under a mouse press.
           if (event.target.matches(":focus-visible")) centerTab(event.currentTarget, event.target);
         }}
-        className="relative -mx-1 -mt-1 -mb-[5px] scrollbar-none overflow-x-auto [mask-image:linear-gradient(to_right,transparent,black_var(--fade-start),black_calc(100%-var(--fade-end)),transparent)] motion-safe:scroll-smooth"
+        className={cn("relative -mx-1 -mt-1 -mb-[5px] scrollbar-none overflow-x-auto motion-safe:scroll-smooth", edgeFadeClass)}
       >
         <div className="flex w-max gap-1 p-1">
           {tabs.map((tab) => (

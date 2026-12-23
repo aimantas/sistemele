@@ -270,6 +270,18 @@ function seedValue(field, index) {
   return field.type === "choice" ? `'${field.options[(index - 1) % field.options.length].id}'` : values[field.type];
 }
 
+/** What a record is found by, the title first: its text, email and phone fields. */
+const searchedFields = ({ fields, title }) => [title, ...fields.filter((field) => field !== title && SEARCHED.includes(field.type))];
+
+/** The two lines of a table in seed/99_search_text.sql, the SQL twin of the service's searchable(). */
+export function searchSeed(plan) {
+  const parts = searchedFields(plan).flatMap(({ column: name, type }) => (type === "phone" ? [name, [" ", "+", "-", "(", ")", ".", "/"].reduce((text, mark) => `replace(${text}, '${mark}', '')`, name)] : [name]));
+  return {
+    collect: `INSERT INTO search_fill SELECT '${plan.table}', id, lower(${parts.join(" || char(10) || ")}) FROM ${plan.table} WHERE search_text = '';`,
+    store: `UPDATE ${plan.table} SET search_text = f.text FROM search_fill f WHERE f.source = '${plan.table}' AND f.id = ${plan.table}.id;`,
+  };
+}
+
 export function moduleFiles(plan, { migration, seed }) {
   const { id, name, one, many, record, entity, type, variable, plural, table, prefix, fields, title, status, contacts, teammates } = plan;
   const base = `src/modules/${id}`;
@@ -279,7 +291,8 @@ export function moduleFiles(plan, { migration, seed }) {
   const has = (...types) => fields.some((field) => types.includes(field.type));
   const numbers = has(...NUMBERS);
   const listed = fields.filter((field) => field !== title && field !== status && !NOT_LISTED.includes(field.type)).slice(0, 4);
-  const searched = fields.filter((field) => SEARCHED.includes(field.type));
+  const searched = searchedFields(plan);
+  const phones = searched.some((field) => field.type === "phone");
   const filters = [...choices, ...contacts];
   const required = fields.filter((field) => !field.optional && !["boolean", "choice"].includes(field.type));
 
@@ -294,6 +307,8 @@ export function moduleFiles(plan, { migration, seed }) {
 CREATE TABLE ${table} (
   id TEXT PRIMARY KEY,
 ${fields.map((field) => `  ${column(field)},`).join("\n")}
+  -- What it is found by. The service writes it, seed/99_search_text.sql for the demo data.
+  search_text TEXT NOT NULL DEFAULT '',
   created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -307,6 +322,7 @@ ${[1, 2, 3].map((index) => ` ('${prefix}_demo_${index}', ${fields.map((field) =>
 `;
 
   files[`${base}/shared/schema.ts`] = `import { z } from "zod";
+import { searchQuerySchema } from "@/shared/search";
 import { patchSchema } from "@/shared/zod";
 
 /** ${name}: shapes shared by the API, the MCP tools and the forms. */
@@ -332,7 +348,7 @@ export type ${type}Patch = z.input<typeof ${variable}PatchSchema>;
 
 export const ${variable}QuerySchema = z.object({
   /** Words to look for in ${searched.map(sentence).join(", ")}. */
-  q: z.string().trim().max(100).optional(),
+  q: searchQuerySchema.optional(),
 ${lines(filters.map((field) => `  ${field.name}: ${field.type === "choice" ? `z.enum(${optionIds(field, plan)})` : "z.string().max(80)"}.optional(),`))}${filters.length ? "\n" : ""}  limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });
@@ -365,13 +381,15 @@ ${fields.map((field) => lines([`  ${field.name}: ${tsType(field, plan)};`, field
   ];
   const rowType = booleans.length ? "Row" : type;
   const fromRow = (expression) => (booleans.length ? `to${type}(${expression})` : expression);
-  const searchColumns = [...searched.map((field) => `r.${field.column}`), ...contacts.map((field) => `${field.alias}.name`)];
+  const searchedSql = ["r.search_text", ...contacts.map((field) => `\${titleIn("${field.alias}.search_text")}`)].join(" || char(10) || ");
+  const searchHelpers = [phones && "phoneDigits", "searchEdit", "searchText", "textSearch", contacts.length && "titleIn"].filter(Boolean).join(", ");
 
   files[`${base}/server/service.ts`] = `import type { Page } from "@/shared/api";
 import { newId } from "@/shared/ids";
 import type { ModuleContext } from "@/modules/types.server";
-import { likePattern, placeholders, type SqlValue } from "@/worker/lib/db";
+import { placeholders, type SqlValue } from "@/worker/lib/db";
 import { ${contacts.length ? "AppError, " : ""}notFound } from "@/worker/lib/errors";
+import { ${searchHelpers} } from "@/worker/lib/search";
 ${teammates.length ? 'import { assertTeamMember } from "@/worker/lib/team";\n' : ""}import { ${variable}InputSchema, ${variable}PatchSchema, ${variable}QuerySchema, type ${type}, type ${type}Input, type ${type}Patch, type ${type}Query } from "../shared/schema";
 
 /** Business logic of ${name}. Routes, MCP tools, event handlers and tests all call these functions. */
@@ -393,18 +411,19 @@ const to${type} = (row: Row): ${type} => ({ ...row, ${booleans.map((field) => `$
 `
     : ""
 }
+/** What one of them is found by, the title first. A new text field that people search goes in both lines. */
+const SEARCHED_FIELDS = [${searched.map((field) => q(field.name)).join(", ")}] as const;
+const searchable = (values: Pick<${type}, (typeof SEARCHED_FIELDS)[number]>) => searchText(${searched.flatMap((field) => [`values.${field.name}`, ...(field.type === "phone" ? [`phoneDigits(values.${field.name})`] : [])]).join(", ")});
+const SEARCHED = ${contacts.length ? `\`${searchedSql}\`` : q(searchedSql)};
+
 const stored = (value: unknown): SqlValue => (typeof value === "boolean" ? Number(value) : ((value ?? null) as SqlValue));
 
 export async function list${plural}(ctx: ModuleContext, raw: ${type}Query = {}): Promise<Page<${type}>> {
   ctx.requireRole("member");
   const query = ${variable}QuerySchema.parse(raw);
-  const where: string[] = [];
-  const params: SqlValue[] = [];
-  if (query.q) {
-    const columns = [${searchColumns.map(q).join(", ")}];
-    where.push(\`(\${columns.map((column) => \`\${column} LIKE ? ESCAPE '\\\\'\`).join(" OR ")})\`);
-    params.push(...columns.map(() => likePattern(query.q!)));
-  }
+  const search = textSearch(query.q, SEARCHED${phones ? ", { phones: true }" : ""});
+  const where: string[] = [search.where];
+  const params: SqlValue[] = [...search.params];
 ${lines(
   filters.map(
     (field) => `  if (query.${field.name}) {
@@ -412,9 +431,9 @@ ${lines(
     params.push(query.${field.name});
   }`,
   ),
-)}${filters.length ? "\n" : ""}  const whereSql = where.length ? \`WHERE \${where.join(" AND ")}\` : "";
+)}${filters.length ? "\n" : ""}  const whereSql = \`WHERE \${where.join(" AND ")}\`;
   const [rows, total] = await Promise.all([
-    ctx.db.all<${rowType}>(\`SELECT \${COLUMNS} FROM \${FROM} \${whereSql} ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?\`, [...params, query.limit, query.offset]),
+    ctx.db.all<${rowType}>(\`SELECT \${COLUMNS} FROM \${FROM} \${whereSql} ORDER BY \${search.orderBy("r.created_at DESC, r.id DESC")} LIMIT ? OFFSET ?\`, [...params, ...search.orderParams, query.limit, query.offset]),
     ctx.db.value<number>(\`SELECT COUNT(*) FROM \${FROM} \${whereSql}\`, params),
   ]);
   return { items: ${booleans.length ? `rows.map(to${type})` : "rows"}, total: total ?? 0 };
@@ -454,9 +473,10 @@ export async function create${type}(ctx: ModuleContext, raw: ${type}Input): Prom
   const user = ctx.requireRole("member");
   const input = ${variable}InputSchema.parse(raw);
 ${linked.length ? "  await checkLinks(ctx, input);\n" : ""}  const id = newId("${prefix}");
-  await ctx.db.run(\`INSERT INTO ${table} (id, created_by, \${FIELDS.map((field) => FIELD_COLUMNS[field]).join(", ")}) VALUES (\${placeholders(FIELDS.length + 2)})\`, [
+  await ctx.db.run(\`INSERT INTO ${table} (id, created_by, search_text, \${FIELDS.map((field) => FIELD_COLUMNS[field]).join(", ")}) VALUES (\${placeholders(FIELDS.length + 3)})\`, [
     id,
     user.id,
+    searchable(input),
     ...FIELDS.map((field) => stored(input[field])),
   ]);
   await ctx.audit({ action: "${entity}.created", entityType: "${entity}", entityId: id, summary: \`Created ${one} \${input.${title.name}}\` });
@@ -469,11 +489,16 @@ export async function update${type}(ctx: ModuleContext, id: string, raw: ${type}
   const before = await get${type}(ctx, id);
   const changed = FIELDS.filter((field) => patch[field] !== undefined && patch[field] !== before[field]);
   if (!changed.length) return before;
-${linked.length ? "  await checkLinks(ctx, patch, before);\n" : ""}  const { meta } = await ctx.db.run(\`UPDATE ${table} SET \${changed.map((field) => \`\${FIELD_COLUMNS[field]} = ?\`).join(", ")}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?\`, [
+${linked.length ? "  await checkLinks(ctx, patch, before);\n" : ""}  const edit: ${type}Patch = Object.fromEntries(changed.map((field) => [field, patch[field]]));
+  const search = searchEdit(before, edit, SEARCHED_FIELDS, FIELD_COLUMNS, searchable);
+  const { meta } = await ctx.db.run(\`UPDATE ${table} SET \${changed.map((field) => \`\${FIELD_COLUMNS[field]} = ?\`).join(", ")}\${search.set}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?\${search.where}\`, [
     ...changed.map((field) => stored(patch[field])),
+    ...search.setParams,
     id,
+    ...search.whereParams,
   ]);
-  if (!meta.changes) throw notFound(${q(record)});
+  // Someone else's edit came first: repeat this one on what they left.
+  if (!meta.changes) return update${type}(ctx, id, edit);
   await ctx.audit({ action: "${entity}.updated", entityType: "${entity}", entityId: id, summary: \`Updated ${one} \${before.${title.name}}: \${changed.join(", ")}\` });
   return get${type}(ctx, id);
 }
@@ -741,6 +766,7 @@ const label = (options: ReadonlyArray<{ id: string; label: string }>, id: string
   files[`${base}/client/${type}ListPage.tsx`] = `import { Boxes, Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { SEARCH_MAX } from "@/shared/search";
 ${needsFormat ? 'import { useFormat } from "@/app/lib/format";\n' : ""}import { ${kitList.join(", ")} } from "@/app/ui";
 ${listedChoices.length ? `import { ${listedChoices.map((field) => constant(field, plan)).join(", ")} } from "../shared/schema";\n` : ""}import { use${type}List } from "./api";
 import { New${type}Dialog } from "./${type}Form";
@@ -793,7 +819,7 @@ ${status ? `  const filter = ${constant(status, plan)}.find((option) => option.i
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label=${q(`Search ${many}`)} placeholder=${q(`Search ${many}`)} className="pl-9" value={term} onChange={(event) => setTerm(event.target.value)} />
+          <Input aria-label=${q(`Search ${many}`)} placeholder=${q(`Search ${many}`)} className="pl-9" maxLength={SEARCH_MAX} value={term} onChange={(event) => setTerm(event.target.value)} />
         </div>
 ${
   status
@@ -1104,6 +1130,14 @@ describe("${id}", () => {
     expect((await list(\`?q=\${encodeURIComponent(${variable}.${title.name})}\`)).items).toContainEqual(${variable});
     expect((await list("?q=nothing-like-this")).total).toBe(0);
 ${status ? `    expect((await list(\`?${status.name}=\${${variable}.${status.name}}\`)).items).toContainEqual(${variable});\n${status.options.length > 1 ? `    expect((await list("?${status.name}=${status.options[0].id}")).items).not.toContainEqual(${variable});\n` : ""}` : ""}  });
+
+  it("finds words without accents, in any order, also after a change", async () => {
+    const { id } = await create({ ...full(), ${title.name}: "Žalias ąžuolas" });
+    expect((await list("?q=azuolas%20zalias")).items.map((${variable}) => ${variable}.id)).toEqual([id]);
+    await t.request(\`/api/${id}/\${id}\`, { method: "PATCH", cookie: owner, json: { ${title.name}: "Šviesus klevas" } });
+    expect((await list("?q=sviesus")).items.map((${variable}) => ${variable}.id)).toEqual([id]);
+    expect((await list("?q=azuolas")).total).toBe(0);
+  });
 
   it("needs only ${list(required.map(sentence))}", async () => {
     expect(await create({ ${few} })).toMatchObject({ ${defaults} });

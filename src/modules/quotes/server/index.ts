@@ -1,9 +1,9 @@
 import type { SearchResult } from "@/shared/api";
 import type { ServerModule } from "@/modules/types.server";
-import { likePattern } from "@/worker/lib/db";
+import { textSearch } from "@/worker/lib/search";
 import { effectiveQuoteStatus, type Quote } from "../shared/schema";
 import { quotesApi, quotesPublicApi } from "./routes";
-import { acceptanceRate, describeQuote, openQuotes, today } from "./service";
+import { acceptanceRate, describeQuote, openQuotes, QUOTE_SEARCH, today } from "./service";
 import { quotesSite } from "./site";
 import { quotesTools } from "./tools";
 
@@ -45,12 +45,12 @@ export const quotesModule: ServerModule = {
   ],
 
   async search(term, ctx) {
-    const pattern = likePattern(term);
+    const search = textSearch(term, QUOTE_SEARCH);
     const rows = await ctx.db.all<Pick<Quote, "id" | "number" | "status" | "validUntil" | "contactName" | "totalCents" | "currency">>(
       `SELECT q.id, q.number, q.status, q.valid_until AS validUntil, c.name AS contactName, q.total_cents AS totalCents, q.currency
        FROM quotes q JOIN contacts c ON c.id = q.contact_id
-       WHERE q.number LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' ORDER BY q.created_at DESC LIMIT 8`,
-      [pattern, pattern],
+       WHERE ${search.where} ORDER BY ${search.typedFirst(["q.number", "c.name"], "q.created_at DESC")} LIMIT 8`,
+      [...search.params, ...search.typedParams],
     );
     const day = today(ctx);
     return rows.map(

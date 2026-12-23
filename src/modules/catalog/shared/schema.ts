@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { searchQuerySchema } from "@/shared/search";
 import { slugify as sharedSlugify } from "@/shared/slug";
 
 /**
@@ -78,7 +79,7 @@ export const productPatchSchema = z.object(productFields).partial();
 export type ProductPatch = z.input<typeof productPatchSchema>;
 
 export const productListQuerySchema = z.object({
-  q: z.string().max(100).optional(),
+  q: searchQuerySchema.optional(),
   status: z.enum(PRODUCT_STATUSES).optional(),
   kind: z.enum(PRODUCT_KINDS).optional(),
   lowStock: z.enum(["1", "0"]).optional(),

@@ -38,7 +38,7 @@ UI kit) and extend it. `docs/extending.md` maps common needs to existing pieces.
 | `src/worker/site/` | Public SSR pages, SEO helpers, sitemap/robots/llms.txt, `DocumentView` for quotes/invoices, inline CSS. |
 | `src/worker/site/docs/` | `/docs`: renders this file, the agent skill, `DESIGN.md` and `docs/` with diagrams and a tools chart. `site.docs` in the config turns it off. |
 | `src/worker/email/` | `renderEmail` layout, `sendEmail` (Resend, logged to `email_log`), `notifyStaff` (who gets staff email) and the test email. |
-| `src/worker/lib/` | `Db`, errors, validation, crypto, rate limit, settings, sequences, Turnstile. |
+| `src/worker/lib/` | `Db`, errors, validation, search, slugs, crypto, rate limit, settings, sequences, Turnstile. |
 | `src/modules/<id>/` | A module: `shared/` (Zod schemas, types), `server/` (service, routes, tools, index), `client/` (api hooks, pages, widgets, index), `README.md`. |
 | `src/modules/server.ts`, `client.ts` | Module registries. |
 | `src/modules/types.server.ts`, `types.client.ts`, `events.ts` | Module contracts. |
@@ -74,7 +74,7 @@ Each recipe lists the files to touch. Follow the CRM module as the reference.
 
 **Add a module** — `npm run module:new bookings "Bookings" "service:text, date:date, price:money?, status:new|confirmed|done, customer:contact"` writes a working one: migration, schemas, services, API, MCP tools, list and form, widget, metric, seed, README and tests. Then add what only you know: rules between fields, roles, events, more screens (with developer panel notes for every route in `client/dev.ts`), a setup step if a new installation has something to do first, and extend `tests/<id>.test.ts`. Field types and details: `docs/modules.md`.
 
-**Add an API endpoint** — add a service function (validate with Zod, `ctx.requireRole`, `ctx.audit` on writes), call it from `server/routes.ts`. Signed-in routes go in `api`; anonymous ones in `publicApi` (mounted at `/api/public/<id>`; validate and `enforceRateLimit`).
+**Add an API endpoint** — add a service function (validate with Zod, `ctx.requireRole`, `ctx.audit` on writes), call it from `server/routes.ts`. Read the body with `readJson` and the query with `readQuery` (`src/worker/lib/validate.ts`), so bad input is a 400 or 422, never a 500. Signed-in routes go in `api`; anonymous ones in `publicApi` (mounted at `/api/public/<id>`; validate and `enforceRateLimit`).
 
 **Add an MCP tool** — `defineTool({ name: "<module>_<verb>_<noun>", title, description, input, readOnly?, destructive?, idempotent?, openWorld?, minRole?, run })` in `server/tools.ts`, wrapping a service. Descriptions are for agents: what it does, when to use it, units. A tool that writes always says `destructive: true` or `false`; one that emails or changes the public website is `openWorld: true`. Details: `docs/extending.md`, section 4.
 
@@ -108,11 +108,12 @@ Each recipe lists the files to touch. Follow the CRM module as the reference.
 - API JSON is camelCase (alias columns in SQL: `company_name AS companyName`). Errors are `{ error: { code, message, issues? } }` via `AppError` helpers.
 - PATCH schemas use `patchSchema(createSchema)` from `src/shared/zod.ts` — Zod 4 keeps `.default()` inside `.partial()`, which would reset unsent fields.
 - Brand colours and logo come from Settings → Brand (`src/shared/branding.ts`); never hard-code colours in components.
-- Validation messages are sentences a customer understands ("Enter a valid email.").
+- Validation messages are sentences a customer understands ("Enter a valid email."). `src/shared/zod-messages.ts` writes one, limits included, for every rule without its own; add a message only when you can say more.
 - UI copy: direct, short, says what happens next. One primary action per screen. Use the UI kit in `src/app/ui` (shadcn/ui; add pieces with `npx shadcn@latest add <name>`); token classes only; follow `DESIGN.md` and `docs/design-system.md`.
 - Query keys start with the module id (`["crm", …]`); invalidate `["metrics"]` after writes that change numbers.
 - Public pages ship no client JavaScript.
-- Slugs: `slugify` and `SLUG_PATTERN` from `src/shared/slug.ts`.
+- Slugs: `slugify` and `SLUG_PATTERN` from `src/shared/slug.ts`; `slugSeries` (`src/worker/lib/slugs.ts`) numbers one that is taken.
+- Search: write `search_text` with `searchText`, query it with `textSearch` (`src/worker/lib/search.ts`, `docs/modules.md`). Never `LIKE` on typed text or a slug: D1 refuses patterns over 50 bytes.
 
 ## Definition of done
 

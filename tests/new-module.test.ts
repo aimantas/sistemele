@@ -29,7 +29,7 @@ const read = (path: string) => readFileSync(join(copy, path), "utf8");
 const write = (path: string, content: string) => writeFileSync(join(copy, path), content);
 /** Every file and what is in it, to see that nothing changed. */
 const everything = () =>
-  ["src", "tests", "migrations", "seed"].flatMap((dir) => readdirSync(join(copy, dir), { recursive: true, encoding: "utf8" }).sort()).join("\n") + ["src/modules/server.ts", "src/modules/client.ts", "sistemele.config.ts"].map(read).join("\n");
+  ["src", "tests", "migrations", "seed"].flatMap((dir) => readdirSync(join(copy, dir), { recursive: true, encoding: "utf8" }).sort()).join("\n") + ["src/modules/server.ts", "src/modules/client.ts", "sistemele.config.ts", "seed/99_search_text.sql"].map(read).join("\n");
 
 /** Runs a package's command in the copy. Its output is there to read when it fails. */
 const tool = (name: string, bin: string, args: string[]) =>
@@ -53,6 +53,7 @@ describe("npm run module:new", () => {
     expect(refused("name:text?")).toContain("Add at least one text field that is not optional");
     expect(refused("name:text, order:integer")).toContain('"order" is a word SQL keeps for itself. Try order_name');
     expect(refused("name:text, created at:date")).toContain("every record or list already has createdAt");
+    expect(refused("name:text, search text:text")).toContain("every record or list already has searchText");
     expect(refused("name:text, constructor:text")).toContain("JavaScript keeps constructor for itself");
     expect(refused("name:text, Name:long")).toBe("Two fields would be called name. Rename one.");
     // customer:contact also answers with customerName.
@@ -87,6 +88,7 @@ describe("npm run module:new", () => {
     refused("sistemele.config.ts", config.replace("modules: [", "modules: list([").replace("] as const", "]) as const"), "Could not find the list of modules in sistemele.config.ts");
     refused("src/modules/server.ts", server.replace("const available", "const known"), "Could not find the list of available modules in src/modules/server.ts");
     refused("src/modules/server.ts", `import { trialoneModule } from "./trialone/server";\n${server}`, "src/modules/server.ts still has trialoneModule");
+    refused("seed/99_search_text.sql", "-- 1. Something else", "Could not find steps 1 and 3 in seed/99_search_text.sql");
     refused("migrations/0002_trialone.sql", "-- left over", "migrations/0002_trialone.sql already exists");
     refused("tests/trialone.test.ts", "// left over", "tests/trialone.test.ts already exists");
   });
@@ -124,15 +126,54 @@ describe("npm run module:new", () => {
     // The same start as every other card: loading, then an error with a retry.
     expect(read("src/modules/trialone/client/widgets.tsx")).toContain("if (!list.data) return <WidgetFallback query={list} />;");
 
+    for (const id of ids) expect(read(`src/modules/${id}/server/service.ts`), id).not.toMatch(/\b(LIKE|GLOB) \?/u);
+    // Seeds run in the order of their names, and the one that fills the search text stays last.
+    expect(readdirSync(join(copy, "seed")).sort().at(-1)).toBe("99_search_text.sql");
+
+    write("tests/trialrace.test.ts", `import { expect, it } from "vitest";
+import { createMachine, getMachine, updateMachine } from "@/modules/trialtwo/server/service";
+import { createModuleContext } from "@/worker/context";
+import { resetDemoData } from "@/worker/demo";
+import { createTestApp, raceBeforeWrite } from "./helpers";
+
+it("fits the search text to two edits at once", async () => {
+  const t = await createTestApp();
+  await t.signIn();
+  const user = await t.db.prepare("SELECT id, email, name, role FROM users").first<{ id: string; email: string; name: string; role: "owner" }>();
+  const ctx = createModuleContext({ env: t.env, user: { ...user!, via: "session" }, modules: [] });
+  for (const edit of [{ manual: "https://example.com/" }, { supportPhone: "+370 655 55555" }]) {
+    const { id } = await createMachine(ctx, { serialNo: "Senas" });
+    await updateMachine(raceBeforeWrite(ctx, () => updateMachine(ctx, id, { serialNo: "Naujas" })), id, edit);
+    expect(await getMachine(ctx, id)).toMatchObject({ serialNo: "Naujas", ...edit });
+    const text = await t.db.prepare("SELECT search_text FROM trial_equipment WHERE id = ?").bind(id).first<string>("search_text");
+    expect(text).toBe(edit.supportPhone ? "naujas\\n\\n+370 655 55555\\n37065555555" : "naujas\\n\\n\\n");
+  }
+  await t.dispose();
+});
+
+it("fills the search text of the demo data", async () => {
+  const t = await createTestApp({ env: { DEMO_MODE: "1", APP_ENV: "demo", ADMIN_EMAILS: "" } });
+  await resetDemoData(t.db);
+  const { results: tables } = await t.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name <> 'invoices' AND sql LIKE '%search_text%'").all<{ name: string }>();
+  expect(tables.length).toBeGreaterThanOrEqual(${6 + ids.length});
+  const counts = tables.map(({ name }) => t.db.prepare("SELECT '" + name + "' AS name, COUNT(*) AS records, TOTAL(search_text = '') AS blank FROM " + name));
+  const found = (await t.db.batch<{ name: string; records: number; blank: number }>(counts)).map(({ results }) => results[0]);
+  expect(found.filter(({ blank }) => blank)).toEqual([]);
+  // Two modules need a teammate, so they have no records before someone signs in.
+  expect(found.filter(({ records }) => !records)).toHaveLength(2);
+  await t.dispose();
+});
+`);
+
     const tests = ids.map((id) => `tests/${id}.test.ts`);
     const [types, lint, results] = await Promise.all([
       tool("typescript", "bin/tsc", ["-b"]),
       tool("eslint", "bin/eslint.js", [...ids.map((id) => `src/modules/${id}`), ...tests]),
-      tool("vitest", "vitest.mjs", ["run", "--maxWorkers=2", "--testTimeout=60000", ...tests, "tests/dev-panel.test.ts"]),
+      tool("vitest", "vitest.mjs", ["run", "--maxWorkers=2", "--testTimeout=60000", ...tests, "tests/trialrace.test.ts", "tests/dev-panel.test.ts"]),
     ]);
     expect(types).toEqual({ code: 0, output: "" });
     expect(lint).toEqual({ code: 0, output: "" });
     expect(results.code, results.output).toBe(0);
-    expect(results.output).toMatch(new RegExp(`Test Files\\s+${tests.length + 1} passed`, "u"));
+    expect(results.output).toMatch(new RegExp(`Test Files\\s+${tests.length + 2} passed`, "u"));
   }, 180_000);
 });

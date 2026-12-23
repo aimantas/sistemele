@@ -3,9 +3,11 @@ import { newId } from "@/shared/ids";
 import { formatMoney } from "@/shared/money";
 import type { StockLine } from "@/modules/events";
 import type { ModuleContext } from "@/modules/types.server";
-import { likePattern, placeholders, type SqlValue } from "@/worker/lib/db";
+import { placeholders, type SqlValue } from "@/worker/lib/db";
 import { roleAtLeast } from "@/shared/auth";
 import { badRequest, conflict, forbidden, notFound } from "@/worker/lib/errors";
+import { searchEdit, searchText, textSearch } from "@/worker/lib/search";
+import { slugSeries } from "@/worker/lib/slugs";
 import {
   MOVEMENT_REASON_LABELS,
   movementInputSchema,
@@ -72,13 +74,9 @@ export interface ProductListOptions {
 
 export async function listProducts(ctx: ModuleContext, options: ProductListOptions = {}): Promise<Page<Product>> {
   ctx.requireRole("member");
-  const where: string[] = ["status = ?"];
-  const params: SqlValue[] = [options.status ?? "active"];
-  if (options.q?.trim()) {
-    const pattern = likePattern(options.q.trim());
-    where.push("(name LIKE ? ESCAPE '\\' OR sku LIKE ? ESCAPE '\\')");
-    params.push(pattern, pattern);
-  }
+  const search = textSearch(options.q, "search_text");
+  const where: string[] = ["status = ?", search.where];
+  const params: SqlValue[] = [options.status ?? "active", ...search.params];
   if (options.kind) {
     where.push("kind = ?");
     params.push(options.kind);
@@ -89,7 +87,7 @@ export async function listProducts(ctx: ModuleContext, options: ProductListOptio
   const offset = Math.max(options.offset ?? 0, 0);
   const order = options.lowStock ? "stock_on_hand - reorder_point ASC, name COLLATE NOCASE" : "name COLLATE NOCASE, sku";
   const [rows, total] = await Promise.all([
-    ctx.db.all<ProductRow>(`SELECT ${PRODUCT_COLUMNS} FROM products ${whereSql} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, params),
+    ctx.db.all<ProductRow>(`SELECT ${PRODUCT_COLUMNS} FROM products ${whereSql} ORDER BY ${search.orderBy(order)} LIMIT ${limit} OFFSET ${offset}`, [...params, ...search.orderParams]),
     ctx.db.value<number>(`SELECT COUNT(*) FROM products ${whereSql}`, params),
   ]);
   return { items: rows.map(toProduct), total: total ?? 0 };
@@ -136,10 +134,9 @@ const isUniqueError = (error: unknown, column: string) => error instanceof Error
 
 /** "steel-gate", then "steel-gate-2", "steel-gate-3" … */
 async function uniqueSlug(ctx: ModuleContext, base: string): Promise<string> {
-  const rows = await ctx.db.all<{ slug: string }>("SELECT slug FROM products WHERE slug = ? OR slug LIKE ?", [base, `${base}-%`]);
-  const taken = new Set(rows.map((row) => row.slug));
-  if (!taken.has(base)) return base;
-  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+  const series = slugSeries(base);
+  const rows = await ctx.db.all<{ slug: string }>(`SELECT slug FROM products WHERE ${series.where}`, series.params);
+  return series.firstFree(rows.map((row) => row.slug));
 }
 
 /** Fields the public website shows for a public product. */
@@ -167,9 +164,9 @@ export async function createProduct(ctx: ModuleContext, raw: ProductInput): Prom
     const slug = await uniqueSlug(ctx, slugify(input.name));
     try {
       await ctx.db.run(
-        `INSERT INTO products (id, sku, slug, name, description, kind, unit, price_cents, cost_cents, vat_rate_bps, track_stock, reorder_point, is_public, image_url)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, input.sku, slug, input.name, input.description, input.kind, input.unit, input.priceCents, input.costCents, vatRateBps, trackStock ? 1 : 0, input.reorderPoint, input.isPublic ? 1 : 0, input.imageUrl],
+        `INSERT INTO products (id, sku, slug, name, description, kind, unit, price_cents, cost_cents, vat_rate_bps, track_stock, reorder_point, is_public, image_url, search_text)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, input.sku, slug, input.name, input.description, input.kind, input.unit, input.priceCents, input.costCents, vatRateBps, trackStock ? 1 : 0, input.reorderPoint, input.isPublic ? 1 : 0, input.imageUrl, searchText(input.name, input.sku)],
       );
       break;
     } catch (error) {
@@ -210,8 +207,12 @@ export async function updateProduct(ctx: ModuleContext, id: string, raw: Product
   if (!sets.length) return before;
   const shownPublicly = before.isPublic || (changed.includes("isPublic") && patch.isPublic === true);
   if (shownPublicly && changed.some((field) => PUBLIC_FIELDS.has(field))) requirePublisher(ctx);
+  const edit: ProductPatch = Object.fromEntries(Object.entries(patch).filter(([field]) => changed.includes(field)));
+  const search = searchEdit(before, edit, ["name", "sku"], PRODUCT_FIELD_COLUMNS, (product) => searchText(product.name, product.sku));
   try {
-    await ctx.db.run(`UPDATE products SET ${sets.join(", ")}, updated_at = ${NOW} WHERE id = ?`, [...params, id]);
+    const { meta } = await ctx.db.run(`UPDATE products SET ${sets.join(", ")}${search.set}, updated_at = ${NOW} WHERE id = ?${search.where}`, [...params, ...search.setParams, id, ...search.whereParams]);
+    // Only what this edit changes, so a form with the old name does not undo a rename.
+    if (!meta.changes) return await updateProduct(ctx, id, edit);
   } catch (error) {
     if (isUniqueError(error, "sku")) throw conflict(`SKU ${patch.sku} is already used. Choose another SKU.`);
     throw error;
@@ -397,10 +398,10 @@ export async function stockValue(ctx: ModuleContext): Promise<{ valueCents: numb
 }
 
 export async function searchProducts(ctx: ModuleContext, term: string): Promise<SearchResult[]> {
-  const pattern = likePattern(term);
+  const search = textSearch(term, "search_text");
   const rows = await ctx.db.all<{ id: string; sku: string; name: string; price_cents: number | null }>(
-    `SELECT id, sku, name, price_cents FROM products WHERE status = 'active' AND (name LIKE ? ESCAPE '\\' OR sku LIKE ? ESCAPE '\\') ORDER BY name COLLATE NOCASE LIMIT 8`,
-    [pattern, pattern],
+    `SELECT id, sku, name, price_cents FROM products WHERE status = 'active' AND ${search.where} ORDER BY ${search.typedFirst(["name", "sku"], "name COLLATE NOCASE")} LIMIT 8`,
+    [...search.params, ...search.typedParams],
   );
   return rows.map((row): SearchResult => ({
     module: "catalog",

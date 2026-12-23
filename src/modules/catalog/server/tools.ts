@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { searchQuerySchema } from "@/shared/search";
 import { defineTool } from "@/modules/types.server";
 import { MANUAL_MOVEMENT_REASONS, PRODUCT_KINDS, PRODUCT_STATUSES, productInputSchema, productPatchSchema } from "../shared/schema";
 import * as catalog from "./service";
@@ -12,7 +13,7 @@ export const catalogTools = [
     title: "List products",
     description: `Lists products and services, sorted by name. Filter with \`query\` (name or SKU), \`status\` (active by default), \`kind\` or \`lowStock\` (tracked products at or below their reorder point). Returns { items, total }; each item has priceCents, vatRateBps, trackStock, stockOnHand and reorderPoint. ${UNITS_NOTE}`,
     input: z.object({
-      query: z.string().max(100).optional(),
+      query: searchQuerySchema.optional(),
       status: z.enum(PRODUCT_STATUSES).default("active"),
       kind: z.enum(PRODUCT_KINDS).optional(),
       lowStock: z.boolean().default(false),

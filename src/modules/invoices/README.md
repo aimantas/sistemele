@@ -85,7 +85,8 @@ writes the timeline, catalog moves stock.
 - Widget: `invoices.overdue` (number, contact, days overdue, amount due).
 - Setup step: `invoices.details`, done when Settings → Company has the legal
   name, address and IBAN that are printed on invoices.
-- Search: invoice number and contact name → `/app/invoices/:id`.
+- Search: invoice number, the buyer's name on it and the contact's name today →
+  `/app/invoices/:id`. `search_text` is written when the invoice is issued.
 - MCP tools: `invoices_list`, `invoices_get`, `invoices_create_draft`,
   `invoices_create_from_quote`, `invoices_issue`, `invoices_send`,
   `invoices_record_payment`.
@@ -101,6 +102,7 @@ Quick action: New invoice.
 
 `seed/05_invoices.sql`: one overdue, one paid (from quote `qt_demo_2`, with a
 payment), one issued and not yet due, one draft; sequence set to 3.
+`tests/invoice-payments.test.tsx` covers the payment dialog.
 `tests/invoices.test.ts` covers totals, numbering (including a forced race),
 locking, PATCH semantics, payments, void permissions, overdue, from-quote,
 sending, the public page and MCP.

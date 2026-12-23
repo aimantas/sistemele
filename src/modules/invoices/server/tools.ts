@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { linesSchema } from "@/shared/lines";
+import { searchQuerySchema } from "@/shared/search";
 import { defineTool, VISITOR_TEXT } from "@/modules/types.server";
 import { AppError } from "@/worker/lib/errors";
 import { INVOICE_FILTERS, paymentMethodIds } from "../shared/schema";
@@ -17,7 +18,7 @@ export const invoicesTools = [
     input: z.object({
       status: z.enum(INVOICE_FILTERS).optional(),
       contactId: z.string().optional(),
-      query: z.string().max(100).optional(),
+      query: searchQuerySchema.optional(),
       limit: z.number().int().min(1).max(100).default(25),
       offset: z.number().int().min(0).default(0),
     }),

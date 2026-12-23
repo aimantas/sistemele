@@ -56,7 +56,7 @@ and `npm run dev`.
 - The script says what it calls one of them ("booking"). When that is wrong, give both: `"Staff/Employee"`.
 - A name the code around it already uses gets another one there: "Cases" becomes `CaseRecord`, because `case` is a JavaScript word. People still read "case".
 - Without fields you get `name:text, notes:long?`.
-- Everything is checked before the first file is written, and existing files are never overwritten. To start over, delete what the script made and take the module out of the three files it is registered in; it refuses to run on leftovers.
+- Everything is checked before the first file is written, and existing files are never overwritten. To start over, delete what the script made and take the module out of the four files it is registered in (`seed/99_search_text.sql` is one); it refuses to run on leftovers.
 - The migration gets the number after the highest one in use.
 
 What it does not write is what only you know: rules between fields, who may do
@@ -78,11 +78,24 @@ what beyond "members may", events, public pages. Continue there:
    }
    ```
 
-4. Expose it: route in `routes.ts`, tool in `tools.ts`, metric/search in `index.ts`.
+4. Expose it: route in `routes.ts`, tool in `tools.ts`, metric and [search](#search) in `index.ts`.
 5. Build screens with the UI kit (`@/app/ui`) and hooks in `client/api.ts`.
 6. Add a widget if the module has a number or a list worth seeing daily, and a [setup step](dashboard.md#the-setup-checklist) if a new installation has something to do first.
 7. Tests: extend `tests/<id>.test.ts`; `tests/crm.test.ts` shows more. The harness gives you a real D1 with every migration.
 8. Document it in the module README.
+
+## Search
+
+A table people search has a `search_text` column: one line per field, the title
+first, in lower case and without accents, so "savarza" finds "Sąvarža". The
+scaffold sets it up. The helpers are in `src/worker/lib/search.ts`.
+
+- **Write** it with `searchText(title, ...otherFields)` in the same INSERT as the record. For a phone number, pass the number and `phoneDigits(phone)`.
+- **Edit** it with `searchEdit`, which rewrites it only when a searched field changes. Run the update again when it changed no row: another edit came first, and its text would be lost.
+- **Read** it with `textSearch(q, "search_text")`, in the list and in `search()`. Every word must match, in any order, and titles that start with the query come first.
+- **Accept** it with `searchQuerySchema` (`src/shared/search.ts`), up to 100 characters, as `q` in routes and `query` in tools.
+- **Seed files** leave it out. `seed/99_search_text.sql` runs last and fills it for every demo row; the scaffold adds your table there, so change those two lines when you rename the table or its fields.
+- **A table that already has rows** gets the column and its first values in a new migration: copy `migrations/0011_search_text.sql`. Letters it does not know, such as ř, fold when the record is saved again.
 
 ## The contract
 

@@ -10,9 +10,10 @@ import { EMAIL_CAP_REASON, emailFailure } from "@/worker/email/send";
 import { notifyStaff } from "@/worker/email/staff";
 import { appOrigin } from "@/worker/env";
 import { randomToken, sha256Hex } from "@/worker/lib/crypto";
-import { likePattern, type SqlValue } from "@/worker/lib/db";
+import type { SqlValue } from "@/worker/lib/db";
 import { AppError, conflict, notFound, tooManyRequests } from "@/worker/lib/errors";
 import { assertProducts } from "@/worker/lib/products";
+import { searchText, textSearch, titleIn } from "@/worker/lib/search";
 import { nextDocumentNumber } from "@/worker/lib/sequences";
 import {
   effectiveQuoteStatus,
@@ -46,6 +47,8 @@ const QUOTE_COLUMNS = `q.id, q.number, q.contact_id AS contactId, c.name AS cont
   q.vat_cents AS vatCents, q.total_cents AS totalCents, q.notes, q.terms, q.sent_at AS sentAt, q.responded_at AS respondedAt,
   q.created_at AS createdAt, q.updated_at AS updatedAt`;
 const QUOTE_FROM = "quotes q JOIN contacts c ON c.id = q.contact_id LEFT JOIN deals d ON d.id = q.deal_id";
+/** What a quote is found by: its number and its contact's name. */
+export const QUOTE_SEARCH = `q.search_text || char(10) || ${titleIn("c.search_text")}`;
 
 const LINE_COLUMNS = `id, position, product_id AS productId, description, quantity, unit, unit_price_cents AS unitPriceCents,
   vat_rate_bps AS vatRateBps, discount_bps AS discountBps, subtotal_cents AS subtotalCents`;
@@ -88,8 +91,9 @@ export interface ListQuotesOptions {
 export async function listQuotes(ctx: ModuleContext, options: ListQuotesOptions = {}): Promise<Page<Quote>> {
   ctx.requireRole("member");
   const day = today(ctx);
-  const where: string[] = [];
-  const params: SqlValue[] = [];
+  const search = textSearch(options.q, QUOTE_SEARCH);
+  const where: string[] = [search.where];
+  const params: SqlValue[] = [...search.params];
   switch (options.status) {
     case undefined:
       break;
@@ -116,17 +120,12 @@ export async function listQuotes(ctx: ModuleContext, options: ListQuotesOptions 
     where.push("q.deal_id = ?");
     params.push(options.dealId);
   }
-  if (options.q?.trim()) {
-    const pattern = likePattern(options.q.trim());
-    where.push("(q.number LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\')");
-    params.push(pattern, pattern);
-  }
-  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+  const whereSql = `WHERE ${where.join(" AND ")}`;
   const order = options.status === "awaiting" ? "q.sent_at ASC, q.number ASC" : "q.created_at DESC, q.number DESC";
   const limit = Math.min(Math.max(Math.trunc(options.limit ?? 50), 1), 200);
   const offset = Math.max(Math.trunc(options.offset ?? 0), 0);
   const [rows, total] = await Promise.all([
-    ctx.db.all<Quote>(`SELECT ${QUOTE_COLUMNS} FROM ${QUOTE_FROM} ${whereSql} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, params),
+    ctx.db.all<Quote>(`SELECT ${QUOTE_COLUMNS} FROM ${QUOTE_FROM} ${whereSql} ORDER BY ${search.orderBy(order)} LIMIT ${limit} OFFSET ${offset}`, [...params, ...search.orderParams]),
     ctx.db.value<number>(`SELECT COUNT(*) FROM ${QUOTE_FROM} ${whereSql}`, params),
   ]);
   return { items: rows.map((row) => withStatus(row, day)), total: total ?? 0 };
@@ -257,9 +256,9 @@ export async function createQuote(ctx: ModuleContext, raw: QuoteInput): Promise<
   const id = newId("qt");
   await ctx.db.batch([
     ctx.db.prepare(
-      `INSERT INTO quotes (id, number, contact_id, deal_id, status, issue_date, valid_until, currency, subtotal_cents, vat_cents, total_cents, notes, terms, created_by)
-       VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, number, input.contactId, dealId, issueDate, validUntil, business.currency, totals.subtotalCents, totals.vatCents, totals.totalCents, input.notes, input.terms, user.id],
+      `INSERT INTO quotes (id, number, contact_id, deal_id, status, issue_date, valid_until, currency, subtotal_cents, vat_cents, total_cents, notes, terms, created_by, search_text)
+       VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, number, input.contactId, dealId, issueDate, validUntil, business.currency, totals.subtotalCents, totals.vatCents, totals.totalCents, input.notes, input.terms, user.id, searchText(number)],
     ),
     ...lineStatements(ctx, id, lines, null),
   ]);

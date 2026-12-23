@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addUser, createTestApp, json, type TestApp } from "./helpers";
+import { addUser, createTestApp, json, ORIGIN, type TestApp } from "./helpers";
 
 let t: TestApp;
 let owner: string;
@@ -33,6 +33,29 @@ describe("authentication", () => {
     const token = new URL(link.devLink).searchParams.get("token");
     expect((await t.request("/api/auth/verify", { method: "POST", browser: true, json: { token } })).status).toBe(200);
     expect((await t.request("/api/auth/verify", { method: "POST", browser: true, json: { token } })).status).toBe(400);
+  });
+
+  it("says what is wrong with a sign-in link instead of pointing at fields", async () => {
+    const post = (path: string, body: unknown) => t.request(path, { method: "POST", json: body, headers: { origin: ORIGIN } });
+    const refusal = async (body: unknown) => {
+      const response = await post("/api/auth/verify", body);
+      return { status: response.status, ...(await json<{ error: Record<string, unknown> }>(response)).error };
+    };
+    const incomplete = { status: 400, code: "bad_request", message: "This sign-in link is incomplete. Copy the whole link from the email, or request a new one." };
+    const spent = { status: 400, code: "bad_request", message: "This sign-in link has expired or was already used. Request a new one." };
+
+    await addUser(t, "late@example.com", "member");
+    const link = async () => new URL((await json<{ devLink: string }>(await post("/api/auth/link", { email: "late@example.com" }))).devLink).searchParams.get("token")!;
+    const token = await link();
+    for (const broken of [undefined, null, 5, "", "abc", token.slice(0, -1), `${token}.`]) expect(await refusal({ token: broken })).toEqual(incomplete);
+    expect(await refusal({ token: "a".repeat(token.length) })).toEqual(spent);
+
+    expect((await post("/api/auth/verify", { token })).status).toBe(200);
+    expect(await refusal({ token })).toEqual(spent);
+
+    const late = await link();
+    await t.db.prepare("UPDATE login_tokens SET expires_at = '2020-01-01T00:00:00.000Z' WHERE email = 'late@example.com'").run();
+    expect(await refusal({ token: late })).toEqual(spent);
   });
 
   it("never exposes the dev link outside local development", async () => {
@@ -154,6 +177,33 @@ describe("dashboard layout and settings", () => {
   });
 });
 
+describe("error messages", () => {
+  const EMAIL = "Enter a valid email, like name@company.com.";
+
+  it("tells people what to fix on the sign-in, invite, API token and company forms", async () => {
+    const issues = async (method: string, path: string, body: unknown) => {
+      const response = await t.request(path, { method, cookie: owner, json: body });
+      expect(response.status).toBe(422);
+      return (await json<{ error: { issues: Record<string, string> } }>(response)).error.issues;
+    };
+    expect(await issues("POST", "/api/auth/link", { email: "ruta@" })).toEqual({ email: EMAIL });
+    expect(await issues("POST", "/api/users", { email: "" })).toEqual({ email: EMAIL });
+    expect(await issues("POST", "/api/api-tokens", { name: " ", role: "boss" })).toEqual({ name: "Give the token a name.", role: "Choose one of: owner, admin, member." });
+    expect(await issues("PUT", "/api/settings/business", { name: "", email: "acme", website: "a".repeat(201), paymentTermsDays: 400 })).toEqual({
+      name: "Fill this in.",
+      email: EMAIL,
+      website: "Use at most 200 characters.",
+      paymentTermsDays: "Enter a number from 0 to 365.",
+    });
+  });
+
+  it("gives agents the same sentences", async () => {
+    const token = await t.createToken(owner, "member");
+    const response = await t.request("/mcp", { method: "POST", token, json: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "crm_list_contacts", arguments: { limit: 1000 } } } });
+    expect(JSON.stringify(await json(response))).toContain("Enter a number from 1 to 100.");
+  });
+});
+
 describe("public site and discovery", () => {
   it("server-renders the home page with SEO tags", async () => {
     const response = await t.request("/");
@@ -175,9 +225,33 @@ describe("public site and discovery", () => {
     expect(await (await t.request("/llms.txt")).text()).toContain("crm_list_contacts");
   });
 
-  it("returns a real 404 page and JSON 404 for the API", async () => {
-    expect((await t.request("/missing-page")).status).toBe(404);
-    expect((await t.request("/api/nope", { cookie: owner })).status).toBe(404);
+  it("returns a real 404 page", async () => {
+    const response = await t.request("/missing-page", { headers: { accept: "text/html" } });
+    expect(response.status).toBe(404);
+    expect(response.headers.get("content-type")).toContain("text/html");
+  });
+
+  it.each(["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])("answers %s on an unknown API address with a JSON 404", async (method) => {
+    const answer = async (path: string, cookie?: string) => {
+      const response = await t.request(path, { method, cookie, headers: { origin: ORIGIN } });
+      expect(response.headers.get("content-type"), path).toBe("application/json");
+      return { status: response.status, ...(await json<{ error: { code: string; message: string } }>(response)).error };
+    };
+    const unknown = { status: 404, code: "not_found", message: "Unknown endpoint." };
+    for (const path of ["/api", "/api/nope", "/api/crm/nope", "/api/team/nope"]) expect(await answer(path, owner), path).toEqual(unknown);
+    // Sign-in and public addresses answer without a session too; the rest of the API asks for one first.
+    for (const path of ["/api/public/nope", "/api/public/crm/nope", "/api/auth/nope"]) expect(await answer(path), path).toEqual(unknown);
+    expect(await answer("/api/nope")).toMatchObject({ status: 401, code: "unauthorized" });
+  });
+
+  it("checks the token and the sending site before it says an API address is unknown", async () => {
+    const refusal = async (init: Parameters<TestApp["request"]>[1]) => {
+      const response = await t.request("/api/crm/nope", init);
+      return [response.status, (await json<{ error: { code: string } }>(response)).error.code];
+    };
+    expect(await refusal({ token: "sk_wrong" })).toEqual([401, "unauthorized"]);
+    expect(await refusal({ method: "POST", cookie: owner, headers: { origin: "https://evil.example" } })).toEqual([403, "forbidden"]);
+    expect(await refusal({ token: await t.createToken(owner, "member", { modules: ["catalog"] }) })).toEqual([403, "forbidden"]);
   });
 
   it("serves the dashboard shell with noindex", async () => {

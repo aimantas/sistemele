@@ -77,7 +77,7 @@ curl -X POST https://your-domain/api/public/crm/inquiries \
 - **Private document links** (`/q/:token`, `/i/:token`) use 256-bit random tokens stored hashed; re-sending rotates the token; pages are `noindex` and `Cache-Control: private, no-store`.
 - **Unexpected errors** never show their cause to the caller, only a short code that finds the entry in the Worker log ([how, and which failures have none](architecture.md#errors)). That entry has the method, the path, the user id and the stack with its causes. It leaves out the query string and the secret of a private link. The secret is recognised by its form: make the ones for your own links with `randomToken()`.
 - **Errors the core writes to the Worker log** have email addresses replaced with `[address]`, and the piece of a body that `JSON.parse` quotes with `[text]`. Two lines in modules still print the error as it is: the contact form's, and the one for a quote email whose failure could not be audited. An error that nothing catches is not cleaned either. Any other text in an error stays, so do not put names or tokens in the errors you throw.
-- SQL is always parameterised; `LIKE` input is escaped.
+- SQL is always parameterised. Search compares typed text with `instr()`, so `%` and `_` have no special meaning.
 
 ## Data integrity
 

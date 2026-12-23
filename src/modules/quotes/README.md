@@ -163,7 +163,7 @@ stay in the dashboard on purpose.
 
 ## Search and navigation
 
-Global search matches quote number and contact name and links to
+Search matches words of the quote number and the contact's name; global search links to
 `/app/quotes/:id`. Dashboard routes: `/app/quotes` (status tabs, search),
 `/app/quotes/new?contactId=&dealId=` (prefilled editor), `/app/quotes/:id`
 (preview, send, copy link, revise, mark, duplicate, print, delete draft,
