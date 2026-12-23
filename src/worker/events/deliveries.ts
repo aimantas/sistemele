@@ -1,3 +1,4 @@
+import type { Channel } from "@/shared/audit";
 import type { SessionUser } from "@/shared/auth";
 import { newId } from "@/shared/ids";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
@@ -32,6 +33,9 @@ export interface DeliveryRow {
   actorId: string | null;
   actorRole: SessionUser["role"] | null;
   actorVia: SessionUser["via"] | null;
+  actorChannel: Channel | null;
+  actorTokenId: string | null;
+  actorTokenName: string | null;
   status: DeliveryStatus;
   attempts: number;
   lastError: string | null;
@@ -41,6 +45,7 @@ export interface DeliveryRow {
 }
 
 export const DELIVERY_COLUMNS = `id, event, module_id AS moduleId, payload, actor_id AS actorId, actor_role AS actorRole, actor_via AS actorVia,
+  actor_channel AS actorChannel, actor_token_id AS actorTokenId, actor_token_name AS actorTokenName,
   status, attempts, last_error AS lastError, next_attempt_at AS nextAttemptAt, created_at AS createdAt, delivered_at AS deliveredAt`;
 
 /** Minutes to wait after the n-th failed attempt: 1, 2, 4 … capped at 60. */
@@ -66,7 +71,7 @@ export interface RecordedDelivery {
 /** Writes one pending delivery per module that handles `event`. */
 export async function recordDeliveries(
   db: Db,
-  input: { event: string; payload: unknown; modules: readonly ServerModule[]; actor: SessionUser | null; now?: number },
+  input: { event: string; payload: unknown; modules: readonly ServerModule[]; actor: SessionUser | null; author: { id: string | null; token: { id: string; name: string } | null }; channel: Channel | null; now?: number },
 ): Promise<RecordedDelivery[]> {
   const handlers = input.modules.filter((module) => typeof (module.events as Record<string, unknown> | undefined)?.[input.event] === "function");
   if (!handlers.length) return [];
@@ -83,16 +88,19 @@ export async function recordDeliveries(
   await db.batch(
     recorded.map((delivery) =>
       db.prepare(
-        `INSERT INTO event_deliveries (id, event, module_id, payload, actor_id, actor_role, actor_via, next_attempt_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO event_deliveries (id, event, module_id, payload, actor_id, actor_role, actor_via, actor_channel, actor_token_id, actor_token_name, next_attempt_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           delivery.id,
           input.event,
           delivery.module.id,
           payload,
-          input.actor?.id ?? null,
+          input.author.id,
           input.actor?.role ?? null,
           input.actor?.via ?? null,
+          input.channel,
+          input.author.token?.id ?? null,
+          input.author.token?.name ?? null,
           iso(delivery.deferred ? now : now + INLINE_LEASE_MS),
           iso(now),
         ],

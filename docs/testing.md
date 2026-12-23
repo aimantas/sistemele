@@ -45,6 +45,15 @@ const ctx = createModuleContext({ env: t.env, user: { id, email, name, role: "ow
 await ctx.emit("invoice.issued", { … });
 ```
 
+Races: a write that depends on something read earlier repeats that check in its
+SQL. `raceBeforeWrite(ctx, between)` proves it: the context it returns runs
+`between` once, right before the service's first `db.run` or `db.batch`.
+
+```ts
+const late = raceBeforeWrite(ctx, () => t.request(`/api/quotes/${id}/send`, { method: "POST", cookie: owner, json: {} }));
+await expect(updateQuote(late, id, { lines })).rejects.toMatchObject({ status: 409 });
+```
+
 What to test for a module: validation messages (422 with field paths), role
 checks (401/403), state rules (409), money totals computed on the server,
 events and their side effects, public endpoints (rate limits, unknown tokens),

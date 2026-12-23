@@ -34,8 +34,11 @@ terminal. The first sign-in of an `ADMIN_EMAILS` address creates an owner.
 
 ## 4. Make it yours
 
+The **Getting started** card on the dashboard shows what is left for the modules
+you use, from company details to an agent's first call. Beyond it:
+
 1. `sistemele.config.ts` — modules, locale, currency, timezone, defaults.
-2. Settings → Business — legal name, codes, address, bank details.
+2. Settings → Company — legal name, codes, address, bank details.
 3. Website → Pages — publish a page with the address `home`. Until then, `/` shows the starter home with a get-started guide (`src/worker/site/starter-home.tsx`). Other default copy lives in `src/worker/site/content.ts`.
 4. Pipeline → Stages — the steps of your sales process and their win chances.
 5. Settings → Brand — logo, colours, corners (no code; [DESIGN.md](../DESIGN.md)).
@@ -57,6 +60,6 @@ Then follow [deployment.md](deployment.md). Before adding features, read
 | Command | |
 | --- | --- |
 | `npm run db:reset` | Wipe the local database, migrate, seed. |
-| `npm run module:new <id> "<Name>"` | Scaffold and register a module. |
+| `npm run module:new <id> "<Name>" "<fields>"` | Make a working module from its fields and register it ([types](modules.md)). |
 | `npm run doctor` | Check configuration and wiring. |
 | `npm run test:watch` | Tests in watch mode. |

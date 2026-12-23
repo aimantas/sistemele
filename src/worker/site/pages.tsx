@@ -120,8 +120,8 @@ export function sitePages(modules: readonly ServerModule[]) {
       const controller = business.legalName || business.name;
       return renderPage(c, {
         edit: {
-          summary: "The policy sections are code in the core pages file; the controller's name comes from Settings → Business. Have it checked for your business before you go live.",
-          admin: { label: "Settings → Business", href: "/app/settings" },
+          summary: "The policy sections are code in the core pages file; the controller's name comes from Settings → Company. Have it checked for your business before you go live.",
+          admin: { label: "Settings → Company", href: "/app/settings" },
           files: [
             { path: "src/worker/site/pages.tsx", note: "The /privacy route and every section of the policy" },
             { path: "src/worker/site/content.ts", note: "siteContent.privacy: title and description" },

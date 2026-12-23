@@ -12,14 +12,15 @@ export const coreDevPages: DevPage[] = [
       { path: "src/app/dashboard/WidgetFallback.tsx", note: "What a card shows while loading and when it fails" },
       { path: "src/app/dashboard/templates.ts", note: "Starting layouts" },
       { path: "src/app/dashboard/registry.ts", note: "Widget registry: core and module widgets" },
+      { path: "src/app/lib/setup.ts", note: "Steps of the Getting started card" },
       { path: "docs/dashboard.md", note: "Recipes and prompts for widgets and metrics" },
     ],
-    tools: ["core_metrics"],
+    tools: ["core_metrics", "core_setup_status"],
     prompts: [
       "Add a dashboard widget that shows revenue per month for the last 12 months as a bar chart, from issued invoices, with loading and empty states.",
       "Add a KPI metric “Average deal value” (money) to the CRM module so it appears in Customize → Add card.",
       "Add a dashboard template for a sales lead with leads, pipeline, open tasks and quotes awaiting an answer.",
-      "Make the Getting started card disappear for good once every step is done.",
+      "Add a step “Connect your own domain” to the Getting started card, done when APP_URL is an https address outside workers.dev.",
     ],
   },
   {
@@ -72,30 +73,33 @@ export const coreDevPages: DevPage[] = [
   {
     path: "settings/api",
     title: "Settings: API tokens",
-    summary: "Tokens for AI agents and scripts, each limited to a role; used with the MCP endpoint and the JSON API.",
+    summary: "Tokens for AI agents and scripts, each with a role, read or write access, chosen modules and an expiry date; used with the MCP endpoint and the JSON API.",
     files: [
-      { path: "src/app/pages/SettingsPages.tsx", note: "Token list and create dialog" },
+      { path: "src/app/pages/SettingsPages.tsx", note: "Token list" },
+      { path: "src/app/components/TokenForm.tsx", note: "The form with a token's limits" },
       { path: "src/app/lib/mcp-setup.ts", note: "The agent config and command to copy" },
-      { path: "src/worker/auth/", note: "Token hashing and lookup" },
+      { path: "src/worker/auth/", note: "Token hashing and lookup, and its limits (token-scope.ts)" },
       { path: "src/worker/mcp/", note: "The /mcp endpoint and core tools" },
       { path: "docs/ai-agents.md", note: "Connecting agents over MCP" },
     ],
     prompts: [
-      "Add an optional expiry date to API tokens and reject expired tokens on the server.",
+      "Email the owner a week before one of their API tokens expires.",
       "Show when each API token was last used and from which tool.",
     ],
   },
   {
     path: "settings/email",
     title: "Settings: email",
-    summary: "Resend status and the log of every email the system sent.",
+    summary: "Whether email reaches people, a test email to yourself and the log of every attempt.",
     files: [
-      { path: "src/app/pages/SettingsPages.tsx", note: "Email status and log" },
-      { path: "src/worker/email/", note: "renderEmail layout and sendEmail (Resend)" },
+      { path: "src/app/pages/SettingsPages.tsx", note: "Email state, test button and log" },
+      { path: "src/shared/email.ts", note: "The three states and their words" },
+      { path: "src/worker/email/", note: "renderEmail layout, sendEmail (Resend), notifyStaff, sendTestEmail" },
       { path: "docs/email.md", note: "Setup and templates" },
     ],
+    tools: ["core_send_test_email", "core_setup_status"],
     prompts: [
-      "Add a “Send a test email” button that sends the layout to the signed-in person.",
+      "Add a “Send again” button to failed emails in the log, for owners and admins, rate limited and audited.",
       "Let owners edit the footer text used in every email.",
     ],
   },
@@ -118,11 +122,13 @@ export const coreDevPages: DevPage[] = [
   {
     path: "settings/audit",
     title: "Settings: audit log",
-    summary: "Who changed what and when, for every write in every module.",
+    summary: "Who changed what and when, for every write in every module: the person, the API token and the channel.",
     files: [
       { path: "src/app/pages/SettingsPages.tsx", note: "Audit list and filters" },
       { path: "src/worker/context.ts", note: "ctx.audit()" },
+      { path: "src/worker/core/audit.ts", note: "Filters and the list" },
     ],
+    tools: ["core_list_audit_log"],
     prompts: ["Add filters by person and by date range to the audit log, and a CSV export for owners."],
   },
   {
@@ -136,7 +142,7 @@ export const coreDevPages: DevPage[] = [
       { path: "docs/modules.md", note: "The module contract" },
     ],
     prompts: [
-      "Create a new “bookings” module with npm run module:new: a bookings table, list and calendar pages, MCP tools, a widget and tests, following the CRM module's shape.",
+      "Create a “bookings” module with npm run module:new and a list of fields (docs/modules.md), then add a calendar page and refuse two bookings at the same time.",
       "Create a “suppliers” module linked to catalog products, with purchase orders that add stock when received.",
     ],
   },

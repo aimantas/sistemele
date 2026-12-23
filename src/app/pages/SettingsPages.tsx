@@ -1,16 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, KeyRound, Plus, RotateCw } from "lucide-react";
+import { AlertCircle, Bot, CircleCheck, MailCheck, Plus, RotateCw, Send, X } from "lucide-react";
 import { useState } from "react";
-import { Outlet } from "react-router";
-import { ROLES, type Role } from "@/shared/auth";
+import { Link, Outlet, useSearchParams } from "react-router";
+import type { AuditActors, AuditItem, Channel } from "@/shared/audit";
+import { ROLES, type ApiToken, type Role } from "@/shared/auth";
 import type { BusinessProfile } from "@/shared/business";
+import { EMAIL_STATES, type InviteResult, type TestEmailResult } from "@/shared/email";
 import { bpsToPercent, percentToBps } from "@/shared/money";
+import { describeScope } from "@/shared/token-scope";
 import { ScrollTabs } from "../components/ScrollTabs";
+import { TokenForm } from "../components/TokenForm";
 import { api, fieldError } from "../lib/api";
 import { useFormat } from "../lib/format";
 import { mcpSetup } from "../lib/mcp-setup";
 import { useAppInfo, useCan, useUser } from "../lib/session";
-import { Badge, Button, Card, CodeBlock, ConfirmDialog, CopyButton, Dialog, EmptyState, ErrorState, Field, FormError, Input, NumberInput, PageHeader, Select, Spinner, Table, Td, Textarea, Th, Tr, useToast } from "../ui";
+import { useSetup } from "../lib/setup";
+import { Alert, AlertDescription, AlertTitle, Badge, Button, Card, CodeBlock, ConfirmDialog, CopyButton, Dialog, EmptyState, ErrorState, Field, FormError, Input, NumberInput, PageHeader, Select, Spinner, Table, Td, Textarea, Th, Tr, useToast } from "../ui";
 
 const tabs = [
   { to: "/app/settings", label: "Company", end: true },
@@ -76,7 +81,7 @@ export function BusinessSettingsPage() {
         {text("companyCode", "Company code")}
         {text("vatCode", "VAT code")}
         <div className="sm:col-span-2">{text("address", "Address")}</div>
-        {text("email", "Email", "Receives website requests; customers reply here.")}
+        {text("email", "Email", value.email ? "Customers reply here. Website requests and quote answers arrive here." : "While this is empty, every owner and admin gets website requests and quote answers.")}
         {text("phone", "Phone")}
         {text("website", "Website")}
       </Card>
@@ -124,6 +129,24 @@ interface TeamUser {
   lastLoginAt: string | null;
 }
 
+/** Stays on the page: a person who cannot sign in is not something to say in passing. */
+export function InviteNotSent({ email, reason }: { email: string; reason?: string }) {
+  return (
+    <Alert variant="destructive">
+      <AlertTitle>Invitation not sent</AlertTitle>
+      <AlertDescription>
+        <p className="wrap-anywhere">
+          {email} is on the team. {reason} Sign-in links go by email too, so they cannot sign in until it works. Check it in{" "}
+          <Link className="font-medium underline" to="/app/settings/email">
+            Settings → Email
+          </Link>
+          .
+        </p>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 export function TeamSettingsPage() {
   const me = useUser();
   const format = useFormat();
@@ -133,12 +156,12 @@ export function TeamSettingsPage() {
   const [inviting, setInviting] = useState(false);
   const [invite, setInvite] = useState({ email: "", name: "", role: "member" as Role });
   const create = useMutation({
-    mutationFn: () => api.post("/api/users", invite),
-    onSuccess: () => {
+    mutationFn: (person: typeof invite) => api.post<InviteResult>("/api/users", person),
+    onSuccess: ({ email }) => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
       setInviting(false);
       setInvite({ email: "", name: "", role: "member" });
-      toast("Invitation sent");
+      if (email.status === "sent") toast("Invitation sent");
     },
   });
   const update = useMutation({
@@ -155,6 +178,7 @@ export function TeamSettingsPage() {
           Invite person
         </Button>
       </div>
+      {create.data && create.data.email.status !== "sent" ? <InviteNotSent email={create.variables.email} reason={create.data.email.reason} /> : null}
       {users.isLoading ? <Spinner /> : null}
       {users.error ? <ErrorState error={users.error} /> : null}
       {users.data ? (
@@ -214,7 +238,7 @@ export function TeamSettingsPage() {
             <Button variant="ghost" onClick={() => setInviting(false)}>
               Cancel
             </Button>
-            <Button variant="default" loading={create.isPending} onClick={() => create.mutate()}>
+            <Button variant="default" loading={create.isPending} onClick={() => create.mutate(invite)}>
               Send invitation
             </Button>
           </>
@@ -243,32 +267,14 @@ export function TeamSettingsPage() {
   );
 }
 
-interface ApiToken {
-  id: string;
-  name: string;
-  prefix: string;
-  role: Role;
-  createdAt: string;
-  lastUsedAt: string | null;
-}
-
 export function ApiSettingsPage() {
-  const me = useUser();
   const format = useFormat();
   const toast = useToast();
   const queryClient = useQueryClient();
   const tokens = useQuery({ queryKey: ["api-tokens"], queryFn: () => api.get<{ items: ApiToken[] }>("/api/api-tokens") });
-  const [form, setForm] = useState({ name: "", role: "member" as Role });
+  const info = useAppInfo();
   const [created, setCreated] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<ApiToken | null>(null);
-  const create = useMutation({
-    mutationFn: () => api.post<{ token: string }>("/api/api-tokens", form),
-    onSuccess: (data) => {
-      setCreated(data.token);
-      setForm({ name: "", role: "member" });
-      queryClient.invalidateQueries({ queryKey: ["api-tokens"] });
-    },
-  });
   const revoke = useMutation({
     mutationFn: (id: string) => api.delete(`/api/api-tokens/${id}`),
     onSuccess: () => {
@@ -285,7 +291,7 @@ export function ApiSettingsPage() {
       <Card className="p-5">
         <h2 className="text-lg font-semibold">Connect an AI agent</h2>
         <p className="mt-1 text-foreground/80">
-          Agents use the same permissions as their token. Point any MCP client (Claude, Cursor, Codex) at <code className="rounded bg-muted px-1 font-mono text-sm">{origin}/mcp</code>.
+          An agent can do what its token allows, and no more. Point any MCP client (Claude, Cursor, Codex) at <code className="rounded bg-muted px-1 font-mono text-sm">{origin}/mcp</code>.
         </p>
         <div className="mt-4 grid gap-3">
           <CodeBlock title="MCP config" code={setup.config} />
@@ -295,31 +301,7 @@ export function ApiSettingsPage() {
 
       <Card className="p-5">
         <h2 className="text-lg font-semibold">Create a token</h2>
-        <form
-          className="mt-4 flex flex-wrap items-end gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            create.mutate();
-          }}
-        >
-          <Field label="Name" className="min-w-56 flex-1" error={fieldError(create.error, "name")}>
-            {(props) => <Input {...props} placeholder="Claude on my laptop" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />}
-          </Field>
-          <Field label="Access">
-            {(props) => (
-              <Select {...props} value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value as Role })}>
-                {ROLES.filter((role) => role === "member" || role === me.role || (me.role === "owner" && role === "admin")).map((role) => (
-                  <option key={role} value={role}>
-                    {role}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Button type="submit" variant="default" icon={<KeyRound />} loading={create.isPending}>
-            Create token
-          </Button>
-        </form>
+        <TokenForm onCreated={setCreated} />
         {created ? (
           <div className="mt-4 rounded-md border border-warning/40 bg-warning/10 p-3">
             <p className="text-sm font-medium text-warning">Copy this token now. It will not be shown again. The config and the command above include it.</p>
@@ -336,27 +318,40 @@ export function ApiSettingsPage() {
           <thead>
             <tr>
               <Th>Token</Th>
-              <Th>Access</Th>
-              <Th>Last used</Th>
+              <Th className="hidden md:table-cell">Access</Th>
+              <Th className="hidden md:table-cell">Expires</Th>
+              <Th className="hidden md:table-cell">Last used</Th>
               <Th />
             </tr>
           </thead>
           <tbody>
-            {tokens.data.items.map((token) => (
-              <Tr key={token.id}>
-                <Td>
-                  <p className="font-medium">{token.name}</p>
-                  <p className="font-mono text-xs text-muted-foreground">{token.prefix}…</p>
-                </Td>
-                <Td>{token.role}</Td>
-                <Td>{format.relative(token.lastUsedAt)}</Td>
-                <Td align="right">
-                  <Button size="sm" variant="ghost" onClick={() => setRevoking(token)}>
-                    Revoke
-                  </Button>
-                </Td>
-              </Tr>
-            ))}
+            {tokens.data.items.map((token) => {
+              const access = [token.role, ...describeScope(token, info?.modules ?? [])].join(" · ");
+              const expired = Boolean(token.expiresAt && token.expiresAt <= new Date().toISOString());
+              const expires = expired ? <Badge tone="danger">Expired</Badge> : token.expiresAt ? format.date(token.expiresAt) : "Never";
+              return (
+                <Tr key={token.id}>
+                  <Td className="wrap-anywhere">
+                    <p className="font-medium">{token.name}</p>
+                    <p className="font-mono text-xs text-muted-foreground">{token.prefix}…</p>
+                    <div className="mt-1 grid justify-items-start gap-0.5 text-xs text-muted-foreground md:hidden">
+                      <p>{access}</p>
+                      <p>
+                        {expired ? expires : <>Expires: {expires}</>} · {token.lastUsedAt ? `used ${format.relative(token.lastUsedAt)}` : "not used yet"}
+                      </p>
+                    </div>
+                  </Td>
+                  <Td className="hidden md:table-cell">{access}</Td>
+                  <Td className="hidden whitespace-nowrap md:table-cell">{expires}</Td>
+                  <Td className="hidden whitespace-nowrap md:table-cell">{format.relative(token.lastUsedAt)}</Td>
+                  <Td align="right">
+                    <Button size="sm" variant="ghost" onClick={() => setRevoking(token)}>
+                      Revoke
+                    </Button>
+                  </Td>
+                </Tr>
+              );
+            })}
           </tbody>
         </Table>
       ) : tokens.isSuccess ? (
@@ -375,34 +370,71 @@ export function ApiSettingsPage() {
   );
 }
 
+const EMAIL_TONES = { not_connected: "warning", test_sender: "warning", ready: "success" } as const;
+
+/** Whether email reaches people, what to do when it does not, and a real email to try it. */
+function EmailSetupCard() {
+  const setup = useSetup();
+  const queryClient = useQueryClient();
+  const test = useMutation({
+    mutationFn: () => api.post<TestEmailResult>("/api/settings/email/test"),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["email-log"] }),
+  });
+  if (setup.isLoading) return <Spinner />;
+  if (!setup.data) return <ErrorState error={setup.error} retry={() => setup.refetch()} />;
+  const { state, text, from } = setup.data.email;
+  return (
+    <Card className="grid gap-4 p-5">
+      <div>
+        <div className="flex items-center gap-2">
+          <h2 className="text-lg font-semibold">Resend</h2>
+          <Badge tone={EMAIL_TONES[state]}>{EMAIL_STATES[state].label}</Badge>
+        </div>
+        <p className="mt-1 text-foreground/80">{text} Every attempt is listed below.</p>
+        {from ? <p className="mt-1 text-sm text-muted-foreground">Sender: {from}</p> : null}
+      </div>
+      {state === "ready" ? null : (
+        <div className="grid gap-2 text-sm text-foreground/80">
+          <p>To send email from your own address:</p>
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>Verify your domain at resend.com/domains.</li>
+            {state === "not_connected" ? (
+              <li>
+                Create an API key at resend.com/api-keys and run <code className="rounded bg-muted px-1 font-mono">npx wrangler secret put RESEND_API_KEY</code>.
+              </li>
+            ) : null}
+            <li>
+              Set <code className="rounded bg-muted px-1 font-mono">EMAIL_FROM</code> in wrangler.jsonc to an address on that domain, deploy, and send yourself a test email here.
+            </li>
+          </ol>
+          {state === "not_connected" ? <p className="text-muted-foreground">While you develop, the terminal prints every email instead.</p> : null}
+        </div>
+      )}
+      {state === "not_connected" ? null : (
+        <Button variant="outline" className="justify-self-start" icon={<Send />} loading={test.isPending} onClick={() => test.mutate()}>
+          Send a test email to me
+        </Button>
+      )}
+      {test.data ? (
+        <Alert variant={test.data.status === "sent" ? "default" : "destructive"}>
+          {test.data.status === "sent" ? <MailCheck /> : <AlertCircle />}
+          <AlertDescription>
+            <p>{test.data.message}</p>
+            {test.data.detail ? <p className="text-xs">Resend's answer: {test.data.detail}</p> : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      <FormError error={test.error} />
+    </Card>
+  );
+}
+
 export function EmailSettingsPage() {
-  const info = useAppInfo();
   const format = useFormat();
   const log = useQuery({ queryKey: ["email-log"], queryFn: () => api.get<{ items: Array<{ id: string; to: string; subject: string; template: string; status: string; error: string | null; createdAt: string }> }>("/api/email-log") });
   return (
     <div className="grid max-w-5xl gap-6">
-      <Card className="p-5">
-        <div className="flex items-center gap-2">
-          <h2 className="text-lg font-semibold">Resend</h2>
-          {info?.emailConfigured ? <Badge tone="success">Connected</Badge> : <Badge tone="warning">Not connected</Badge>}
-        </div>
-        {info?.emailConfigured ? (
-          <p className="mt-1 text-foreground/80">Emails go out through Resend. Every attempt is listed below.</p>
-        ) : (
-          <div className="mt-2 grid gap-2 text-foreground/80">
-            <p>Emails are printed to the Worker log instead of being sent. To send real email:</p>
-            <ol className="list-decimal space-y-1 pl-5 text-sm">
-              <li>Create an API key at resend.com and verify your sending domain.</li>
-              <li>
-                Run <code className="rounded bg-muted px-1 font-mono">npx wrangler secret put RESEND_API_KEY</code>.
-              </li>
-              <li>
-                Set <code className="rounded bg-muted px-1 font-mono">EMAIL_FROM</code> in wrangler.jsonc to an address on that domain, then deploy.
-              </li>
-            </ol>
-          </div>
-        )}
-      </Card>
+      <EmailSetupCard />
       {log.data?.items.length ? (
         <Table>
           <thead>
@@ -514,36 +546,92 @@ export function EventsSettingsPage() {
   );
 }
 
+const CHANNEL_NAMES: Record<Channel, string> = { dashboard: "Admin panel", api: "API", mcp: "MCP", public: "Website", system: "System" };
+
+/** "system" has no entry here: nothing in the kit writes on its own yet. The API takes it. */
+const AUDIT_FILTERS: Array<[by: AuditActors | "", label: string, empty: string]> = [
+  ["", "Everyone", "Nothing has been changed yet"],
+  ["people", "People", "Nothing recorded for people yet"],
+  ["agents", "Agents and scripts", "Nothing recorded for agents and scripts yet"],
+  ["visitors", "Website visitors", "Nothing recorded for website visitors yet"],
+];
+
 export function AuditSettingsPage() {
   const format = useFormat();
-  const log = useQuery({ queryKey: ["audit"], queryFn: () => api.get<{ items: Array<{ id: string; actor: string; action: string; summary: string; createdAt: string }> }>("/api/audit?limit=200") });
-  if (log.isLoading) return <Spinner />;
-  if (log.error) return <ErrorState error={log.error} />;
+  const [params, setParams] = useSearchParams();
+  const [by, , empty] = AUDIT_FILTERS.find(([value]) => value === params.get("by")) ?? AUDIT_FILTERS[0]!;
+  const tokenId = params.get("token") ?? "";
+  const log = useQuery({
+    queryKey: ["audit", { by, tokenId }],
+    queryFn: () => api.get<{ items: AuditItem[] }>(`/api/audit?${new URLSearchParams({ limit: "200", ...(tokenId ? { tokenId } : by ? { by } : {}) }).toString()}`),
+  });
+  const filter = (next: Record<string, string>) => setParams(next, { replace: true });
+  const items = log.data?.items ?? [];
+  /** Which token and which way in. A person in the admin panel needs no explanation. */
+  const through = ({ token, channel, actorId }: AuditItem) =>
+    token ? (
+      <span className="flex min-w-0 items-center gap-1">
+        <Bot className="size-3.5 shrink-0" aria-hidden />
+        <button type="button" className="truncate font-medium text-primary underline-offset-4 hover:underline" title={`Show only what ${token.name} did`} onClick={() => filter({ token: token.id })}>
+          {token.name}
+        </button>
+        {channel ? <span className="shrink-0">· {CHANNEL_NAMES[channel]}</span> : null}
+      </span>
+    ) : actorId && channel && channel !== "dashboard" ? (
+      CHANNEL_NAMES[channel]
+    ) : null;
+
   return (
-    <Table>
-      <thead>
-        <tr>
-          <Th className="hidden md:table-cell">When</Th>
-          <Th className="hidden md:table-cell">Who</Th>
-          <Th>What</Th>
-        </tr>
-      </thead>
-      <tbody>
-        {log.data?.items.map((item) => (
-          <Tr key={item.id}>
-            <Td className="hidden whitespace-nowrap md:table-cell">{format.dateTime(item.createdAt)}</Td>
-            <Td className="hidden md:table-cell">{item.actor}</Td>
-            <Td className="max-md:wrap-anywhere">
-              <p>{item.summary}</p>
-              <p className="text-xs text-muted-foreground md:hidden">
-                {format.dateTime(item.createdAt)} · {item.actor}
-              </p>
-              <p className="font-mono text-xs text-muted-foreground">{item.action}</p>
-            </Td>
-          </Tr>
-        ))}
-      </tbody>
-    </Table>
+    <div className="grid grid-cols-1 gap-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <Select aria-label="Show changes by" className="w-56" value={tokenId ? "agents" : by} onChange={(event) => filter(event.target.value ? { by: event.target.value } : {})}>
+          {AUDIT_FILTERS.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </Select>
+        {tokenId ? (
+          <Button size="sm" variant="secondary" className="max-w-full" icon={<X />} onClick={() => filter({ by: "agents" })}>
+            <span className="truncate">Only {items[0]?.token?.name ?? "one token"}</span>
+          </Button>
+        ) : null}
+      </div>
+      {log.isLoading ? <Spinner /> : null}
+      {log.error ? <ErrorState error={log.error} retry={() => log.refetch()} /> : null}
+      {items.length ? (
+        <Table>
+          <thead>
+            <tr>
+              <Th className="hidden md:table-cell">When</Th>
+              <Th className="hidden md:table-cell">Who</Th>
+              <Th>What</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <Tr key={item.id}>
+                <Td className="hidden whitespace-nowrap md:table-cell">{format.dateTime(item.createdAt)}</Td>
+                <Td className="hidden max-w-64 md:table-cell">
+                  <p className="truncate">{item.actor}</p>
+                  <div className="text-xs text-muted-foreground">{through(item)}</div>
+                </Td>
+                <Td className="max-md:w-full max-md:max-w-0 max-md:wrap-anywhere">
+                  <p>{item.summary}</p>
+                  <p className="text-xs text-muted-foreground md:hidden">
+                    {format.dateTime(item.createdAt)} · {item.actor}
+                  </p>
+                  <div className="text-xs text-muted-foreground md:hidden">{through(item)}</div>
+                  <p className="font-mono text-xs text-muted-foreground">{item.action}</p>
+                </Td>
+              </Tr>
+            ))}
+          </tbody>
+        </Table>
+      ) : log.isSuccess ? (
+        <EmptyState title={tokenId ? "This token has not changed anything yet" : empty} description={by && !tokenId ? "Older entries do not say how a change was made. Find them under Everyone." : undefined} />
+      ) : null}
+    </div>
   );
 }
 

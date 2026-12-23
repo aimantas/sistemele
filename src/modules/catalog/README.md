@@ -62,6 +62,8 @@ Tools that take `productId` also accept a SKU.
 | `catalog.low-stock` | 2 × 1 | Products at or below their reorder point, linked to the product. |
 | `catalog.recent-movements` | 2 × 2 | Latest movements with signed quantity and reason. |
 
+Setup step: `catalog.first-product`, done with any product.
+
 ## Events
 
 | Event | Handled how |

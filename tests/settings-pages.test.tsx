@@ -18,7 +18,7 @@ const { edgeFades } = import.meta.glob<{ edgeFades: (strip: { scrollLeft: number
 
 const owner = { id: "usr_owner", email: "owner@example.com", name: "Owner", role: "owner" };
 
-function render(Page: ComponentType, data: Array<[queryKey: string[], value: unknown]>): string {
+function render(Page: ComponentType, data: Array<[queryKey: unknown[], value: unknown]>): string {
   const client = new QueryClient();
   client.setQueryData(["session"], { user: owner });
   for (const [key, value] of data) client.setQueryData(key, value);
@@ -61,10 +61,14 @@ describe("settings tables on a phone", () => {
   });
 
   it("Audit log shows who and when under what happened", () => {
-    const item = { id: "aud_1", actor: "Rasa", action: "user.updated", summary: "Updated jonas@example.com", createdAt: "2026-03-02T09:00:00.000Z" };
-    const [head, row] = phoneRows(render(AuditSettingsPage, [[["audit"], { items: [item] }]]));
+    const item = { id: "aud_1", actor: "Rasa", actorId: "usr_rasa", channel: "dashboard", token: null, action: "user.updated", entityType: "user", entityId: "usr_jonas", summary: "Updated jonas@example.com", createdAt: "2026-03-02T09:00:00.000Z" };
+    const byAgent = { ...item, id: "aud_2", channel: "mcp", token: { id: "tok_1", name: "Claude on my laptop" } };
+    const old = { ...item, id: "aud_3", channel: null };
+    const [head, person, agent, before] = phoneRows(render(AuditSettingsPage, [[["audit", { by: "", tokenId: "" }], { items: [item, byAgent, old] }]]));
     expect(head).toEqual(["What"]);
-    expect(row).toEqual([expect.stringMatching(/^Updated jonas@example\.com .*2026.* · Rasa user\.updated$/)]);
+    expect(person).toEqual([expect.stringMatching(/^Updated jonas@example\.com .*2026.* · Rasa user\.updated$/)]);
+    expect(agent).toEqual([expect.stringMatching(/ · Rasa Claude on my laptop · MCP user\.updated$/)]);
+    expect(before).toEqual(person);
   });
 });
 

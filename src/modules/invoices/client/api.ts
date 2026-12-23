@@ -27,7 +27,7 @@ export function useInvoice(id: string) {
   return useQuery({ queryKey: invoiceKeys.detail(id), queryFn: () => api.get<InvoiceDetail>(`/api/invoices/${id}`), enabled: Boolean(id) });
 }
 
-/** Seller defaults (VAT rate, payment terms). Same key as Settings → Business. */
+/** Seller defaults (VAT rate, payment terms). Same key as Settings → Company. */
 export function useBusiness() {
   return useQuery({ queryKey: ["settings", "business"], queryFn: () => api.get<{ business: BusinessProfile }>("/api/settings/business"), staleTime: 60_000 });
 }

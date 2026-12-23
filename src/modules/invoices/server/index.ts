@@ -69,4 +69,9 @@ export const invoicesModule: ServerModule = {
       }),
     );
   },
+
+  async setup(ctx) {
+    const { legalName, address, iban } = await ctx.business();
+    return [{ id: "invoices.details", done: Boolean(legalName && address && iban) }];
+  },
 };

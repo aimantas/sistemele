@@ -31,16 +31,44 @@ direction of imports between them.
 ## Create one
 
 ```bash
-npm run module:new bookings "Bookings"
+npm run module:new bookings "Bookings" "service:text, date:date, price:money?, status:new|confirmed|done, customer:contact"
 ```
 
-The script creates these files with working placeholders, registers the module
-in `src/modules/server.ts` and `client.ts`, and enables it in
-`sistemele.config.ts`. Replace the placeholders with the real domain:
+The id, the name in the menu, and the fields as `name:type`. That gives you a
+working module: the table, the API, five MCP tools (list, get, create, update,
+delete), a list with search and a filter, a form, a dashboard card, a metric,
+demo data, a README and tests. It is registered in `src/modules/server.ts` and
+`client.ts` and switched on in `sistemele.config.ts`. Then `npm run db:migrate`
+and `npm run dev`.
+
+| Type | Holds | Stored as |
+| --- | --- | --- |
+| `text`, `long` | One line (200 characters), or several (5,000) | TEXT |
+| `email`, `phone`, `url` | Checked where it can be; `url` is http or https | TEXT |
+| `integer`, `number` | A whole number, or one with decimals | INTEGER, REAL |
+| `money` | An amount, 0 or more. `price` becomes `priceCents` | INTEGER, cents |
+| `percent` | 0–100%. `discount` becomes `discountBps` | INTEGER, basis points |
+| `date`, `time` | A calendar date, and a time of day in the company's time zone | `YYYY-MM-DD`, `HH:MM` |
+| `boolean` | Yes or no, no at first | 0 or 1 |
+| `new\|confirmed\|done` | One of these, the first one at first. The first such field is the filter of the list | TEXT with a CHECK |
+| `contact` | A CRM contact. `customer` becomes `customerId`, and answers also have `customerName` | TEXT, references `contacts` |
+| `teammate` | A person on the team, the same way | TEXT, references `users` |
+
+- A field is needed unless it ends in `?`: `price:money?`.
+- The first needed `text` field is what lists, search and the audit log call a record by, so there must be one.
+- The script says what it calls one of them ("booking"). When that is wrong, give both: `"Staff/Employee"`.
+- A name the code around it already uses gets another one there: "Cases" becomes `CaseRecord`, because `case` is a JavaScript word. People still read "case".
+- Without fields you get `name:text, notes:long?`.
+- Everything is checked before the first file is written, and existing files are never overwritten. To start over, delete what the script made and take the module out of the three files it is registered in; it refuses to run on leftovers.
+- The migration gets the number after the highest one in use.
+
+What it does not write is what only you know: rules between fields, who may do
+what beyond "members may", events, public pages. What to keep to when you
+change or add code:
 
 - **Tables.** TEXT ids (`newId("<prefix>")`), `created_at` and `updated_at` as ISO text with a `strftime('%Y-%m-%dT%H:%M:%fZ','now')` default, cents and bps as integers, CHECK constraints for enums, indexes for list filters. Then `npm run db:migrate`.
 - **Schemas.** `.trim()`, `.max()` and messages a customer understands. Response types in camelCase.
-- **Services.** One exported function per use case. Reads check the role, alias columns to camelCase and return `{ items, total }` for lists; search uses `likePattern()` with `ESCAPE '\'`. Multi-row writes go in one `ctx.db.batch([...])`. Errors are `notFound("Booking")`, `conflict("…")`, `badRequest("…")` and `forbidden()` from `@/worker/lib/errors`. A write looks like this:
+- **Services.** One exported function per use case. Reads check the role, alias columns to camelCase and return `{ items, total }` for lists; search uses `likePattern()` with `ESCAPE '\'`. Multi-row writes go in one `ctx.db.batch([...])`. Errors are `notFound("Booking")`, `conflict("…")`, `badRequest("…")` and `forbidden()` from `@/worker/lib/errors`. A write that could hand the installation to someone else (people, roles, payment details, keys) also calls `requireAccountManager(user)` from `src/worker/auth/token-scope.ts`, so an API token needs an owner's permission. A write looks like this:
 
   ```ts
   export async function createBooking(ctx: ModuleContext, raw: BookingInput) {
@@ -56,8 +84,9 @@ in `src/modules/server.ts` and `client.ts`, and enables it in
 
 - **Routes and tools.** Both call services with `getContext(c)` or `ctx` and hold no logic or SQL. Signed-in routes go in `api`. Anonymous ones go in `publicApi` with `enforceRateLimit`. Tools: [Adding an MCP tool](extending.md#adding-an-mcp-tool).
 - **Screens.** The kit in `@/app/ui`, hooks in `client/api.ts`, `fieldError(error, "field")` in forms, a back link on detail pages. Write a note in `client/dev.ts` for every route.
-- **Dashboard.** A [widget or metric](dashboard.md) if there is a number or a list worth seeing daily.
-- **Seed, tests, README.** Fictional data with `INSERT OR IGNORE`; tests as in [testing.md](testing.md); a README with tables, API, tools, metrics, widgets and events.
+- **Dashboard.** A [widget or metric](dashboard.md) if there is a number or a list worth seeing daily, and a [setup step](dashboard.md#the-setup-checklist) if a new installation has something to do first.
+- **Staff email.** `notifyStaff` tells the team what a customer did ([email.md](email.md)). Never send to `business.email` yourself: it is empty in a new installation.
+- **Seed, tests, README.** Fictional data with `INSERT OR IGNORE`; a test for every rule you add, as in [testing.md](testing.md); a README with tables, API, tools, metrics, widgets and events.
 
 ## Change the schema
 
@@ -85,7 +114,7 @@ idempotent, because a failed delivery runs again
 | Field | Mounted at / used by |
 | --- | --- |
 | `requires` | Startup check; also allows importing that module's `shared/` and `client/`. |
-| `api` | `/api/<id>/*`, signed-in users and API tokens. |
+| `api` | `/api/<id>/*`, signed-in users and API tokens. A token's limits (read only, modules, expiry) are checked before your route runs, and the same goes for `tools`. |
 | `publicApi` | `/api/public/<id>/*`, anonymous. Validate, rate-limit, never leak other records. |
 | `site` | Public SSR routes at `/`. |
 | `siteLinks` | Fixed header links on the public site. |
@@ -96,10 +125,12 @@ idempotent, because a failed delivery runs again
 | `search` | Command palette and `core_search` tool. One that throws is named in `failed`; the others still answer. |
 | `sitemap` | `/sitemap.xml` entries. |
 | `home` | Public home page: an optional hero (headline, lead, description) and sections below it, e.g. the content module's latest posts. Without a hero, `/` is the starter home (`src/worker/site/starter-home.tsx`) and the sections show inside it. |
+| `setup` | Which of the module's [setup steps](dashboard.md#the-setup-checklist) are done: the Getting started card, `/api/setup` and the `core_setup_status` tool. One fast query each. One that throws is named in `failed`; the others still answer. |
 
 `ClientModule`: `nav`, `routes` (relative to `/app`, use `lazy`), `widgets`,
-`quickActions`, `dev` (developer panel notes: for each route, its files, MCP
-tools and starter prompts for a coding agent; required for every route).
+`quickActions`, `setupSteps` (the title, text and link of each setup step),
+`dev` (developer panel notes: for each route, its files, MCP tools and starter
+prompts for a coding agent; required for every route).
 
 ## Switching modules off
 

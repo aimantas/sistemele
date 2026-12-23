@@ -29,5 +29,6 @@ export const contentClient: ClientModule = {
     { label: "New post", to: "/app/content/posts?new=1", icon: SquarePen },
     { label: "New page", to: "/app/content/pages?new=1", icon: FilePlus },
   ],
+  setupSteps: [{ id: "content.home-page", title: "Publish your home page", text: "It replaces the starter page that visitors see now.", href: "/app/content/pages" }],
   dev: contentDev,
 };

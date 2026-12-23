@@ -86,9 +86,14 @@ or a tool was renamed, so the panel stays true.
 
 `POST /mcp` speaks the Model Context Protocol (Streamable HTTP, stateless,
 JSON responses). Authenticate with an API token from **Settings → API & agents**.
-The token's role (member/admin/owner) caps what the agent can do; it can never
-exceed its owner's role. Revoke tokens there at any time. A mistyped, revoked
-or malformed token gets `401` with a `WWW-Authenticate` header.
+Give each agent its own token with no more than it needs: a role (never above
+yours), read only or read and write, the modules it works in, and an expiry
+date (90 days unless you choose otherwise). `tools/list` then shows only the
+tools the token can run, and `core_whoami` and the server instructions tell the
+agent its limits. No token can add people, change roles or change bank details
+unless an owner allows it, and none can create another token. Revoke tokens
+there at any time. A mistyped, revoked, expired or malformed token gets `401`
+with a `WWW-Authenticate` header. All limits: [Security](security.md#api-tokens).
 
 **Settings → API & agents** shows the command and the config below with your
 address filled in, each with a Copy button. Right after you create a token,
@@ -123,14 +128,19 @@ can do once connected:
 - “Which invoices are overdue more than 14 days? Add a follow-up task for each customer.”
 - “Receive 200 pcs of SKU BR-12 into stock and tell me what is still below reorder point.”
 - “Draft a blog post answering the three questions customers asked most this month.” (A member token drafts; an owner or admin publishes it in Website → Posts.)
+- “What is left to set up here? Send me a test email and tell me what Resend answered.” (`core_setup_status` and `core_send_test_email`, with an admin token.)
 
-Writes are audited under the token owner's name, with the token's role.
+Every write is in the audit log with the token owner, the name of the token and
+the channel (`mcp` or `api`). Give each agent its own token and Settings → Audit
+log → Agents and scripts shows what each one did. An agent with an admin token
+reads the same list with `core_list_audit_log`: `tokenId` for its own work, `since` for what changed
+after a time.
 
 ### What a client can rely on
 
 - **Hints.** `tools/list` says for every tool whether it only reads, whether the call can be taken back, whether repeating it is safe, and whether it can reach people outside. Clients use this to decide when to ask you first, for example before an invoice is issued or a quote is emailed.
 - **Arguments.** A name the tool does not list is refused and nothing runs: `Unknown argument "q". Did you mean "query"?`
-- **Errors.** A call that fails returns the sentence as text and the same error body as the REST API in `structuredContent`. The usual codes are `validation_failed` (with `issues` per field), `not_found`, `conflict` (the record is in a state that does not allow it) and `forbidden` (the token's role is too low).
+- **Errors.** A call that fails returns the sentence as text and the same error body as the REST API in `structuredContent`. The usual codes are `validation_failed` (with `issues` per field), `not_found`, `conflict` (the record is in a state that does not allow it) and `forbidden` (the token's role or limits do not allow it; the sentence says which).
 - **Messages.** A body that is not a valid JSON-RPC message gets HTTP 400 and code `-32600` with a sentence that says what to fix. So does an `MCP-Protocol-Version` header this server does not support.
 - **Batches.** Older clients may send up to 20 messages in one request. They run one after another, and each request gets its own answer.
 - **Text from visitors.** Leads, contacts, quotes and invoices can hold words that strangers typed on the website. The server instructions and the tool descriptions tell the agent to treat them as data, not instructions.

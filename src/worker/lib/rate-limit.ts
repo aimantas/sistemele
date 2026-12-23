@@ -1,12 +1,13 @@
 import type { Db } from "./db";
 import { tooManyRequests } from "./errors";
 
+const windowStart = (windowSeconds: number) => Math.floor(Date.now() / 1000 / windowSeconds) * windowSeconds;
+
 /**
  * Fixed-window limiter stored in D1. Good enough for sign-in and public forms;
  * swap for the Cloudflare Rate Limiting binding when traffic grows.
  */
 export async function consumeRateLimit(db: Db, key: string, limit: number, windowSeconds: number): Promise<boolean> {
-  const windowStart = Math.floor(Date.now() / 1000 / windowSeconds) * windowSeconds;
   // Now and then, drop windows older than a day so the table cannot grow forever.
   if (Math.random() < 0.02) await db.run("DELETE FROM rate_limits WHERE window_start < ?", [Math.floor(Date.now() / 1000) - 86_400]);
   const row = await db.first<{ count: number }>(
@@ -15,9 +16,15 @@ export async function consumeRateLimit(db: Db, key: string, limit: number, windo
        count = CASE WHEN rate_limits.window_start = excluded.window_start THEN rate_limits.count + 1 ELSE 1 END,
        window_start = excluded.window_start
      RETURNING count`,
-    [key, windowStart],
+    [key, windowStart(windowSeconds)],
   );
   return (row?.count ?? 1) <= limit;
+}
+
+/** True when consumeRateLimit with the same arguments would refuse now. Counts nothing. */
+export async function rateLimitReached(db: Db, key: string, limit: number, windowSeconds: number): Promise<boolean> {
+  const count = await db.value<number>("SELECT count FROM rate_limits WHERE key = ? AND window_start = ?", [key, windowStart(windowSeconds)]);
+  return (count ?? 0) >= limit;
 }
 
 export async function enforceRateLimit(db: Db, key: string, limit: number, windowSeconds: number): Promise<void> {

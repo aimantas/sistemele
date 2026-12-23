@@ -61,7 +61,7 @@ What the agent gets:
 - [AGENTS.md](AGENTS.md): rules, map, recipes and the definition of done (Claude Code reads it through `CLAUDE.md`).
 - A README in every module: tables, API, MCP tools, metrics, widgets, events.
 - [docs/extending.md](docs/extending.md): what to reuse and how to add a module without breaking the rules.
-- `npm run module:new <id> "<Name>"`, `npm run doctor`, and Claude Code commands: `/new-module`, `/add-widget`, `/add-dashboard-template`, `/add-mcp-tool`, `/seo-check`, `/ship-check`.
+- `npm run module:new <id> "<Name>" "<fields>"`, `npm run doctor`, and Claude Code commands: `/new-module`, `/add-widget`, `/add-dashboard-template`, `/add-mcp-tool`, `/seo-check`, `/ship-check`.
 - The skill for any skills-compatible agent: `npx skills add aimantas/sistemele`.
 
 Prompts that work:
@@ -80,7 +80,7 @@ Prompts that work:
 | **Invoices** | Gap-free numbering, immutable once issued, partial payments, overdue tracking, bank-transfer details, a private invoice link. |
 | **Website pages & blog** | Pages and posts in Markdown with drafts, scheduling, a site-menu position, RSS and BlogPosting data. Agents draft; owners and admins publish. |
 | **Dashboard** | Drag-and-drop cards, KPI metrics from every module, templates (Owner, Sales, Operations, Minimal), layouts saved per user. |
-| **Core** | Passwordless sign-in, owner/admin/member roles, team list for assignments, API tokens, audit log, CSRF protection, security headers, rate limits, email log, brand settings (SVG logo, colours, corners) with no code. |
+| **Core** | Passwordless sign-in, owner/admin/member roles, team list for assignments, API tokens, audit log, CSRF protection, security headers, rate limits, email log with a test email, a setup checklist, brand settings (SVG logo, colours, corners) with no code. |
 | **For agents** | Every module exposes typed services, a REST API and MCP tools at `/mcp`; `llms.txt` and Markdown responses for public pages; tests against a real D1. |
 
 Modules are switched on in `sistemele.config.ts` and talk through typed
@@ -112,7 +112,7 @@ Create an API token in Settings → API & agents, then:
 claude mcp add --transport http sistemele https://your-domain/mcp --header "Authorization: Bearer sk_…"
 ```
 
-The token's role limits what the agent can do. See [docs/ai-agents.md](docs/ai-agents.md).
+The token limits what the agent can do: its role, read only or read and write, chosen modules, an expiry date. See [docs/ai-agents.md](docs/ai-agents.md).
 
 ## Documentation
 

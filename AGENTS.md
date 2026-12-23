@@ -47,7 +47,7 @@ npm run check       # typecheck, lint, tests
 npm run build       # production build
 npm run db:migrate  # apply migrations to the local D1
 npm run db:reset    # wipe the local D1, migrate, seed
-npm run module:new <id> "<Name>"   # scaffold and register a module
+npm run module:new <id> "<Name>" "<fields>"   # a working module from its fields
 npm run doctor      # config and wiring checks
 npx vitest run tests/crm.test.ts   # one test file
 ```
@@ -64,10 +64,10 @@ Open the row that matches the task. There is no need to read the others.
 | Change a module | Its `README.md` in `src/modules/<id>/`: tables, API, tools, rules |
 | New module, endpoint, table, field or event | [docs/modules.md](docs/modules.md) |
 | MCP tool | [docs/extending.md](docs/extending.md#adding-an-mcp-tool) |
-| Dashboard card, KPI metric or template | [docs/dashboard.md](docs/dashboard.md) |
+| Dashboard card, KPI metric, template or setup step | [docs/dashboard.md](docs/dashboard.md) |
 | Screen or component | [DESIGN.md](DESIGN.md) for the look, [docs/design-system.md](docs/design-system.md) for the kit |
 | Public page | [docs/seo.md](docs/seo.md) |
-| Email | [docs/email.md](docs/email.md) |
+| Email to a customer or to staff | [docs/email.md](docs/email.md) |
 | Sign-in, tokens or a public endpoint | [docs/security.md](docs/security.md) |
 | Request flow, event retries, data rules | [docs/architecture.md](docs/architecture.md) |
 | Tests | [docs/testing.md](docs/testing.md) |

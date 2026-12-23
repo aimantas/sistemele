@@ -68,7 +68,7 @@ A public page is a `site` Hono route that returns `renderPage`:
 
 - Pages and blog posts: dashboard → Website (content module). Each live page has its own title, description (the summary), canonical URL and breadcrumb; posts add `BlogPosting` JSON-LD and article dates. See `src/modules/content/README.md`.
 - Home page: the content module's page with the address `home` replaces the default headline and adds its text; modules add sections through `home()` (latest posts). The default copy, contact and privacy text live in `src/worker/site/content.ts`.
-- Business identity (name, address, contacts): Settings → Business.
+- Business identity (name, address, contacts): Settings → Company.
 - Styles: `src/worker/site/styles.css` (tokens at the top).
 - Header links: `siteLinks` (fixed) and `siteMenu` (from data, e.g. pages with a menu position) in module server definitions; the contact link appears when CRM is on.
 - `PageMeta` also takes `publishedTime`/`modifiedTime` (article dates) and `alternates` (e.g. an RSS feed link).

@@ -15,15 +15,17 @@ change, a new field or a new screen on an existing module.
 | --- | --- |
 | Sign-in, users, roles, API tokens | Core (`src/worker/auth`, `ctx.requireRole`, Settings → Team, Settings → API & agents) |
 | Who owns a record | `assertTeamMember` + `GET /api/team` (`src/worker/lib/team.ts`), `OwnerSelect` in the CRM client |
-| History of changes | `ctx.audit({...})` on every write; Settings → Audit log |
+| History of changes | `ctx.audit({...})` on every write (it adds the person, token and channel); Settings → Audit log, `GET /api/audit`, `core_list_audit_log` |
 | People and companies | CRM contacts (`requires: ["crm"]`, `ContactPicker`) |
 | Incoming requests | CRM leads; `POST /api/public/crm/inquiries` |
 | A sales process | CRM pipeline stages (Pipeline → Stages), not a new status column |
 | Prices, VAT, totals | `src/shared/money.ts`, `src/shared/lines.ts` |
 | Documents with numbers | `gapFreeNumberStatements` (`src/worker/lib/sequences.ts`) |
+| Document lines with a product | `assertProducts` (`src/worker/lib/products.ts`): an unknown product is a 422 on its line |
 | Products, services, stock | Catalog module and its stock ledger |
 | Text pages, blog posts | Content module (no code: Website → Pages/Posts or the `content_*` tools) |
-| Email | `renderEmail` + `ctx.sendEmail` (`docs/email.md`) |
+| Email | `renderEmail` + `ctx.sendEmail` to a customer, `notifyStaff` to tell staff (`docs/email.md`) |
+| First steps of a new installation | `setup` and `setupSteps` in the module; they appear in the Getting started card (`docs/dashboard.md`) |
 | Dashboard numbers | A metric in the module's `metrics`; it appears in Customize → Add card |
 | Search | The module's `search()` hook (Ctrl/Cmd+K) |
 | Public pages, SEO | `renderPage` with unique meta, sitemap entry (`docs/seo.md`) |
@@ -35,10 +37,15 @@ handler) instead of writing a parallel version.
 
 ## Add a module
 
-A new capability is a folder that copies the CRM module's shape:
-`npm run module:new bookings "Bookings"`, then [modules.md](modules.md).
-Switch it on or off in `sistemele.config.ts`. Off removes its routes, screens,
-widgets and tools; its tables stay.
+Give the script the fields and it writes a working module, tests included:
+
+```bash
+npm run module:new bookings "Bookings" "service:text, date:date, price:money?, status:new|confirmed|done, customer:contact"
+```
+
+The field types and what to add after that are in [modules.md](modules.md); the
+CRM module is the reference. Switch a module on or off in `sistemele.config.ts`.
+Off removes its routes, screens, widgets and tools; its tables stay.
 
 ## Make it work for people and agents
 
