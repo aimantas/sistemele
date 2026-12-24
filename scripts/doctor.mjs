@@ -71,6 +71,10 @@ for (const id of enabled) {
 }
 ok.push(`Modules enabled: ${enabled.join(", ") || "none"}`);
 
+// Numbers. Settings → Company refuses equal prefixes (src/shared/business.ts), but these are the defaults until someone saves there.
+const [invoicePrefix, quotePrefix] = ["invoicePrefix", "quotePrefix"].map((key) => config.match(new RegExp(`${key}:\\s*"([^"]*)"`, "u"))?.[1].normalize("NFKC").toLowerCase().replace(/\s+/gu, ""));
+if (invoicePrefix && invoicePrefix === quotePrefix) warnings.push("invoicePrefix and quotePrefix in sistemele.config.ts are the same: a quote and an invoice get the same number. Change quotePrefix");
+
 // Dashboard templates reference real widget types and metric keys
 const sources = enabled.map((id) => read(`src/modules/${id}/client/index.tsx`)).join("\n") + read("src/app/dashboard/core-widgets.tsx");
 const widgetTypes = new Set([...sources.matchAll(/type:\s*"([a-z0-9-]+\.[a-z0-9-]+)"/gu)].map((m) => m[1]));

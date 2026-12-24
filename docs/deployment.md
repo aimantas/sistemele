@@ -96,6 +96,14 @@ npm run deploy   # applies new migrations, then deploys the code that needs them
 
 Migrations are append-only. Never edit a migration that production has applied.
 
+Going back to a version from before December 2026, when quotes and invoices
+still shared a count: new quotes fail there until a person runs this on the
+database. With one prefix for both, it raises the next invoice number too.
+
+```bash
+npx wrangler d1 execute DB --remote --command "INSERT INTO sequences (name, value) SELECT substr(name, 1, length(name) - 7), value FROM sequences WHERE name LIKE '%:quotes' ON CONFLICT(name) DO UPDATE SET value = max(sequences.value, excluded.value)"
+```
+
 ## Previews and environments
 
 Add an environment to `wrangler.jsonc` with its **own D1 database** — never

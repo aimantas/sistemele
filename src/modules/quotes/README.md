@@ -34,8 +34,10 @@ visible everywhere while the row stays `sent`.
 
 ## Numbers and money
 
-- Number: `nextDocumentNumber(db, business.quotePrefix, year of issue date)`,
-  e.g. `Q-2026-0007`. Gaps after a failed write are acceptable for quotes.
+- Number: `nextDocumentNumber(db, "quotes", business.quotePrefix, year of issue date)`,
+  e.g. `Q-2026-0007`. Gaps after a failed write are acceptable for quotes. Quotes
+  count in a row of their own (`Q-2026:quotes` in `sequences`), so they never use
+  up an invoice number.
 - Defaults: issue date = today in `config.timezone`, valid until = issue date
   + 30 days, currency = business currency, line VAT = business
   `defaultVatRateBps` when `vatRateBps` is left out.

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { EMAIL_STATES } from "@/shared/email";
 
 /** Runs the real script in a folder with only a Worker config, local values and the words for email. */
-function doctor({ vars = "", demoVars = "", devVars = "", migrations = [] }: { vars?: string; demoVars?: string; devVars?: string; migrations?: string[] }): string {
+function doctor({ vars = "", demoVars = "", devVars = "", migrations = [], config = "" }: { vars?: string; demoVars?: string; devVars?: string; migrations?: string[]; config?: string }): string {
   const dir = mkdtempSync(join(tmpdir(), "sistemele-doctor-"));
   try {
     mkdirSync(join(dir, "migrations"));
@@ -14,6 +14,7 @@ function doctor({ vars = "", demoVars = "", devVars = "", migrations = [] }: { v
     mkdirSync(join(dir, "src/shared"), { recursive: true });
     copyFileSync(join(process.cwd(), "src/shared/email.ts"), join(dir, "src/shared/email.ts"));
     writeFileSync(join(dir, "wrangler.jsonc"), `{\n  "vars": {\n    ${vars}\n  },\n  "env": { "demo": { "vars": {\n    ${demoVars}\n  } } }\n}\n`);
+    writeFileSync(join(dir, "sistemele.config.ts"), config);
     writeFileSync(join(dir, ".dev.vars.example"), "ADMIN_EMAILS=owner@example.com\n");
     writeFileSync(join(dir, ".dev.vars"), devVars);
     return execFileSync(process.execPath, [join(process.cwd(), "scripts/doctor.mjs")], { cwd: dir, encoding: "utf8" });
@@ -32,6 +33,12 @@ describe("npm run doctor", () => {
     expect(gap).toContain("warn  No migration 0002 before 0003_crm.sql");
     // It exits with 1, and says why.
     expect(() => doctor({ migrations: ["0001_core.sql", "0002_crm.sql", "0002_bookings.sql"] })).toThrow(expect.objectContaining({ status: 1, stdout: expect.stringContaining("0002_bookings.sql and 0002_crm.sql have the same number") }));
+  });
+
+  it("warns when quotes and invoices start with the same prefix", () => {
+    const prefixes = (invoice: string, quote: string) => doctor({ config: `export const config = { business: { invoicePrefix: "${invoice}", quotePrefix: "${quote}" } };` });
+    expect(prefixes("INV", "Q")).not.toContain("Prefix");
+    for (const quote of ["INV", "in v"]) expect(prefixes("INV", quote)).toContain("warn  invoicePrefix and quotePrefix in sistemele.config.ts are the same");
   });
 
   it("warns when only one Turnstile key is set, without printing it", () => {

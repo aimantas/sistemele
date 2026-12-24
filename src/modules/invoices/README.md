@@ -50,6 +50,14 @@ Rules the service enforces (`server/service.ts`):
   stored amounts, so it matches what the customer accepted.
 - **Customer links** are `randomToken()` values stored as `sha256Hex` in
   `public_token_hash`. Each send replaces the previous link.
+- **Quotes never use up an invoice number**, also when both have the same prefix:
+  they count apart (`src/worker/lib/sequences.ts`). Settings → Company refuses the
+  same prefix for both, whatever the capitals and spaces, and a new prefix that
+  the other already has numbers with. Until December 2026 the two shared a count.
+  Numbers that quotes took then stay taken: with one prefix for both, the invoice
+  numbers can jump once more, at the first invoice after the update. Such an
+  installation keeps working, and its next save in Settings → Company asks for
+  another prefix for quotes.
 
 ## API (`/api/invoices`, signed in)
 

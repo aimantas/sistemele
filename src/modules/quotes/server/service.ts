@@ -252,7 +252,7 @@ export async function createQuote(ctx: ModuleContext, raw: QuoteInput): Promise<
 
   const lines = withDefaultVat(input.lines, business.defaultVatRateBps);
   const { totals } = priceLines(lines);
-  const number = await nextDocumentNumber(ctx.db, business.quotePrefix, Number(issueDate.slice(0, 4)));
+  const number = await nextDocumentNumber(ctx.db, "quotes", business.quotePrefix, Number(issueDate.slice(0, 4)));
   const id = newId("qt");
   await ctx.db.batch([
     ctx.db.prepare(
