@@ -43,6 +43,7 @@ export const contentDev: DevPage[] = [
       { path: "src/modules/content/client/EntryEditorPage.tsx", note: "The editor and preview" },
       { path: "src/modules/content/shared/markdown.tsx", note: "The Markdown the editor and site support" },
       { path: "src/modules/content/server/service.ts", note: "Saving and publishing rules" },
+      { path: "tests/entry-editor.test.tsx", note: "Two people in the editor at once" },
     ],
     tools: ["content_get_entry", "content_update_entry"],
     prompts: [

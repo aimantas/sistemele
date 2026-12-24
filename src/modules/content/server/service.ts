@@ -19,6 +19,7 @@ import {
   entryPath,
   entryState,
   publishInputSchema,
+  newerVersion,
   type Entry,
   type EntryInput,
   type EntryListQuery,
@@ -42,6 +43,8 @@ import { excerpt, markdownText } from "../shared/markdown";
  */
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+/** For every UPDATE. `updated_at` names the version that was read, so two writes in the same millisecond must not share one. */
+const NEW_VERSION = `updated_at = MAX(${NOW}, strftime('%Y-%m-%dT%H:%M:%fZ', updated_at, '+0.001 seconds'))`;
 /** Public right now: published, with a publish time that has passed. Pass "e." when the table is aliased. */
 const live = (alias = "") => `${alias}status = 'published' AND ${alias}published_at <= ${NOW}`;
 
@@ -60,6 +63,11 @@ const capitalised = (type: EntryType) => label(type)[0].toUpperCase() + label(ty
 
 function slugError(message: string): AppError {
   return new AppError(409, "conflict", message, { slug: message });
+}
+
+/** `current` is not the version the caller read. The issue tells the editor this conflict from a taken address. */
+function changedMeanwhile(user: SessionUser, current: Entry, outcome: string): AppError {
+  return new AppError(409, "conflict", `${newerVersion(current, user, "after you opened it")}, so ${outcome}. Check the latest version, then try again.`, { updatedAt: "There is a newer version." });
 }
 
 // Reading (staff)
@@ -180,38 +188,52 @@ function assertCanEdit(user: SessionUser, entry: Entry): void {
   }
 }
 
-const FIELD_COLUMNS: Record<keyof EntryPatch, string> = {
+type EntryFields = Omit<EntryPatch, "updatedAt">;
+
+const FIELD_COLUMNS: Record<keyof EntryFields, string> = {
   title: "title", slug: "slug", summary: "summary", body: "body", imageUrl: "image_url", imageAlt: "image_alt", menuOrder: "menu_order",
 };
 
-/** Changes only the given fields. The address (slug) can change only while the entry is a draft. */
+/**
+ * Changes only the given fields. The address (slug) can change only while the
+ * entry is a draft. With `updatedAt` it changes only the version that was read;
+ * without, a change that comes in between is kept where the fields differ.
+ */
 export async function updateEntry(ctx: ModuleContext, id: string, raw: EntryPatch): Promise<Entry> {
   const user = ctx.requireRole("member");
-  const patch = entryPatchSchema.parse(raw);
+  const { updatedAt: read, ...patch } = entryPatchSchema.parse(raw);
   const before = await getEntry(ctx, id);
   assertCanEdit(user, before);
   assertMenuAllowed(before.type, patch.menuOrder);
-  if (patch.slug !== undefined && patch.slug !== before.slug) {
-    if (before.status !== "draft") throw slugError(`The address of a ${before.state} ${label(before.type)} cannot change. Unpublish it first.`);
-    await assertSlugUsable(ctx, before.type, patch.slug, id);
-  }
 
   const sets: string[] = [];
   const params: SqlValue[] = [];
   const changed: string[] = [];
-  for (const [field, value] of Object.entries(patch) as Array<[keyof EntryPatch, string | number | null | undefined]>) {
+  for (const [field, value] of Object.entries(patch) as Array<[keyof EntryFields, string | number | null | undefined]>) {
     if (value === undefined || before[field] === value) continue;
     sets.push(`${FIELD_COLUMNS[field]} = ?`);
     params.push(value);
     changed.push(field);
   }
+  // Before the version check: a save repeated because its answer was lost overwrites nothing.
   if (!sets.length) return before;
-  const edit: EntryPatch = Object.fromEntries(Object.entries(patch).filter(([field]) => changed.includes(field)));
+  const notSaved = (current: Entry) => changedMeanwhile(user, current, "nothing was saved");
+  if (read !== undefined && read !== before.updatedAt) throw notSaved(before);
+  if (patch.slug !== undefined && patch.slug !== before.slug) {
+    if (before.status !== "draft") throw slugError(`The address of a ${before.state} ${label(before.type)} cannot change. Unpublish it first.`);
+    await assertSlugUsable(ctx, before.type, patch.slug, id);
+  }
+
+  const edit: EntryFields = Object.fromEntries(Object.entries(patch).filter(([field]) => changed.includes(field)));
   const search = searchEdit(before, edit, ["title", "slug"], FIELD_COLUMNS, (entry) => searchText(entry.title, entry.slug));
   try {
-    const { meta } = await ctx.db.run(`UPDATE content_entries SET ${sets.join(", ")}${search.set}, updated_by = ?, updated_at = ${NOW} WHERE id = ?${search.where}`, [...params, ...search.setParams, user.id, id, ...search.whereParams]);
-    // Only what this edit changes, so a form with the old title does not undo a rename.
-    if (!meta.changes) return await updateEntry(ctx, id, edit);
+    // Only the version read above: who may edit it, its address and `search_text` were worked out from that one.
+    const { meta } = await ctx.db.run(`UPDATE content_entries SET ${sets.join(", ")}${search.set}, updated_by = ?, ${NEW_VERSION} WHERE id = ? AND updated_at = ?`, [...params, ...search.setParams, user.id, id, before.updatedAt]);
+    if (!meta.changes) {
+      if (read !== undefined) throw notSaved(await getEntry(ctx, id));
+      // Only what this edit changes, so a form with the old title does not undo a rename.
+      return await updateEntry(ctx, id, edit);
+    }
   } catch (error) {
     if (isSlugUniqueError(error)) throw slugError(`${entryPath(before.type, patch.slug ?? before.slug)} is already used. Choose another address.`);
     throw error;
@@ -222,16 +244,20 @@ export async function updateEntry(ctx: ModuleContext, id: string, raw: EntryPatc
 
 /**
  * Publishes now, or at `publishAt` (a future time schedules it, a past time
- * backdates it). Owners and admins only.
+ * backdates it). Owners and admins only. What goes live is the version that
+ * was read: the one `updatedAt` names or, without it, the one read here.
  */
 export async function publishEntry(ctx: ModuleContext, id: string, raw: PublishInput = {}): Promise<Entry> {
   const user = ctx.requireRole("admin");
   const input = publishInputSchema.parse(raw);
   const entry = await getEntry(ctx, id);
   if (entry.status === "archived") throw badRequest(`Restore the ${label(entry.type)} before publishing it.`);
+  const notPublished = (current: Entry) => changedMeanwhile(user, current, "it was not published");
+  if (input.updatedAt !== undefined && input.updatedAt !== entry.updatedAt) throw notPublished(entry);
   if (!entry.body.trim()) throw badRequest(`Write the ${label(entry.type)} text before publishing it.`, { body: "Write the text before publishing." });
   const publishedAt = input.publishAt ? new Date(input.publishAt).toISOString() : nowIso();
-  await ctx.db.run(`UPDATE content_entries SET status = 'published', published_at = ?, updated_by = ?, updated_at = ${NOW} WHERE id = ?`, [publishedAt, user.id, id]);
+  const { meta } = await ctx.db.run(`UPDATE content_entries SET status = 'published', published_at = ?, updated_by = ?, ${NEW_VERSION} WHERE id = ? AND updated_at = ?`, [publishedAt, user.id, id, entry.updatedAt]);
+  if (!meta.changes) throw notPublished(await getEntry(ctx, id));
   const scheduled = publishedAt > nowIso();
   await ctx.audit({
     action: scheduled ? "content.scheduled" : "content.published",
@@ -248,7 +274,7 @@ export async function unpublishEntry(ctx: ModuleContext, id: string): Promise<En
   const user = ctx.requireRole("admin");
   const entry = await getEntry(ctx, id);
   if (entry.status !== "published") return entry;
-  await ctx.db.run(`UPDATE content_entries SET status = 'draft', published_at = NULL, updated_by = ?, updated_at = ${NOW} WHERE id = ?`, [user.id, id]);
+  await ctx.db.run(`UPDATE content_entries SET status = 'draft', published_at = NULL, updated_by = ?, ${NEW_VERSION} WHERE id = ?`, [user.id, id]);
   await ctx.audit({ action: "content.unpublished", entityType: "content_entry", entityId: id, summary: `Unpublished ${label(entry.type)} ${entry.path}` });
   return getEntry(ctx, id);
 }
@@ -259,7 +285,7 @@ export async function archiveEntry(ctx: ModuleContext, id: string): Promise<Entr
   const entry = await getEntry(ctx, id);
   if (entry.status === "archived") return entry;
   if (entry.status === "published" && !roleAtLeast(user.role, "admin")) throw forbidden(`Only owners and admins can archive a ${entry.state} ${label(entry.type)}.`);
-  await ctx.db.run(`UPDATE content_entries SET status = 'archived', published_at = NULL, updated_by = ?, updated_at = ${NOW} WHERE id = ?`, [user.id, id]);
+  await ctx.db.run(`UPDATE content_entries SET status = 'archived', published_at = NULL, updated_by = ?, ${NEW_VERSION} WHERE id = ?`, [user.id, id]);
   await ctx.audit({ action: "content.archived", entityType: "content_entry", entityId: id, summary: `Archived ${label(entry.type)} “${entry.title}”` });
   return getEntry(ctx, id);
 }
@@ -269,7 +295,7 @@ export async function restoreEntry(ctx: ModuleContext, id: string): Promise<Entr
   const user = ctx.requireRole("member");
   const entry = await getEntry(ctx, id);
   if (entry.status !== "archived") return entry;
-  await ctx.db.run(`UPDATE content_entries SET status = 'draft', updated_by = ?, updated_at = ${NOW} WHERE id = ?`, [user.id, id]);
+  await ctx.db.run(`UPDATE content_entries SET status = 'draft', updated_by = ?, ${NEW_VERSION} WHERE id = ?`, [user.id, id]);
   await ctx.audit({ action: "content.restored", entityType: "content_entry", entityId: id, summary: `Restored ${label(entry.type)} “${entry.title}” as a draft` });
   return getEntry(ctx, id);
 }

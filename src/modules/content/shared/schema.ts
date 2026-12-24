@@ -87,12 +87,16 @@ export const entryInputSchema = z.object({
 });
 export type EntryInput = z.input<typeof entryInputSchema>;
 
-export const entryPatchSchema = z.object(entryFields).partial();
+/** The version a person or an agent acted on. Left out, an edit is saved over whatever is there. */
+const readVersion = z.string().max(40).optional().describe("The entry's updatedAt from when you read it. If someone changed the entry since, nothing happens and you get a conflict.");
+
+export const entryPatchSchema = z.object(entryFields).partial().extend({ updatedAt: readVersion });
 export type EntryPatch = z.input<typeof entryPatchSchema>;
 
 export const publishInputSchema = z.object({
   /** When it goes live. Omit for now; a future time schedules it; a past time backdates it. */
   publishAt: z.iso.datetime({ offset: true, message: "Enter a date and time." }).optional(),
+  updatedAt: readVersion,
 });
 export type PublishInput = z.input<typeof publishInputSchema>;
 
@@ -122,10 +126,21 @@ export interface EntrySummary {
   publishedAt: string | null;
   updatedByName: string | null;
   createdAt: string;
+  /** Names the version: every write gives a later one. */
   updatedAt: string;
 }
 
 export interface Entry extends EntrySummary {
   /** Markdown. */
   body: string;
+}
+
+/**
+ * Says that `reader` has an older version, as the start of a sentence. Only the last write has a name on it. When that
+ * is the reader's own, such as unpublishing, someone else's text may be under it, so then nobody is named.
+ */
+export function newerVersion(entry: Pick<EntrySummary, "type" | "updatedByName">, reader: { name: string; email: string }, since: string): string {
+  const { updatedByName: name, type } = entry;
+  const kind = ENTRY_TYPE_LABELS[type].one;
+  return name && name !== (reader.name || reader.email) ? `${name} changed this ${kind} ${since}` : `There is a newer version of this ${kind}`;
 }

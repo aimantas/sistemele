@@ -44,7 +44,7 @@ export const contentTools = [
   defineTool({
     name: "content_update_entry",
     title: "Edit page or post",
-    description: `Changes only the given fields of a page or post. Members may edit drafts; changing a published or scheduled entry needs an owner or admin. The address (slug) can change only while it is a draft. ${MARKDOWN_NOTE}`,
+    description: `Changes only the given fields of a page or post. Members may edit drafts; changing a published or scheduled entry needs an owner or admin. The address (slug) can change only while it is a draft. Read the entry first and send its \`updatedAt\` in \`changes\`: if someone changed it since, nothing is saved and you get a conflict. Then read it again and make your change in the new text. Without \`updatedAt\` you may overwrite what a person has just written. ${MARKDOWN_NOTE}`,
     input: z.object({ entry: REF, changes: entryPatchSchema }),
     destructive: false,
     idempotent: true,
@@ -55,12 +55,12 @@ export const contentTools = [
     name: "content_publish_entry",
     title: "Publish page or post",
     description:
-      "Puts a page or post on the website now, or at `publishAt` (ISO date-time; a future time schedules it, a past one backdates a post). Owners and admins only. The text must not be empty. Returns the entry; its `path` is the live address.",
+      "Puts a page or post on the website now, or at `publishAt` (ISO date-time; a future time schedules it, a past one backdates a post). Owners and admins only. The text must not be empty. Send the `updatedAt` of the version the user approved: if someone changed it since, it is not published and you get a conflict. Returns the entry; its `path` is the live address.",
     input: z.object({ entry: REF, ...publishInputSchema.shape }),
     minRole: "admin",
     destructive: false,
     openWorld: true,
-    run: async ({ entry, publishAt }, ctx) => content.publishEntry(ctx, (await content.getEntryByRef(ctx, entry)).id, { publishAt }),
+    run: async ({ entry, ...input }, ctx) => content.publishEntry(ctx, (await content.getEntryByRef(ctx, entry)).id, input),
   }),
   defineTool({
     name: "content_unpublish_entry",
