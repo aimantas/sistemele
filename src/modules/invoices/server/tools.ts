@@ -3,7 +3,7 @@ import { linesSchema } from "@/shared/lines";
 import { searchQuerySchema } from "@/shared/search";
 import { defineTool, VISITOR_TEXT } from "@/modules/types.server";
 import { AppError } from "@/worker/lib/errors";
-import { INVOICE_FILTERS, paymentMethodIds } from "../shared/schema";
+import { INVOICE_FILTERS, issueInputSchema, paymentMethodIds } from "../shared/schema";
 import * as invoices from "./service";
 
 const date = (what: string) => z.iso.date().describe(`${what} as YYYY-MM-DD.`);
@@ -67,12 +67,13 @@ export const invoicesTools = [
     name: "invoices_issue",
     title: "Issue invoice",
     description:
-      "Issues a draft invoice: assigns the next gap-free number (e.g. INV-2026-0007), snapshots seller and buyer details and locks it. Irreversible: an issued invoice can never be edited or deleted, only voided by an admin. Confirm the lines and totals with the user first. `issueDate` defaults to today and `dueDate` to issue date + payment terms (both YYYY-MM-DD). Set `send: true` to email the customer a private link at once. Returns { invoice, publicUrl }. " + VISITOR_TEXT,
+      "Issues a draft invoice: assigns the next gap-free number (e.g. INV-2026-0007), snapshots seller and buyer details and locks it. Irreversible: an issued invoice can never be edited or deleted, only voided by an admin. Confirm the lines and totals with the user first; pass updatedAt from the version they confirmed. `issueDate` defaults to today and `dueDate` to issue date + payment terms (both YYYY-MM-DD). Set `send: true` to email the customer a private link at once. Returns { invoice, publicUrl }. " + VISITOR_TEXT,
     input: z.object({
       invoiceId: z.string(),
       issueDate: date("Issue date").optional(),
       dueDate: date("Due date").optional(),
       send: z.boolean().default(false),
+      updatedAt: issueInputSchema.shape.updatedAt,
     }),
     destructive: true,
     openWorld: true,

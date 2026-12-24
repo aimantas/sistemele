@@ -73,7 +73,7 @@ function InvoiceForm({ back, invoice, initialContactId, defaultVatRateBps, payme
       onSubmit={(event) => {
         event.preventDefault();
         if (!lines.every(lineReady)) return setBlockedSaves(blockedSaves + 1);
-        save.mutate({ contactId: contactId ?? "", dueDate: dueDate || null, notes, lines }, { onSuccess: (saved) => navigate(`/app/invoices/${saved.id}`) });
+        save.mutate({ contactId: contactId ?? "", dueDate: dueDate || null, notes, lines, ...(invoice ? { updatedAt: invoice.updatedAt } : {}) }, { onSuccess: (saved) => navigate(`/app/invoices/${saved.id}`) });
       }}
     >
       <PageHeader back={back} title={invoice ? "Edit draft invoice" : "New invoice"} />

@@ -82,7 +82,7 @@ curl -X POST https://your-domain/api/public/crm/inquiries \
 ## Data integrity
 
 - Server-authoritative totals; client totals are ignored.
-- Issued invoices are immutable; numbering is gap-free inside one D1 transaction, and in date order: an issue date cannot be in the future, more than 31 days back, or before the last issued invoice.
+- Issued invoices are immutable; numbering is gap-free inside one D1 transaction, and in date order: an issue date cannot be in the future, more than 31 days back, or before the last issued invoice. The same transaction checks that nobody has edited the draft since it was read; if someone has, nothing is issued.
 - Document totals are capped (100 billion in cents) so every amount stays a safe integer.
 - What the public site shows is published by owners and admins: content pages and posts, and public products (members can keep products off the website).
 - Every write in a module and in Settings is in `audit_log` with who did it, how it came in (`channel`) and, for an agent or a script, which API token:

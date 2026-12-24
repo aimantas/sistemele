@@ -368,7 +368,7 @@ function IssueDialog({ invoice, open, onClose, onIssued }: { invoice: InvoiceDet
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="default" loading={issue.isPending} onClick={() => issue.mutate({ send: sendEmail && hasEmail }, { onSuccess: (result) => (onClose(), onIssued(result)) })}>
+          <Button variant="default" loading={issue.isPending} onClick={() => issue.mutate({ send: sendEmail && hasEmail, updatedAt: invoice.updatedAt }, { onSuccess: (result) => (onClose(), onIssued(result)) })}>
             {sendEmail && hasEmail ? "Issue and email" : "Issue invoice"}
           </Button>
         </>

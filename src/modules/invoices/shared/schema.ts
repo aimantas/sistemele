@@ -39,8 +39,19 @@ export const invoiceInputSchema = z.object({
   lines: linesSchema,
 });
 export type InvoiceInput = z.input<typeof invoiceInputSchema>;
+
+/**
+ * The version of the draft a person or an agent acted on: its lines, due date, notes and which contact.
+ * Left out, only changes during the request itself are caught.
+ */
+const readVersion = z
+  .string()
+  .max(40)
+  .optional()
+  .describe("The invoice's updatedAt from when you read it. If its lines, due date, notes or choice of contact changed since, nothing happens and you get a conflict. Edits to the contact's or the company's own details do not count: issuing takes those as they are at that moment.");
+
 /** Only the fields sent are changed (defaults are not re-applied). */
-export const invoicePatchSchema = patchSchema(invoiceInputSchema);
+export const invoicePatchSchema = patchSchema(invoiceInputSchema).extend({ updatedAt: readVersion });
 export type InvoicePatch = z.input<typeof invoicePatchSchema>;
 
 export const issueInputSchema = z.object({
@@ -48,6 +59,7 @@ export const issueInputSchema = z.object({
   dueDate: isoDate.optional(),
   /** Email the invoice link to the contact right after issuing. */
   send: z.boolean().default(false),
+  updatedAt: readVersion,
 });
 export type IssueInput = z.input<typeof issueInputSchema>;
 

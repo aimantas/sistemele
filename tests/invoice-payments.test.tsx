@@ -319,6 +319,37 @@ it("opens the draft after an edit is saved", async () => {
   expect(page.text()).toContain("Preview. The number is assigned when you issue it.");
 });
 
+it("issues the draft that is on screen, and shows a colleague's version before it issues that one", async () => {
+  page.close();
+  invoice = await createDraft();
+  page = await open(`/app/invoices/${invoice.id}`);
+  page.press("Issue");
+  expect(page.dialog()).toContain("€300.00");
+  await t.request(path(), { method: "PATCH", cookie: owner, json: { lines: [{ description: "More work", quantity: 1, unitPriceCents: 90_000, vatRateBps: 0 }] } });
+
+  page.press("Issue and email");
+  await page.settle();
+  expect(page.dialog()).toContain("This invoice changed in the meantime. Check the current version, then try again.");
+  expect(page.dialog()).toContain("€900.00");
+  expect((await json<InvoiceDetail>(await t.request(path(), { cookie: owner }))).status).toBe("draft");
+
+  page.press("Issue and email");
+  await page.settle();
+  expect(page.dialog()).toBeNull();
+  expect(await json<InvoiceDetail>(await t.request(path(), { cookie: owner }))).toMatchObject({ status: "issued", totalCents: 90_000 });
+});
+
+it("does not save an edit over a colleague's newer version", async () => {
+  page.close();
+  invoice = await createDraft();
+  page = await open(`/app/invoices/${invoice.id}/edit`);
+  await t.request(path(), { method: "PATCH", cookie: owner, json: { notes: "Deliver on Monday" } });
+  page.press("Save draft");
+  await page.settle();
+  expect(page.text()).toContain("This invoice changed in the meantime.");
+  expect((await json<InvoiceDetail>(await t.request(path(), { cookie: owner }))).notes).toBe("Deliver on Monday");
+});
+
 /** Shows `other`, which leaves it in the cache, and goes back to the first invoice: Forward opens `other` without a spinner in between. */
 async function visit(other: InvoiceDetail) {
   await page.go(`/app/invoices/${other.id}`);
