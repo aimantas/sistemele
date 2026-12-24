@@ -1,6 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addUser, createTestApp, json, type TestApp } from "./helpers";
+import { addUser, createTestApp, json, raceBeforeWrite, type TestApp } from "./helpers";
+import { convertLead, updateLead } from "@/modules/crm/server/leads";
+import { addActivity } from "@/modules/crm/server/service";
 import type { Contact, ContactDetail, Deal, Lead, LeadDetail, Stage } from "@/modules/crm/shared/schema";
+import { serverModules } from "@/modules/server";
+import type { ModuleContext } from "@/modules/types.server";
+import type { SessionUser } from "@/shared/auth";
+import { createModuleContext } from "@/worker/context";
+import { Db } from "@/worker/lib/db";
 
 type LeadPage = { items: Lead[]; total: number; counts: Record<string, number> };
 
@@ -183,6 +190,187 @@ describe("leads", () => {
     const result = await json<{ contact: Contact; deal: Deal | null }>(await t.request(`/api/crm/leads/${lead.id}/convert`, { method: "POST", cookie: owner, json: { createDeal: false } }));
     expect(result.contact.id).toBe(existing.id);
     expect(result.deal).toBeNull();
+  });
+});
+
+describe("converting a lead", () => {
+  const post = (path: string, input: Record<string, unknown>) => t.request(`/api/crm${path}`, { method: "POST", cookie: owner, json: input });
+  const createLead = async (input: Record<string, unknown>) => json<Lead>(await post("/leads", input));
+  const patchLead = (id: string, input: Record<string, unknown>) => t.request(`/api/crm/leads/${id}`, { method: "PATCH", cookie: owner, json: input });
+  const readLead = async (id: string) => (await json<LeadDetail>(await t.request(`/api/crm/leads/${id}`, { cookie: owner }))).lead;
+  /** How many of everything a conversion writes there is. */
+  const records = async () =>
+    (await t.db.prepare("SELECT (SELECT COUNT(*) FROM contacts) AS contacts, (SELECT COUNT(*) FROM deals) AS deals, (SELECT COUNT(*) FROM activities) AS activities, (SELECT COUNT(*) FROM audit_log) AS audit").first<Record<string, number>>())!;
+  /** What `run` added to them. */
+  const added = async (run: () => Promise<unknown>) => {
+    const before = await records();
+    await run();
+    const after = await records();
+    return Object.fromEntries(Object.entries(after).map(([name, count]) => [name, count - before[name]]));
+  };
+  const NOTHING = { contacts: 0, deals: 0, activities: 0, audit: 0 };
+  /** A contact, a deal, the timeline entry, and one audit entry each for the contact, the deal and the lead. */
+  const ONE_CONVERSION = { contacts: 1, deals: 1, activities: 1, audit: 3 };
+
+  /** The owner's context; the events a service emits end up in `events`. */
+  const ownerContext = async (events: string[] = []): Promise<ModuleContext> => {
+    const user = await t.db.prepare("SELECT id, email, name, role FROM users WHERE email = 'owner@example.com'").first<SessionUser>();
+    return { ...createModuleContext({ env: t.env, user: { ...user!, via: "session" }, modules: serverModules }), emit: async (event) => void events.push(event) };
+  };
+
+  /** How often a lead's timeline and the audit log say that its status changed. */
+  const statusChanges = (id: string) =>
+    t.db.prepare("SELECT (SELECT COUNT(*) FROM activities WHERE lead_id = ?1 AND body LIKE 'Status: %') AS timeline, (SELECT COUNT(*) FROM audit_log WHERE entity_id = ?1 AND action = 'lead.status_changed') AS audit").bind(id).first();
+
+  it("happens once when it is asked for several times at once", async () => {
+    const lead = await createLead({ name: "Greta", company: "Greta Fences", email: "greta@fences.test" });
+    let statuses: number[] = [];
+    const change = await added(async () => {
+      statuses = (await Promise.all([1, 2, 3].map(() => post(`/leads/${lead.id}/convert`, {})))).map((response) => response.status);
+    });
+    expect(statuses.sort()).toEqual([200, 409, 409]);
+    expect(change).toEqual(ONE_CONVERSION);
+  });
+
+  it("saves the contact, the deal, the timeline and the audit log together, then tells other modules", async () => {
+    const events: string[] = [];
+    const lead = await createLead({ name: "Tomas", company: "Tomo Šiltnamiai", email: "tomas@siltnamiai.test", valueCents: 7000 });
+    const ctx = await ownerContext(events);
+    let result!: Awaited<ReturnType<typeof convertLead>>;
+    expect(await added(async () => void (result = await convertLead(ctx, lead.id)))).toEqual(ONE_CONVERSION);
+    expect(events).toEqual(["contact.created", "lead.converted"]);
+    expect(result.lead).toMatchObject({ status: "converted", contactId: result.contact.id, dealId: result.deal?.id });
+    const audit = await t.db.prepare("SELECT action, summary FROM audit_log WHERE entity_id IN (?, ?, ?) AND action <> 'lead.created' ORDER BY action").bind(lead.id, result.contact.id, result.deal!.id).all();
+    expect(audit.results).toEqual([
+      { action: "contact.created", summary: "Created contact Tomo Šiltnamiai" },
+      { action: "deal.created", summary: "Created deal Tomo Šiltnamiai in Qualified" },
+      { action: "lead.converted", summary: "Converted Tomas → contact Tomo Šiltnamiai, deal Tomo Šiltnamiai" },
+    ]);
+    // Both are found by a word without its accents.
+    const found = await json<{ groups: unknown }>(await t.request("/api/search?q=siltnamiai", { cookie: owner }));
+    expect(JSON.stringify(found)).toContain(result.contact.id);
+    expect(JSON.stringify(found)).toContain(result.deal!.id);
+  });
+
+  it("leaves nothing behind when it is refused", async () => {
+    await addUser(t, "left@example.com", "member");
+    const lead = await createLead({ name: "Refused", email: "refused@lead.test", ownerId: "usr_left@example.com" });
+    const refused = async (input: Record<string, unknown>, status: number) => {
+      let response!: Response;
+      expect(await added(async () => void (response = await post(`/leads/${lead.id}/convert`, input)))).toEqual(NOTHING);
+      expect(response.status).toBe(status);
+      return (await json<{ error: { issues?: Record<string, string> } }>(response)).error.issues;
+    };
+    expect(await refused({ stage: "nope" }, 422)).toEqual({ stage: "Choose a stage from the pipeline." });
+    expect(await refused({ contactId: "ct_missing" }, 404)).toBeUndefined();
+    await t.db.prepare("UPDATE users SET status = 'disabled' WHERE email = 'left@example.com'").run();
+    expect(await refused({}, 422)).toEqual({ ownerId: "Choose an active team member." });
+    expect(await readLead(lead.id)).toMatchObject({ status: "new", contactId: null, dealId: null });
+  });
+
+  it("leaves nothing behind when saving fails halfway", async () => {
+    const events: string[] = [];
+    const lead = await createLead({ name: "Halfway", email: "halfway@lead.test" });
+    const ctx = await ownerContext(events);
+    await t.db.prepare("CREATE TRIGGER no_audit BEFORE INSERT ON audit_log WHEN NEW.action = 'lead.converted' BEGIN SELECT RAISE(ABORT, 'no audit'); END").run();
+    try {
+      expect(await added(() => expect(convertLead(ctx, lead.id)).rejects.toThrow("no audit"))).toEqual(NOTHING);
+    } finally {
+      await t.db.prepare("DROP TRIGGER no_audit").run();
+    }
+    expect(events).toEqual([]);
+    expect(await readLead(lead.id)).toMatchObject({ status: "new", contactId: null, dealId: null });
+  });
+
+  it("still tells other modules when it is saved but the database's answer is lost", async () => {
+    const events: string[] = [];
+    const lead = await createLead({ name: "Lost answer", email: "lost-answer@lead.test" });
+    const ctx = await ownerContext(events);
+    const db = new Db(ctx.db.d1);
+    db.batch = async (statements) => {
+      await ctx.db.batch(statements);
+      throw new Error("Network connection lost.");
+    };
+    let result!: Awaited<ReturnType<typeof convertLead>>;
+    expect(await added(async () => void (result = await convertLead({ ...ctx, db }, lead.id)))).toEqual(ONE_CONVERSION);
+    expect(result.lead).toMatchObject({ status: "converted", contactId: result.contact.id, dealId: result.deal?.id });
+    expect(events).toEqual(["contact.created", "lead.converted"]);
+  });
+
+  it("does not take another request's conversion for its own", async () => {
+    // Both would link the same contact and no deal.
+    const events: string[] = [];
+    await post("/contacts", { name: "Known UAB", email: "known@lead.test" });
+    const lead = await createLead({ name: "Known", email: "known@lead.test" });
+    const ctx = raceBeforeWrite(await ownerContext(events), () => post(`/leads/${lead.id}/convert`, { createDeal: false }));
+    await expect(convertLead(ctx, lead.id, { createDeal: false })).rejects.toMatchObject({ status: 409, message: "This lead is already converted." });
+    expect(events).toEqual([]);
+  });
+
+  it("takes along a call that is logged meanwhile", async () => {
+    const lead = await createLead({ name: "On the phone", email: "phone@lead.test" });
+    const ctx = raceBeforeWrite(await ownerContext(), () => post(`/leads/${lead.id}/convert`, {}));
+    const call = await addActivity(ctx, { leadId: lead.id, kind: "call", body: "Wants it by Friday" });
+    const { contactId, dealId, status } = await readLead(lead.id);
+    expect(status).toBe("converted");
+    expect(call).toMatchObject({ contactId, dealId, leadId: lead.id });
+    const { activities } = await json<ContactDetail>(await t.request(`/api/crm/contacts/${contactId}`, { cookie: owner }));
+    expect(activities.map((activity) => activity.body).sort()).toEqual(["Converted from lead On the phone into deal On the phone.", "Wants it by Friday"]);
+    expect(await statusChanges(lead.id)).toEqual({ timeline: 0, audit: 0 });
+    const logged = await t.db.prepare("SELECT data FROM audit_log WHERE action = 'activity.added' AND entity_id = ?").bind(call.id).first<{ data: string }>();
+    expect(JSON.parse(logged!.data)).toEqual({ contactId, dealId, leadId: lead.id });
+  });
+
+  it("marks a lead contacted once when two calls are logged at once", async () => {
+    const lead = await createLead({ name: "Two calls" });
+    const call = { leadId: lead.id, kind: "call" as const, body: "Called" };
+    await addActivity(raceBeforeWrite(await ownerContext(), () => post("/activities", call)), call);
+    expect((await readLead(lead.id)).status).toBe("contacted");
+    expect(await statusChanges(lead.id)).toEqual({ timeline: 1, audit: 1 });
+  });
+
+  it("uses what the lead says now when someone edits it meanwhile", async () => {
+    const lead = await createLead({ name: "Old name", email: "old@lead.test", valueCents: 100 });
+    const ctx = raceBeforeWrite(await ownerContext(), () => patchLead(lead.id, { name: "New name", email: "new@lead.test", valueCents: 900 }));
+    const { contact, deal } = await convertLead(ctx, lead.id);
+    expect(contact).toMatchObject({ name: "New name", email: "new@lead.test" });
+    expect(deal).toMatchObject({ title: "New name", valueCents: 900, contactName: "New name" });
+    expect(await t.db.prepare("SELECT COUNT(*) AS n FROM contacts WHERE email IN ('old@lead.test', 'new@lead.test')").first()).toEqual({ n: 1 });
+  });
+
+  it("stops when the lead is disqualified meanwhile", async () => {
+    const events: string[] = [];
+    const lead = await createLead({ name: "Spam", email: "spam@lead.test" });
+    const ctx = raceBeforeWrite(await ownerContext(events), () => patchLead(lead.id, { status: "disqualified", disqualifyReason: "Spam" }));
+    // The timeline entry and the audit entry are the disqualification's.
+    expect(await added(() => expect(convertLead(ctx, lead.id)).rejects.toMatchObject({ status: 409, message: "Reopen the lead before converting it." }))).toEqual({ ...NOTHING, activities: 1, audit: 1 });
+    expect(events).toEqual([]);
+    expect(await readLead(lead.id)).toMatchObject({ status: "disqualified", contactId: null, dealId: null });
+  });
+
+  it("reuses a contact with the same email that appears meanwhile", async () => {
+    const lead = await createLead({ name: "Twin", email: "twin@lead.test" });
+    let other!: Contact;
+    const ctx = raceBeforeWrite(await ownerContext(), async () => void (other = await json<Contact>(await post("/contacts", { name: "Twin UAB", email: "twin@lead.test" }))));
+    const { contact } = await convertLead(ctx, lead.id);
+    expect(contact.id).toBe(other.id);
+    expect(await t.db.prepare("SELECT COUNT(*) AS n FROM contacts WHERE email = 'twin@lead.test'").first()).toEqual({ n: 1 });
+  });
+
+  it("never puts a deal in a stage that is removed meanwhile", async () => {
+    const stage = await json<Stage>(await post("/stages", { label: "Short lived" }));
+    const lead = await createLead({ name: "Stageless", email: "stageless@lead.test" });
+    const ctx = raceBeforeWrite(await ownerContext(), () => t.request(`/api/crm/stages/${stage.id}`, { method: "DELETE", cookie: owner }));
+    // The audit entry is the stage's.
+    expect(await added(() => expect(convertLead(ctx, lead.id, { stage: stage.id })).rejects.toMatchObject({ status: 422, issues: { stage: "Choose a stage from the pipeline." } }))).toEqual({ ...NOTHING, audit: 1 });
+    expect(await readLead(lead.id)).toMatchObject({ status: "new", contactId: null });
+  });
+
+  it("is not undone by an edit that was on its way", async () => {
+    const lead = await createLead({ name: "Late edit", email: "late@lead.test" });
+    const ctx = raceBeforeWrite(await ownerContext(), () => post(`/leads/${lead.id}/convert`, {}));
+    await expect(updateLead(ctx, lead.id, { status: "contacted" })).rejects.toMatchObject({ status: 409 });
+    expect((await readLead(lead.id)).status).toBe("converted");
   });
 });
 
