@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { catalogModule } from "@/modules/catalog/server";
 import { recordMovement } from "@/modules/catalog/server/service";
 import { slugify, type Movement, type MovementResult, type Product, type ProductDetail } from "@/modules/catalog/shared/schema";
@@ -287,6 +287,42 @@ describe("invoice events", () => {
 
     const failures = await t.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'event.failed' AND summary LIKE 'catalog %'").first<{ n: number }>();
     expect(failures?.n).toBe(0);
+  });
+
+  it("follows an invoice with 200 different products, the most a document can have", async () => {
+    // Every product starts with 10. Three have a reorder point: one stays above it, one was low already, one crosses it.
+    const products = Array.from({ length: 200 }, (_, index) => ({ id: `prd_many_${index}`, sku: `MANY-${index}`, quantity: (index % 4) + 0.5, reorderPoint: [9, 10, 8][index] ?? 0 }));
+    await t.db.batch(
+      products.flatMap(({ id, sku, reorderPoint }) => [
+        t.db.prepare("INSERT INTO products (id, sku, slug, name, stock_on_hand, reorder_point) VALUES (?, ?, ?, ?, 10, ?)").bind(id, sku, sku.toLowerCase(), sku, reorderPoint),
+        t.db.prepare("INSERT INTO stock_movements (id, product_id, quantity, reason) VALUES (?, ?, 10, 'receipt')").bind(`mv_${id}`, id),
+      ]),
+    );
+    const low: Array<SistemeleEvents["stock.low"]> = [];
+    const spy: ServerModule = { id: "spy", name: "Spy", description: "Test listener", events: { "stock.low": async (payload) => void low.push(payload) } };
+    const ctx = createModuleContext({ env: t.env, user: await ownerUser(), modules: [catalogModule, spy] });
+    const prepare = vi.spyOn(ctx.db, "prepare");
+    const movements = async (reason: string, reference: string) =>
+      (await t.db.prepare("SELECT p.id, m.quantity FROM stock_movements m JOIN products p ON p.id = m.product_id WHERE m.reason = ? AND m.reference_type = ? AND m.reference_id = 'inv_many' ORDER BY p.rowid").bind(reason, reference).all<{ id: string; quantity: number }>()).results;
+    const stock = async () => (await t.db.prepare("SELECT id, stock_on_hand AS onHand FROM products WHERE id LIKE 'prd\\_many\\_%' ESCAPE '\\' ORDER BY rowid").all<{ id: string; onHand: number }>()).results;
+    const lines = products.map(({ id, quantity }) => ({ productId: id, quantity }));
+    const issued = { invoiceId: "inv_many", contactId: "ct_none", number: "INV-0200", totalCents: 10000, lines };
+
+    // The repeated event changes nothing.
+    for (let delivery = 1; delivery <= 2; delivery++) {
+      await ctx.emit("invoice.issued", issued);
+      expect(await movements("sale", "invoice")).toEqual(products.map(({ id, quantity }) => ({ id, quantity: -quantity })));
+      expect(await stock()).toEqual(products.map(({ id, quantity }) => ({ id, onHand: 10 - quantity })));
+      expect(low).toEqual([{ productId: "prd_many_2", sku: "MANY-2", onHand: 7.5, reorderPoint: 8 }]);
+    }
+    for (let delivery = 1; delivery <= 2; delivery++) {
+      await ctx.emit("invoice.voided", { invoiceId: "inv_many", contactId: "ct_none", number: "INV-0200", lines });
+      expect(await movements("return", "invoice_void")).toEqual(products.map(({ id, quantity }) => ({ id, quantity })));
+      expect(await stock()).toEqual(products.map(({ id }) => ({ id, onHand: 10 })));
+    }
+    expect(low).toHaveLength(1);
+    // Four events in a few statements each, not some for every product.
+    expect(prepare.mock.calls.length).toBeLessThan(50);
   });
 });
 

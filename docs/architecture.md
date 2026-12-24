@@ -122,6 +122,7 @@ agent with `core_list_event_deliveries` and `core_retry_event_delivery`).
 - Amounts use exact decimals, never floats (`src/shared/money.ts`). A line is its quantity (at most 4 decimals) times the unit price, less the discount, rounded once to whole cents. Half a cent rounds up. VAT is rounded once per rate, on the sum of the lines with that rate.
 - Quotes and invoices are priced when their lines are saved. After that every view shows the stored amounts, so the amounts of a sent quote or an issued invoice never change. VAT per rate comes from the stored line amounts (`vatByRate`).
 - Multi-statement writes use `db.batch([...])`, which D1 runs as a transaction.
+- D1 binds at most 100 parameters per statement and a document can have 200 lines. A list that comes from data goes in as one JSON parameter: `WHERE id IN (SELECT value FROM json_each(?))`.
 - Derived values (stock on hand, paid amount) are recomputed from their ledger in the same batch rather than incremented.
 
 ## Dashboard SPA

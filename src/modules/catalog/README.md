@@ -69,8 +69,8 @@ Setup step: `catalog.first-product`, done with any product.
 
 | Event | Handled how |
 | --- | --- |
-| `invoice.issued` (handled) | Quantities are summed per `productId`; each tracked product gets one `sale` movement (negative, `reference_type = 'invoice'`) with `INSERT OR IGNORE`, so a repeated event is a no-op. Untracked and unknown products are skipped. |
-| `invoice.voided` (handled) | The invoice's `sale` movements are reversed with `return` movements (`reference_type = 'invoice_void'`), each written only if it does not exist yet. |
+| `invoice.issued` (handled) | Quantities are summed per `productId`; each tracked product gets one `sale` movement (negative, `reference_type = 'invoice'`) with `INSERT OR IGNORE`, so a repeated event is a no-op. Untracked and unknown products are skipped. All products go to SQL as one JSON parameter, so an invoice with 200 different products takes as many statements as one with a single product. |
+| `invoice.voided` (handled) | The invoice's `sale` movements are reversed with `return` movements (`reference_type = 'invoice_void'`), each written only if it does not exist yet, in one statement as well. |
 | `stock.low` (emitted) | When a tracked product with `reorder_point > 0` falls from above to at/below its reorder point, after any movement. Payload: `{ productId, sku, onHand, reorderPoint }`. |
 
 ## Public website
