@@ -132,6 +132,28 @@ builds navigation from enabled modules; the dashboard grid (dnd-kit) renders
 widgets from the widget registry and saves layouts to `dashboard_layouts`.
 See [dashboard.md](dashboard.md).
 
+### When a screen breaks
+
+A screen that crashes, or whose code does not load, shows an error in its own
+place (`BrokenScreen` in `src/app/router.tsx`). The menu keeps working, **Try
+again** reloads the page, and opening another screen clears the error. In
+Settings the tabs stay too. The shell, the sign-in page and `/app/design` show
+it on the whole page. People read what happened in plain words; the error itself
+is in the browser console. The screens of a new module get this without any code.
+
+A deploy removes the files of the version before it, so a tab that was open can
+ask for a screen that is gone. Then the page reloads by itself, to the screen
+the person wanted (`src/app/lib/new-version.ts`), but only when:
+
+- **A screen was being opened.** The one before it is closed by then, so the reload closes no form. A dashboard card that does not load never reloads the page: it says so and offers Try again.
+- **The server has another version than the tab.** Without a connection, or when the file is really broken, the error screen shows.
+- **Nothing is being saved.** The page waits for a change that the screen before was still sending. If that fails, or is not done within five seconds, the error screen says so instead.
+- **The tab has not reloaded from this version before.** `sessionStorage` remembers it, so the page cannot reload in a loop.
+
+If a part of a screen loads its own code with `React.lazy`, such as a dialog, put
+an error boundary around it, as the dashboard does around every card. Without
+one, a failed load takes the place of the whole screen and of what was typed there.
+
 ## Public site
 
 React components rendered to static HTML on the Worker (`renderToStaticMarkup`),

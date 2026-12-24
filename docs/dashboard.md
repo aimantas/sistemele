@@ -33,7 +33,8 @@ card size = { w: 1–4 columns, h: 1–2 rows }
 
 ## When something fails
 
-Cards load on their own, so one failure never empties the page.
+Cards load on their own, so one failure never empties the page. When the whole
+screen fails, see [architecture.md](architecture.md#when-a-screen-breaks).
 
 - **A widget's request fails**: the card says so and offers **Try again**. A card that already has data keeps showing it.
 - **A widget crashes or its code does not download**: the card shows the same note, and **Try again** reloads the page. It is not offered while customizing, because a reload would lose the draft.
