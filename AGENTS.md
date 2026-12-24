@@ -30,7 +30,7 @@ when the task asks for it.
 
 | Path | What |
 | --- | --- |
-| `sistemele.config.ts` | Enabled modules, locale, currency, business defaults |
+| `sistemele.config.ts` | Enabled modules, public website or internal tool (`site.mode`), locale, currency, business defaults |
 | `src/worker/` | The Worker: `app.ts` (middleware, mounting), `context.ts` (`ModuleContext`), `auth/`, `core/`, `mcp/`, `events/`, `site/` (public pages and `/docs`), `email/`, `lib/` |
 | `src/modules/<id>/` | A module: `shared/`, `server/`, `client/`, `README.md`. Next to them the registries (`server.ts`, `client.ts`) and contracts (`types.server.ts`, `types.client.ts`, `events.ts`) |
 | `src/app/` | The dashboard: shell, `dashboard/`, `pages/`, UI kit `ui/`, developer mode `dev/` |

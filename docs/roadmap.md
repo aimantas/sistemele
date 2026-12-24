@@ -6,7 +6,7 @@ Pick an open item, give its line to a coding agent together with `AGENTS.md`, an
 
 | Group | Items | Done |
 | --- | --- | --- |
-| Must | 53 | 26 |
+| Must | 53 | 33 |
 | Should | 135 | 13 |
 | Could | 59 | 0 |
 | Won't | 18 | – |
@@ -36,7 +36,7 @@ Without these the kit gives wrong results, loses work or is unsafe to hand to an
 - [x] **Errors you can trace**: an unexpected error in the API, a public page or an MCP tool is logged with a code that the answer gives too, without email addresses. [#32](https://github.com/aimantas/sistemele/pull/32)
 - [ ] **The other failures can be traced too**: the contact form, the command palette, events and work after the response, and a public page that fails shows a page instead of JSON.
 - [ ] **Role, validation and audit tests for every route**, made from the registry, so a new route cannot slip through.
-- [ ] **A mode without a public website** for internal tools: the address opens the dashboard, nothing is indexed, customer links still work.
+- [x] **A mode without a public website** for internal tools: the address opens the dashboard, nothing is indexed, customer links still work. [#34](https://github.com/aimantas/sistemele/pull/34)
 - [x] **No lost first lead.** New leads and quote answers reach every owner by email when no business address is set. [#27](https://github.com/aimantas/sistemele/pull/27)
 - [x] **Email says honestly whether it works**: not connected, test sender only, or ready, with a test email to yourself. [#27](https://github.com/aimantas/sistemele/pull/27)
 - [x] **The first sign-in explains itself** when setup is unfinished, instead of 'Check your email' for a link that never comes. [#27](https://github.com/aimantas/sistemele/pull/27)
@@ -46,7 +46,7 @@ Without these the kit gives wrong results, loses work or is unsafe to hand to an
 - [x] **Type 2.5 and get 2.5.** Quantity, discount, VAT and price fields accept decimals as people write them. [#18](https://github.com/aimantas/sistemele/pull/18)
 - [x] **The dashboard always loads**; failed numbers and cards say so and offer Try again. [#17](https://github.com/aimantas/sistemele/pull/17)
 - [x] **Readable dark mode** on buttons, error messages and the agent setup block. [#21](https://github.com/aimantas/sistemele/pull/21)
-- [ ] **Broken screens recover.** An error screen with a way back, and one automatic reload after a new version.
+- [x] **Broken screens recover.** An error screen with a way back, and one automatic reload after a new version. [#34](https://github.com/aimantas/sistemele/pull/34)
 - [ ] **UI tests** that run screens against the real API in `npm test`, plus a script that checks every screen in a browser.
 - [ ] **One data table** for every list: sorting, columns, selection, bulk actions, saved views.
 - [ ] **Unsaved text is never lost**: a question before leaving, and Cmd+S.
@@ -58,7 +58,7 @@ Without these the kit gives wrong results, loses work or is unsafe to hand to an
 - [ ] **Tasks for people**: assign, due dates, My tasks, edit, reopen, delete.
 - [ ] **Quotes and deals agree**: a sent quote never reopens a won deal, an accepted one sets its value.
 - [ ] **All deals on the board**, with paging instead of a silent stop at 500.
-- [ ] **A lead converts once**, completely or not at all.
+- [x] **A lead converts once**, completely or not at all. [#34](https://github.com/aimantas/sistemele/pull/34)
 - [ ] **Companies as records**, with several people each.
 
 ### Quotes
@@ -68,8 +68,8 @@ Without these the kit gives wrong results, loses work or is unsafe to hand to an
 
 ### Invoices
 
-- [ ] **Issuing is all or nothing**: the issued invoice is exactly the draft that was checked, in date order.
-- [ ] **Gap-free numbers stay gap-free**: quotes and invoices cannot share a series.
+- [x] **Issuing is all or nothing**: the issued invoice is exactly the draft that was checked, in date order. [#34](https://github.com/aimantas/sistemele/pull/34)
+- [x] **Gap-free numbers stay gap-free**: quotes and invoices cannot share a series. [#34](https://github.com/aimantas/sistemele/pull/34)
 - [ ] **Missing seller or buyer details are caught before issuing**, and no invoice ever goes out in the demo seller's name.
 - [ ] **Void, correct and delete drafts over MCP.**
 - [ ] **Export for the accountant** with VAT per rate.
@@ -78,14 +78,14 @@ Without these the kit gives wrong results, loses work or is unsafe to hand to an
 ### Catalog and stock
 
 - [ ] **Members cannot change what the website shows** without an admin.
-- [ ] **Stock follows every issued invoice**, however many lines it has.
+- [x] **Stock follows every issued invoice**, however many lines it has. [#34](https://github.com/aimantas/sistemele/pull/34)
 - [x] **Long names and long searches work**, such as a 59-letter title or a search of 25 letters ž. [#33](https://github.com/aimantas/sistemele/pull/33)
 - [x] **Search ignores accents**: 'savarza' finds 'Sąvarža', in every module. [#33](https://github.com/aimantas/sistemele/pull/33)
 
 ### Website and content
 
 - [x] **The contact form keeps what you typed** and says what to fix; the anti-spam check really shows. [#23](https://github.com/aimantas/sistemele/pull/23)
-- [ ] **Two editors cannot overwrite each other.**
+- [x] **Two editors cannot overwrite each other.** [#34](https://github.com/aimantas/sistemele/pull/34)
 - [x] **No page can slow the site down**: the Markdown renderer is linear. [#32](https://github.com/aimantas/sistemele/pull/32)
 - [x] **Menu, focus and skip link that work on every phone**, without JavaScript. [#32](https://github.com/aimantas/sistemele/pull/32)
 

@@ -151,8 +151,11 @@ Safeguards: demo mode needs both `DEMO_MODE=1` and `APP_ENV=demo`, and the reset
 
 Option A — **Cloudflare Workers Builds**: connect the GitHub repository in the
 dashboard (Worker → Settings → Builds). Build command `npm run build`, deploy
-command `npx wrangler deploy`. Pushes to `main` deploy; other branches can get
-preview URLs.
+command `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy`, so
+a new version never starts on an old database. The API token that Cloudflare
+makes for builds cannot change D1: add the D1 Edit permission to it first.
+Pushes to `main` deploy. Other branches get previews once you configure
+[their own bindings](https://developers.cloudflare.com/workers/previews/configuration/).
 
 Option B — **GitHub Actions**: add a workflow that runs `npm ci` and
 `npm run check` on `pull_request` (never `pull_request_target`, which exposes
