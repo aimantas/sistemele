@@ -1,5 +1,5 @@
 import { serverModules } from "@/modules/server";
-import { createApp } from "./app";
+import { activeModules, createApp } from "./app";
 import { DEMO_RESET_CRON, scheduledDemoReset } from "./demo";
 import type { Env } from "./env";
 import { processDeliveries } from "./events/process";
@@ -17,7 +17,7 @@ export default {
     ctx.waitUntil(
       (async () => {
         if (controller.cron === DEMO_RESET_CRON) await scheduledDemoReset(env);
-        const result = await processDeliveries(env, serverModules, { waitUntil: (promise) => ctx.waitUntil(promise) });
+        const result = await processDeliveries(env, activeModules(serverModules), { waitUntil: (promise) => ctx.waitUntil(promise) });
         if (result.delivered || result.failed) console.info(`[events] retried deliveries: ${result.delivered} delivered, ${result.failed} failed`);
       })(),
     );

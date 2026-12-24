@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { Miniflare } from "miniflare";
 import { serverModules } from "@/modules/server";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
+import type { SiteMode } from "@/shared/site";
 import { createApp } from "@/worker/app";
 import type { Env } from "@/worker/env";
 import { Db } from "@/worker/lib/db";
@@ -50,7 +51,8 @@ export function migrationStatements(keep: (file: string) => boolean = () => true
     );
 }
 
-export async function createTestApp(options: { modules?: ServerModule[]; env?: Partial<Env> } = {}): Promise<TestApp> {
+/** `siteMode` is "public" unless a test says otherwise, so the suite also passes in a project that has no website. */
+export async function createTestApp(options: { modules?: ServerModule[]; env?: Partial<Env>; siteMode?: SiteMode } = {}): Promise<TestApp> {
   const mf = new Miniflare({ modules: true, script: "export default { fetch() { return new Response('') } }", d1Databases: { DB: "test-db" } });
   const db = (await mf.getD1Database("DB")) as unknown as D1Database;
   await db.batch(migrationStatements().map((sql) => db.prepare(sql)));
@@ -71,7 +73,7 @@ export async function createTestApp(options: { modules?: ServerModule[]; env?: P
     ADMIN_EMAILS: "owner@example.com",
     ...options.env,
   };
-  const app = createApp(options.modules ?? serverModules);
+  const app = createApp(options.modules ?? serverModules, { siteMode: options.siteMode ?? "public" });
   const pending: Promise<unknown>[] = [];
   const executionCtx = { waitUntil: (promise: Promise<unknown>) => pending.push(promise), passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
 

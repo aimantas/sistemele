@@ -157,6 +157,9 @@ A failed call:
 
 ## 3. Agents reading the public site
 
+An internal tool (`site.mode: "internal"`) has no public site, but a customer's
+agent can still open and answer a quote.
+
 - `GET /llms.txt` — what the business offers and how to send a request.
 - Any public page with `Accept: text/markdown` returns Markdown.
 - `POST /api/public/crm/inquiries` (JSON: name, email, phone, company, message) sends a message that arrives as a lead — the same as the contact form.

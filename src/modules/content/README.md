@@ -67,6 +67,7 @@ Setup step: `content.home-page`, done while a page with the address `home` is li
 
 ## Public website
 
+- The module only fills the website (`websiteOnly`). With `site.mode: "internal"` it is off, with its API and MCP tools; its data stays. `npm run doctor` then suggests removing it from `modules`.
 - `GET /` — the core home page. `home()` supplies the hero from the live home page and two sections: the home page text and **From the blog** (the three newest live posts). With neither, the default copy and “How it works” show.
 - `GET /:slug` — a live page (`/home` redirects to `/`). Unknown, reserved or non-lowercase addresses fall through to the next route (static files, then the 404 page), so the catch-all never hides other modules' pages.
 - `GET /blog` — live posts, newest first, 20 per page (`?page=2`; `?page=1` redirects to `/blog`). `noindex` while there are no posts.

@@ -3,6 +3,7 @@ import { config } from "../../sistemele.config";
 import type { Channel } from "@/shared/audit";
 import { roleAtLeast, type Role, type SessionUser } from "@/shared/auth";
 import { newId } from "@/shared/ids";
+import { configuredMode, type SiteMode } from "@/shared/site";
 import type { EventName, SistemeleEvents } from "@/modules/events";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
 import { EMAIL_CAP_REASON, recordUnsent, sendEmail } from "./email/send";
@@ -21,6 +22,8 @@ export interface ContextInput {
   /** Who the audit log names when that is not `user`: a person who may no longer act, but whose action this still is. */
   author?: { id: string; label: string; token: { id: string; name: string } | null };
   modules: readonly ServerModule[];
+  /** Default: `site.mode` in sistemele.config.ts. */
+  siteMode?: SiteMode;
   waitUntil?: (promise: Promise<unknown>) => void;
 }
 
@@ -48,6 +51,7 @@ export function createModuleContext(input: ContextInput): ModuleContext {
     locale: config.locale,
     currency: config.currency,
     timezone: config.timezone,
+    siteMode: input.siteMode ?? configuredMode,
 
     requireRole(minimum: Role): SessionUser {
       if (!input.user) throw unauthorized();

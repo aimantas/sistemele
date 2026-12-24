@@ -1,4 +1,5 @@
 import type { DevPage } from "@/modules/types.client";
+import { hasWebsite } from "@/shared/site";
 
 /** Developer panel notes for the core admin pages (paths under /app). Module pages live in each module's client/index.tsx. */
 export const coreDevPages: DevPage[] = [
@@ -42,7 +43,7 @@ export const coreDevPages: DevPage[] = [
   {
     path: "settings/brand",
     title: "Settings: brand",
-    summary: "Logo (SVG), brand colour, page background and corners; applied to the admin panel, public site and documents.",
+    summary: `Logo (SVG), brand colour, page background and corners; applied to the admin panel${hasWebsite ? ", public site" : ""} and documents.`,
     files: [
       { path: "src/app/pages/BrandSettingsPage.tsx", note: "The brand form and live preview" },
       { path: "src/shared/branding.ts", note: "Presets, contrast maths, themeCss(), logoIsMark()" },

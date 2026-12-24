@@ -3,6 +3,7 @@ import { clsx } from "clsx";
 import { AlertTriangle, Check, FileUp, Trash2 } from "lucide-react";
 import { useRef, useState, type CSSProperties } from "react";
 import { BRAND_PRESETS, brandingSchema, brandTokens, CORNERS, lightVariables, SURFACES, type Branding } from "@/shared/branding";
+import { hasWebsite } from "@/shared/site";
 import { api, fieldError } from "../lib/api";
 import { useRefreshBrand } from "../lib/brand";
 import { useCan } from "../lib/session";
@@ -58,7 +59,7 @@ export function BrandSettingsPage() {
         <Card className="grid gap-4 p-5">
           <div>
             <h2 className="text-lg font-semibold">Logo</h2>
-            <p className="text-sm text-muted-foreground">SVG only, up to 100 KB. It is read in your browser and saved as text — no file upload. Shown in the dashboard, on the public site and on quotes and invoices.</p>
+            <p className="text-sm text-muted-foreground">SVG only, up to 100 KB. It is read in your browser and saved as text — no file upload. Shown in the dashboard{hasWebsite ? ", on the public site" : null} and on quotes and invoices.</p>
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <div className="grid h-20 w-56 place-items-center rounded-md border border-dashed border-input bg-card p-3">

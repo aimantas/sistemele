@@ -1,6 +1,7 @@
 import { Handshake, Inbox, KanbanSquare, ListTodo, UserPlus, Users } from "lucide-react";
 import { lazy } from "react";
 import type { ClientModule } from "@/modules/types.client";
+import { hasWebsite } from "@/shared/site";
 import { crmDev } from "./dev";
 
 /**
@@ -36,6 +37,6 @@ export const crmClient: ClientModule = {
     { label: "New contact", to: "/app/crm/contacts?new=1", icon: UserPlus },
     { label: "New deal", to: "/app/crm/pipeline?new=1", icon: Handshake },
   ],
-  setupSteps: [{ id: "crm.first-lead", title: "Get your first lead", text: "The contact page on your website collects them. You can also add one yourself.", href: "/app/crm/leads" }],
+  setupSteps: [{ id: "crm.first-lead", title: "Get your first lead", text: hasWebsite ? "The contact page on your website collects them. You can also add one yourself." : "Add a person or company that may become a customer.", href: "/app/crm/leads" }],
   dev: crmDev,
 };

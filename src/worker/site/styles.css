@@ -119,6 +119,7 @@ main:focus-visible { outline: none; }
   .site-header .brand-logo { max-width: min(200px, 100%); object-fit: contain; object-position: left; }
   /* A few links stay in view: beside the name, or on a row under it. */
   .header-row { gap: 0 24px; padding-block: 8px 2px; }
+  .header-row:not(:has(nav)) { padding-block: 0; }
   .site-header nav { margin-inline: -12px; }
   .site-header nav a { display: flex; align-items: center; min-height: 44px; }
   /* More links: a Menu button opens the list as rows under the name. It takes half the screen at most and then scrolls. */

@@ -206,7 +206,8 @@ export async function updateProduct(ctx: ModuleContext, id: string, raw: Product
     changed.push(field);
   }
   if (!sets.length) return before;
-  const shownPublicly = before.isPublic || (changed.includes("isPublic") && patch.isPublic === true);
+  // Without a website (site.mode "internal") nobody sees a listed product, so any member may edit it. Listing one still takes a publisher.
+  const shownPublicly = (before.isPublic && ctx.siteMode === "public") || (changed.includes("isPublic") && patch.isPublic === true);
   if (shownPublicly && changed.some((field) => PUBLIC_FIELDS.has(field))) requirePublisher(ctx);
   const edit: ProductPatch = Object.fromEntries(Object.entries(patch).filter(([field]) => changed.includes(field)));
   const search = searchEdit(before, edit, ["name", "sku"], PRODUCT_FIELD_COLUMNS, (product) => searchText(product.name, product.sku));

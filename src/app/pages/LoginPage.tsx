@@ -3,6 +3,7 @@ import { MailCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import type { FirstRun, MissingPiece } from "@/shared/setup";
+import { hasWebsite } from "@/shared/site";
 import { BrandLockup } from "../components/BrandLockup";
 import { api, ApiError, errorMessage, fieldError } from "../lib/api";
 import { useBrandInfo } from "../lib/brand";
@@ -146,7 +147,7 @@ function DemoLogin() {
   return (
     <AuthFrame>
       <h1 className="text-2xl font-semibold">Try the demo</h1>
-      <p className="mt-2 text-foreground/80">A sample business with customers, products, quotes, invoices and a website. Change anything: the data resets every hour, and no email is sent.</p>
+      <p className="mt-2 text-foreground/80">A sample business with customers, products, {hasWebsite ? "quotes, invoices and a website" : "quotes and invoices"}. Change anything: the data resets every hour, and no email is sent.</p>
       <Button variant="default" className="mt-6 w-full" loading={open.isPending || open.isSuccess} onClick={() => open.mutate()}>
         Open the demo
       </Button>

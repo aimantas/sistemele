@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, fieldError } from "@/app/lib/api";
+import { hasWebsite } from "@/shared/site";
 import { Button, Dialog, Field, FormError, Input, NumberInput, Select, Textarea } from "@/app/ui";
 import { centsToInput, parseMoneyInput } from "@/shared/money";
 import type { Product, ProductInput, ProductKind } from "../shared/schema";
@@ -238,7 +239,7 @@ export function NewProductDialog({ open, onClose, onSaved }: { open: boolean; on
   );
 }
 
-/** Cost, reorder point, website and description fields of the full edit form. */
+/** Cost, reorder point, website and description fields of the full edit form. Without a website its fields are hidden; saved values stay as they are. */
 export function ProductMoreFields({ form, set, errors }: { form: ProductFormState; set: (patch: Partial<ProductFormState>) => void; errors: Errors }) {
   return (
     <>
@@ -248,14 +249,16 @@ export function ProductMoreFields({ form, set, errors }: { form: ProductFormStat
       </Field>
       <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
         <CheckboxField label="Track stock" hint="Invoices deduct stock automatically." checked={form.trackStock} onChange={(trackStock) => set({ trackStock })} />
-        <CheckboxField label="Show on the website" hint="Listed on /products with its price incl. VAT." checked={form.isPublic} onChange={(isPublic) => set({ isPublic })} />
+        {hasWebsite ? <CheckboxField label="Show on the website" hint="Listed on /products with its price incl. VAT." checked={form.isPublic} onChange={(isPublic) => set({ isPublic })} /> : null}
       </div>
-      <Field label="Description" hint="Shown on the website. Separate paragraphs with an empty line." error={errors("description")} className="sm:col-span-2">
+      <Field label="Description" hint={hasWebsite ? "Shown on the website. Separate paragraphs with an empty line." : undefined} error={errors("description")} className="sm:col-span-2">
         {(props) => <Textarea {...props} rows={5} value={form.description} onChange={(event) => set({ description: event.target.value })} />}
       </Field>
-      <Field label="Image URL" hint="An https:// address or a path on this site." error={errors("imageUrl")} className="sm:col-span-2">
-        {(props) => <Input {...props} inputMode="url" autoComplete="off" value={form.imageUrl} onChange={(event) => set({ imageUrl: event.target.value })} placeholder="https://" />}
-      </Field>
+      {hasWebsite ? (
+        <Field label="Image URL" hint="An https:// address or a path on this site." error={errors("imageUrl")} className="sm:col-span-2">
+          {(props) => <Input {...props} inputMode="url" autoComplete="off" value={form.imageUrl} onChange={(event) => set({ imageUrl: event.target.value })} placeholder="https://" />}
+        </Field>
+      ) : null}
     </>
   );
 }

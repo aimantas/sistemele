@@ -1,4 +1,5 @@
 import type { ServerModule } from "@/modules/types.server";
+import type { SiteMode } from "@/shared/site";
 import { coreRoutes } from "../core/routes";
 
 /** The rule of `npm run module:new` (scripts/module-fields.mjs). */
@@ -26,7 +27,7 @@ function checkNames(id: string, kind: "tool" | "metric", start: string, names: r
  * and whether that needs a sign-in, and how its tools and metrics start: with
  * no id twice, no two modules can have a tool or metric of the same name.
  */
-export function validateModules(modules: readonly ServerModule[]): void {
+export function validateModules(modules: readonly ServerModule[], siteMode: SiteMode): void {
   const reserved = coreNames();
   const ids = new Set<string>();
   for (const { id } of modules) {
@@ -35,9 +36,12 @@ export function validateModules(modules: readonly ServerModule[]): void {
     if (ids.has(id)) throw new Error(`Two modules have the id "${id}": give one of them another id, or take the second one out of sistemele.config.ts.`);
     ids.add(id);
   }
+  // Off without a website (activeModules in ../app.ts), so nothing that stays on may need one.
+  const off = new Set(siteMode === "public" ? [] : modules.filter((module) => module.websiteOnly).map((module) => module.id));
   for (const { id, requires = [], tools = [], metrics = [] } of modules) {
     for (const required of requires) {
       if (!ids.has(required)) throw new Error(`Module "${id}" requires "${required}". Enable it in sistemele.config.ts.`);
+      if (off.has(required) && !off.has(id)) throw new Error(`Module "${id}" requires "${required}", which only fills the website and is off while site.mode is "internal". Take "${id}" out of sistemele.config.ts, or set websiteOnly in it too.`);
     }
     checkNames(id, "tool", `${id}_`, tools.map((tool) => tool.name));
     checkNames(id, "metric", `${id}.`, metrics.map((metric) => metric.key));

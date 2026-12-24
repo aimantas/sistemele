@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { fieldError } from "@/app/lib/api";
 import { useFormat } from "@/app/lib/format";
+import { hasWebsite } from "@/shared/site";
 import { Badge, Button, buttonVariants, Card, CardHeader, ConfirmDialog, ErrorState, FormError, PageHeader, Spinner, useToast } from "@/app/ui";
 import type { Movement, Product } from "../shared/schema";
 import { useProduct, useSetProductStatus, useUpdateProduct } from "./api";
@@ -43,7 +44,7 @@ function ProductScreen({ product, movements }: { product: Product; movements: Mo
         description={`${product.sku} · ${product.kind === "service" ? "Service" : "Product"}`}
         actions={
           <>
-            {product.isPublic && !archived ? (
+            {hasWebsite && product.isPublic && !archived ? (
               <a href={`/products/${product.slug}`} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "ghost" })}>
                 <ExternalLink /> View on website
               </a>
@@ -71,7 +72,7 @@ function ProductScreen({ product, movements }: { product: Product; movements: Mo
       <ConfirmDialog
         open={archiving}
         title={`Archive ${product.name}?`}
-        message="It disappears from product lists, the line editor and the website. Its stock history stays, and you can restore it later."
+        message={`It disappears from ${hasWebsite ? "product lists, the line editor and the website" : "product lists and the line editor"}. Its stock history stays, and you can restore it later.`}
         confirmLabel="Archive product"
         loading={setStatus.isPending}
         onConfirm={() => setStatus.mutate("archive", { onSuccess: () => (setArchiving(false), toast("Product archived.")) })}

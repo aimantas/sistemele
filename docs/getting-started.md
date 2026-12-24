@@ -55,6 +55,21 @@ npm run build
 Then follow [deployment.md](deployment.md). Before adding features, read
 [extending.md](extending.md): most needs are already covered by a module.
 
+## Use it as an internal tool only
+
+No public website? Set `site.mode` to `"internal"` in `sistemele.config.ts`
+(without that line it is `"public"`):
+
+- `/` opens the dashboard. The contact form, products, pages, blog, sitemap, `llms.txt` and `/docs` answer 404, and so does the API behind the contact form.
+- Every answer from the Worker says `noindex`. `robots.txt` closes only the static files that skip the Worker. It is not `Disallow: /`, because search engines drop the pages of an earlier website only when they may open them and see they are gone.
+- The quote and invoice links you send still work. Customers see your name and logo, and no menu.
+- The dashboard leaves out the Website menu and the website fields of products. Nothing is deleted: set the mode back to `"public"` and the website returns.
+
+The content module only fills the website, so remove `"content"` from `modules`
+too. `npm run doctor` reminds you.
+
+For an extra door, put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) in front of the Worker, so people pass your company's sign-in before they see this one. [Make public](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/#make-specific-paths-public) what customers open without it (`/q/*`, `/i/*`, `/api/public/*`, `/brand/*`, `/fonts/*` and `/favicon.svg`), and `/mcp` if agents connect with an API token.
+
 ## Useful commands
 
 | Command | |

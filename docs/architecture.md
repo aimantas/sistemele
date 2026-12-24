@@ -10,17 +10,23 @@ request ─► securityHeaders ─► contextMiddleware ─► csrfGuard ─► 
                                        a bad token ends here with 401
 
 routes:   /api/auth/*          sign-in link, verify, logout, session          (public)
-          /api/public/<mod>/*  module publicApi (forms, quote accept)         (public, rate-limited)
+          /api/public/<mod>/*  module publicApi (forms), customerLinks.api    (public, rate-limited)
           /api/*               core API + module api                          (signed in)
           /mcp                 MCP JSON-RPC                                    (Bearer token)
-          /sitemap.xml /robots.txt /llms.txt /health
-          /, /contact, /privacy + module site routes (/products, /q/:t, /i/:t) (SSR, no JS)
+          /robots.txt /health
+          /q/:t, /i/:t         module customerLinks.pages                     (SSR, no JS, noindex)
+          /sitemap.xml /llms.txt
+          /, /contact, /privacy, /docs + module site routes (/products, /blog) (SSR, no JS)
           /app, /app/*         SPA shell from static assets                    (noindex)
           anything else        static asset or SSR 404; under /api a JSON 404
 ```
 
 Static build files under `/assets/*` skip the Worker entirely
 (`run_worker_first` in `wrangler.jsonc`).
+
+With `site.mode: "internal"` the website is not mounted: no core pages, no
+`/sitemap.xml` or `/llms.txt`, no module `site` or `publicApi`. `/` redirects to
+`/app` and every answer of the Worker is `noindex`. See [modules.md](modules.md#without-a-website).
 
 ## ModuleContext
 
@@ -32,6 +38,7 @@ route, the MCP tool, event handlers and tests:
 | --- | --- |
 | `db` | `Db` wrapper over D1: `all`, `first`, `value`, `run`, `batch`, `prepare`. |
 | `user` | `SessionUser` or `null` on public routes. |
+| `siteMode` | `"public"`, or `"internal"` without a website. |
 | `requireRole(min)` | Throws 401/403; returns the user. |
 | `audit(entry)` | Appends to `audit_log`, with the person, the API token and the channel of the request. |
 | `auditStatement(entry, onlyIf?)` | The same entry as a statement for `db.batch`, so the change and its audit row are saved together or not at all. `onlyIf` is a condition that holds only when the change took effect. |

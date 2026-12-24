@@ -8,7 +8,7 @@ messages arrive as leads. The reference implementation for every other module.
 | --- | --- |
 | Tables | `leads`, `contacts`, `deals`, `pipeline_stages`, `activities` (`migrations/0002_crm.sql`, `0007_crm_leads_stages.sql`, `0011_search_text.sql`) |
 | Requires | — |
-| Public | `POST /api/public/crm/inquiries`: the form on `/contact`, or JSON (see Contact form) |
+| Public | `POST /api/public/crm/inquiries`: the form on `/contact`, or JSON (see Contact form). Off without a website (`site.mode: "internal"`) |
 | Server files | `server/leads.ts` (leads, inquiries), `server/service.ts` (contacts, deals, timeline), `server/stages.ts` (pipeline stages) |
 
 ## Contact form

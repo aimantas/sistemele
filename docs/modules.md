@@ -11,7 +11,7 @@ src/modules/<id>/
   README.md              what it does, tables, API, tools, metrics, widgets, events
   shared/schema.ts       Zod input schemas + response types (browser and Worker)
   server/service.ts      business logic; every function takes ctx: ModuleContext
-  server/routes.ts       thin Hono routes → services (api, publicApi, site)
+  server/routes.ts       thin Hono routes → services (api, publicApi, site, customerLinks)
   server/tools.ts        MCP tools → services
   server/index.ts        export const <id>Module: ServerModule
   client/api.ts          TanStack Query hooks
@@ -82,7 +82,7 @@ change or add code:
   }
   ```
 
-- **Routes and tools.** Both call services with `getContext(c)` or `ctx` and hold no logic or SQL. Read the body with `readJson` and the query with `readQuery` (`src/worker/lib/validate.ts`), so bad input is a 400 or 422, never a 500. Signed-in routes go in `api`. Anonymous ones go in `publicApi` with `enforceRateLimit`. Tools: [Adding an MCP tool](extending.md#adding-an-mcp-tool).
+- **Routes and tools.** Both call services with `getContext(c)` or `ctx` and hold no logic or SQL. Read the body with `readJson` and the query with `readQuery` (`src/worker/lib/validate.ts`), so bad input is a 400 or 422, never a 500. Signed-in routes go in `api`. Anonymous ones go in `publicApi` with `enforceRateLimit`, or in `customerLinks` when a customer reaches them from a link you sent. Tools: [Adding an MCP tool](extending.md#adding-an-mcp-tool).
 - **Screens.** The kit in `@/app/ui`, hooks in `client/api.ts`, `fieldError(error, "field")` in forms, a back link on detail pages. Write a note in `client/dev.ts` for every route.
 - **Dashboard.** A [widget or metric](dashboard.md) if there is a number or a list worth seeing daily, and a [setup step](dashboard.md#the-setup-checklist) if a new installation has something to do first.
 - **Staff email.** `notifyStaff` tells the team what a customer did ([email.md](email.md)). Never send to `business.email` yourself: it is empty in a new installation.
@@ -128,8 +128,10 @@ scaffold sets it up. The helpers are in `src/worker/lib/search.ts`.
 | --- | --- |
 | `requires` | Startup check; also allows importing that module's `shared/` and `client/`. |
 | `api` | `/api/<id>/*`, signed-in users and API tokens. A token's limits (read only, modules, expiry) are checked before your route runs, and the same goes for `tools`. |
-| `publicApi` | `/api/public/<id>/*`, anonymous. Validate, rate-limit, never leak other records. |
-| `site` | Public SSR routes at `/`. |
+| `publicApi` | `/api/public/<id>/*`, anonymous. Validate, rate-limit, never leak other records. Off without a website. |
+| `site` | Public SSR routes at `/`. Off without a website. |
+| `customerLinks` | `pages` at `/` and `api` at `/api/public/<id>/*`, for links you send to one customer (`/q/:token`). They also work without a website, so every address needs an unguessable token and every page `noindex`. |
+| `websiteOnly` | `true` when the module only fills the website (content): it is off without one. Set it in both halves. |
 | `siteLinks` | Fixed header links on the public site. |
 | `siteMenu` | Header links read from data on each page view (e.g. pages placed in the menu). One fast query. |
 | `tools` | MCP `tools/list` and `tools/call`; also listed in `llms.txt`. |
@@ -172,6 +174,21 @@ Remove the id from `modules` in `sistemele.config.ts`. Routes, navigation,
 widgets, metrics, tools and public pages disappear. Tables stay (migrations are
 append-only), so switching back on loses nothing. A module that others
 `require` cannot be switched off alone; the Worker refuses to start and says why.
+
+## Without a website
+
+`site.mode: "internal"` in `sistemele.config.ts` switches off the core's public
+pages, every module's `site` and `publicApi`, and `websiteOnly` modules.
+`customerLinks` stay. A new public page is therefore off in an internal tool
+unless you declare it a customer link. `tests/site-mode.test.ts` takes the
+addresses from the registry and checks both modes.
+
+A module that stays on cannot require a `websiteOnly` one: the Worker refuses to
+start and says what to change.
+
+Code that mentions the website checks first: `ctx.siteMode` while it answers a
+request, `hasWebsite` (`src/shared/site.ts`) in the dashboard and in tool
+descriptions.
 
 ## Boundaries
 

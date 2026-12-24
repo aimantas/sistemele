@@ -36,6 +36,10 @@ A request without a cookie is a script's: like curl or an agent, it sends no
 the contact form or the sign-in page. A request with a cookie counts as a
 browser; `browser: false` makes it a script that replays the cookie.
 
+The test app has a website whatever your config says. Pass
+`createTestApp({ siteMode: "internal" })` to test without one
+(`tests/site-mode.test.ts`).
+
 To call services or emit events directly:
 
 ```ts

@@ -20,7 +20,7 @@ export const invoicesModule: ServerModule = {
   description: "Numbered VAT invoices, payments and overdue tracking.",
   requires: ["crm"],
   api: invoicesApi,
-  site: invoicesSite,
+  customerLinks: { pages: invoicesSite },
   tools: invoicesTools,
 
   metrics: [

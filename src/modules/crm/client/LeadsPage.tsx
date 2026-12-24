@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { SEARCH_MAX } from "@/shared/search";
 import { useFormat } from "@/app/lib/format";
+import { hasWebsite } from "@/shared/site";
 import { Button, EmptyState, ErrorState, Input, PageHeader, Select, Spinner, Table, Td, Th, Tr } from "@/app/ui";
 import { LEAD_FILTERS, LEAD_SOURCES, LEAD_STATUSES, type LeadFilter } from "../shared/schema";
 import { useLeads, useTeam } from "./api";
@@ -120,7 +121,7 @@ export default function LeadsPage() {
         <EmptyState
           icon={<Inbox />}
           title={filtered || status !== "open" ? "No leads match" : "No open leads"}
-          description={filtered || status !== "open" ? "Change the filters or search." : "Website requests land here. Add one you heard about elsewhere."}
+          description={filtered || status !== "open" ? "Change the filters or search." : hasWebsite ? "Website requests land here. Add one you heard about elsewhere." : "Add a person or company that may become a customer."}
           action={
             filtered || status !== "open" ? null : (
               <Button variant="default" icon={<Plus />} onClick={() => setCreating(true)}>

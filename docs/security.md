@@ -74,7 +74,7 @@ curl -X POST https://your-domain/api/public/crm/inquiries \
 - **Public endpoints** validate with Zod, rate-limit per IP, use a honeypot field, and optionally Cloudflare Turnstile (on when both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are set). The contact form answers the same for new and known addresses, so it never reveals who is in the CRM.
 - **Email caps**: 100 emails an hour per signed-in person, 300 an hour for automatic emails (such as website-form notifications); sign-in links have their own limits. Line breaks never reach a subject.
 - **SVG logos** are only shown through `<img>` and served with a sandboxing CSP; the upload also refuses namespaced elements, encoded attributes, `@import` and CDATA.
-- **Private document links** (`/q/:token`, `/i/:token`) use 256-bit random tokens stored hashed; re-sending rotates the token; pages are `noindex` and `Cache-Control: private, no-store`.
+- **Private document links** (`/q/:token`, `/i/:token`) use 256-bit random tokens stored hashed; re-sending rotates the token; pages are `noindex` and `Cache-Control: private, no-store`. They are the only public pages of an internal tool (`site.mode: "internal"`).
 - **Unexpected errors** never show their cause to the caller, only a short code that finds the entry in the Worker log ([how, and which failures have none](architecture.md#errors)). That entry has the method, the path, the user id and the stack with its causes. It leaves out the query string and the secret of a private link. The secret is recognised by its form: make the ones for your own links with `randomToken()`.
 - **Errors the core writes to the Worker log** have email addresses replaced with `[address]`, and the piece of a body that `JSON.parse` quotes with `[text]`. Two lines in modules still print the error as it is: the contact form's, and the one for a quote email whose failure could not be audited. An error that nothing catches is not cleaned either. Any other text in an error stays, so do not put names or tokens in the errors you throw.
 - SQL is always parameterised. Search compares typed text with `instr()`, so `%` and `_` have no special meaning.
@@ -84,7 +84,7 @@ curl -X POST https://your-domain/api/public/crm/inquiries \
 - Server-authoritative totals; client totals are ignored.
 - Issued invoices are immutable; numbering is gap-free inside one D1 transaction, and in date order: an issue date cannot be in the future, more than 31 days back, or before the last issued invoice. The same transaction checks that nobody has edited the draft since it was read; if someone has, nothing is issued.
 - Document totals are capped (100 billion in cents) so every amount stays a safe integer.
-- What the public site shows is published by owners and admins: content pages and posts, and public products (members can keep products off the website).
+- What the public site shows is published by owners and admins: content pages and posts, and public products (members can keep products off the website). With `site.mode: "internal"` members may edit products marked for the website, as nobody sees them: review those before you switch a website on.
 - Every write in a module and in Settings is in `audit_log` with who did it, how it came in (`channel`) and, for an agent or a script, which API token:
 
   | Channel | Who | Actor | Token |
@@ -138,3 +138,4 @@ Known limits, accepted for now:
 - [ ] Separate D1 databases for preview and production.
 - [ ] Review Settings → Audit log and revoke unused API tokens regularly.
 - [ ] Enable Cloudflare WAF/bot rules on the zone for public endpoints if traffic grows.
+- [ ] Only staff use it? Set `site.mode` to `"internal"` and put Cloudflare Access in front ([how](getting-started.md#use-it-as-an-internal-tool-only)).

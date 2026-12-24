@@ -14,6 +14,7 @@ import type { Role, SessionUser } from "@/shared/auth";
 import { defaultBusinessProfile } from "@/shared/business";
 import { EMAIL_STATES, type EmailSetup, type InviteResult } from "@/shared/email";
 import type { FirstRun, SetupInfo } from "@/shared/setup";
+import { configuredMode } from "@/shared/site";
 import { adminEmails } from "@/worker/auth/first-run";
 import { emailState } from "@/worker/email/send";
 import { explainFailure } from "@/worker/email/test-email";
@@ -635,7 +636,8 @@ describe("the setup checklist in the dashboard", () => {
     });
 
   it("has a title and a link for every step the server reports, and nothing else", async () => {
-    const t = await createTestApp();
+    // The dashboard follows site.mode, so the server must too.
+    const t = await createTestApp({ siteMode: configuredMode });
     const { steps } = await json<SetupInfo>(await t.request("/api/setup", { cookie: await t.signIn() }));
     await t.dispose();
     expect(setupChecklist({ ...info([]), steps }).map((step) => step.id)).toEqual(steps.map((step) => step.id));

@@ -88,7 +88,8 @@ Every write is audited (`invoice.created`, `.updated`, `.deleted`, `.issued`,
 and due dates, Paid and Amount due rows, a bank transfer block (bank, IBAN,
 reference = invoice number, amount due) while issued and an IBAN is set, a Paid
 or Void state, and a print hint. `noindex`, no JavaScript, Markdown for agents.
-Unknown or malformed tokens get the 404 page.
+Unknown or malformed tokens get the 404 page. It is a `customerLinks` page, so
+it also works without a website (`site.mode: "internal"`), with no menu.
 
 ## Events
 

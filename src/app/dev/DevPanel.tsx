@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router";
 import { clientModules } from "@/modules/client";
 import { repositoryUrl } from "@/shared/project";
+import { hasDocs } from "@/shared/site";
 import { Button, IconButton, Textarea, useToast } from "../ui";
 import { coreDevPages } from "./core-pages";
 import { buildDevEntries, findDevEntry } from "./match";
@@ -179,13 +180,13 @@ export function DevPanel() {
       </div>
 
       <footer className="flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2.5 text-xs">
-        <a href="/docs/agents" className="text-muted-foreground hover:text-foreground">
+        <a href={hasDocs ? "/docs/agents" : repositoryUrl("AGENTS.md")} className="text-muted-foreground hover:text-foreground">
           AGENTS.md
         </a>
-        <a href="/docs/skill" className="text-muted-foreground hover:text-foreground">
+        <a href={hasDocs ? "/docs/skill" : repositoryUrl("skills/sistemele/SKILL.md")} className="text-muted-foreground hover:text-foreground">
           Agent skill
         </a>
-        <a href="/docs" className="text-muted-foreground hover:text-foreground">
+        <a href={hasDocs ? "/docs" : repositoryUrl("docs/")} className="text-muted-foreground hover:text-foreground">
           Docs
         </a>
         <Link to="/app/design" className="text-muted-foreground hover:text-foreground">

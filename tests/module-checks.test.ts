@@ -55,6 +55,14 @@ describe("module checks at startup", () => {
     expect(refusal(module("mine", { tools: [tool("mine_list"), tool("mine_get")], metrics: [metric("mine.total")] }), module("mine2", { tools: [tool("mine2_list")] }))).toBeNull();
   });
 
+  it("does not switch off a module that another one needs", () => {
+    const pages = module("pages", { websiteOnly: true });
+    const start = (...modules: ServerModule[]) => () => createApp(modules, { siteMode: "internal" });
+    expect(start(pages, module("mine", { requires: ["pages"] }))).toThrow('Module "mine" requires "pages", which only fills the website and is off while site.mode is "internal". Take "mine" out of sistemele.config.ts, or set websiteOnly in it too.');
+    expect(start(pages, module("mine", { requires: ["pages"], websiteOnly: true }))).not.toThrow();
+    expect(() => createApp([pages, module("mine", { requires: ["pages"] })], { siteMode: "public" })).not.toThrow();
+  });
+
   it("keeps every path of the core API, and the scaffold knows them too", () => {
     // A module's id is the part after /api/.
     const taken = new Set(createApp([]).routes.flatMap(({ path }) => /^\/api\/([^/*]+)/u.exec(path)?.[1] ?? []));

@@ -120,6 +120,9 @@ goes away when the quote was sent again elsewhere.
 
 ## Customer side (no sign-in)
 
+Both are `customerLinks`: they also work without a website
+(`site.mode: "internal"`), where the page has no menu.
+
 - `GET /q/:token`: the quote rendered with `DocumentView` (seller from the
   business profile, buyer from the contact), `noindex` and `no-store`. Sent and
   unexpired quotes show two plain HTML forms (no JavaScript). `?done=accepted|declined`

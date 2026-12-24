@@ -60,7 +60,7 @@ npx wrangler login
 
 4. **Deploy**: `npm run deploy` (builds the client and Worker, applies D1 migrations, then `wrangler deploy`).
 5. **Sign in** at `<your Worker URL>/app/login` with an `ADMIN_EMAILS` address, then follow the **Getting started** card: company and invoice details, email from your own domain, first records, an agent's first call. No sign-in email? `npx wrangler tail` shows the reason in one line when you ask again (`[email:auth.sign_in_link] not sent: …`).
-6. **Check** the deployed URL: `/health` answers without a `missing` list, `/`, `/sitemap.xml` and `/robots.txt` answer, and Settings → Email says Ready and **Send a test email to me** arrives.
+6. **Check** the deployed URL: `/health` answers without a `missing` list, `/`, `/sitemap.xml` and `/robots.txt` answer, and Settings → Email says Ready and **Send a test email to me** arrives. An [internal tool](getting-started.md#use-it-as-an-internal-tool-only) opens the dashboard at `/` and answers 404 at `/sitemap.xml`.
 
 ## Anti-spam check on the contact form
 
@@ -173,6 +173,8 @@ npx wrangler d1 export sistemele --remote --output backup.sql   # store it somew
 ```
 
 ## Checklist before going live
+
+An internal tool (`site.mode: "internal"`) skips the privacy page, `/contact` and the sitemap.
 
 - [ ] `APP_ENV=production` and `EMAIL_FROM` set; `APP_URL` empty or your domain; secrets `ADMIN_EMAILS` and `RESEND_API_KEY` set.
 - [ ] Resend domain verified (SPF, DKIM); Settings → Email says Ready and **Send a test email to me** arrives.

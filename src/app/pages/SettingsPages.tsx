@@ -8,6 +8,7 @@ import type { BusinessProfile } from "@/shared/business";
 import { EMAIL_STATES, type InviteResult, type TestEmailResult } from "@/shared/email";
 import { bpsToPercent, percentToBps } from "@/shared/money";
 import { describeScope } from "@/shared/token-scope";
+import { hasWebsite } from "@/shared/site";
 import { ScrollTabs } from "../components/ScrollTabs";
 import { TokenForm } from "../components/TokenForm";
 import { api, fieldError } from "../lib/api";
@@ -81,7 +82,7 @@ export function BusinessSettingsPage() {
         {text("companyCode", "Company code")}
         {text("vatCode", "VAT code")}
         <div className="sm:col-span-2">{text("address", "Address")}</div>
-        {text("email", "Email", value.email ? "Customers reply here. Website requests and quote answers arrive here." : "While this is empty, every owner and admin gets website requests and quote answers.")}
+        {text("email", "Email", value.email ? `Customers reply here. ${hasWebsite ? "Website requests and quote answers" : "Quote answers"} arrive here.` : `While this is empty, every owner and admin gets ${hasWebsite ? "website requests and quote answers" : "quote answers"}.`)}
         {text("phone", "Phone")}
         {text("website", "Website")}
       </Card>
@@ -548,14 +549,14 @@ export function EventsSettingsPage() {
   );
 }
 
-const CHANNEL_NAMES: Record<Channel, string> = { dashboard: "Admin panel", api: "API", mcp: "MCP", public: "Website", system: "System" };
+const CHANNEL_NAMES: Record<Channel, string> = { dashboard: "Admin panel", api: "API", mcp: "MCP", public: hasWebsite ? "Website" : "Public page", system: "System" };
 
 /** "system" has no entry here: nothing in the kit writes on its own yet. The API takes it. */
 const AUDIT_FILTERS: Array<[by: AuditActors | "", label: string, empty: string]> = [
   ["", "Everyone", "Nothing has been changed yet"],
   ["people", "People", "Nothing recorded for people yet"],
   ["agents", "Agents and scripts", "Nothing recorded for agents and scripts yet"],
-  ["visitors", "Website visitors", "Nothing recorded for website visitors yet"],
+  hasWebsite ? ["visitors", "Website visitors", "Nothing recorded for website visitors yet"] : ["visitors", "Visitors and customers", "Nothing recorded for visitors and customers yet"],
 ];
 
 export function AuditSettingsPage() {

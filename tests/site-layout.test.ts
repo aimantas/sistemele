@@ -11,11 +11,11 @@ const styles = readFileSync(resolve(import.meta.dirname, "../src/worker/site/sty
 const link = (label: string): SiteLink => ({ label, href: `/${label.toLowerCase().replace(/\s/gu, "-")}` });
 const SIX = ["Home", "Docs", "Products", "About us", "Blog", "Contact"].map(link);
 
-function header(links: SiteLink[], currentPath = "/home"): string {
+function header(links: SiteLink[] | null, currentPath = "/home"): string {
   const html = page(links, currentPath);
   return html.slice(html.indexOf("<header"), html.indexOf("</header>"));
 }
-function page(links: SiteLink[], currentPath = "/home"): string {
+function page(links: SiteLink[] | null, currentPath = "/home"): string {
   return renderToStaticMarkup(
     createElement(Layout, {
       meta: { title: "Test", description: "Test", path: currentPath },
@@ -84,6 +84,14 @@ describe("public site header", () => {
     const rules = styles.slice(styles.indexOf("/* Header */"), styles.indexOf("/* Buttons and chips"));
     expect(rules.slice(rules.indexOf("@media (max-width: 640px)"))).toMatch(/\.site-header nav a \{[^}]*min-height: 44px/u);
     expect(rules).not.toMatch(/overflow-x|scrollbar-width|mask-image/u);
+  });
+});
+
+describe("a page without a website around it", () => {
+  it("has the name but no menu, and keeps the name in the middle of the header on a phone", () => {
+    expect(header(null)).toMatch(/<div class="wrap header-row"><span class="brand">.+<\/span><\/div>$/u);
+    expect(page(null)).not.toContain("<nav");
+    expect(rule(".header-row:not(:has(nav))")).toContain("padding-block: 0");
   });
 });
 

@@ -94,7 +94,7 @@ export async function renderPage(c: Context<AppEnv>, options: RenderPageOptions)
   }
 
   const ctx = getContext(c);
-  const [business, branding, links] = await Promise.all([ctx.business(), getBranding(ctx.db), siteLinks(ctx)]);
+  const [business, branding, links] = await Promise.all([ctx.business(), getBranding(ctx.db), ctx.siteMode === "public" ? siteLinks(ctx) : null]);
   const html = renderToStaticMarkup(
     <Layout
       meta={options.meta}

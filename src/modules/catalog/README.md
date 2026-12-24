@@ -78,6 +78,7 @@ Setup step: `catalog.first-product`, done with any product.
 - `GET /products` — active products with **Show on the website** on: name, short description, price incl. VAT with the net price beside it, availability (In stock / Out of stock) only for tracked products, link to `/contact` when the CRM module is on. Empty state when nothing is listed.
 - `GET /products/:slug` — detail page (404 when missing, private or archived). JSON-LD `BreadcrumbList` always; `Product` (or `Service`) with an `Offer` only when the price is set, `availability` only for tracked products. Answers `Accept: text/markdown`.
 - `sitemap()` adds `/products` and every public product URL with `lastmod`. The header link "Products" comes from `siteLinks`.
+- Without a website (`site.mode: "internal"`) these pages are off and the dashboard hides the website fields. Members may then edit products marked for the website, as nobody sees them there, so review those before you switch a website on. Marking one still takes an owner or admin.
 
 ## Dashboard screens
 
