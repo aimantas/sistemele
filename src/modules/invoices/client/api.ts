@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Page } from "@/shared/api";
 import type { BusinessProfile } from "@/shared/business";
 import { api, ApiError, queryString } from "@/app/lib/api";
-import type { Invoice, InvoiceActionResult, InvoiceDetail, InvoiceFilter, InvoiceInput, IssueInput, PaymentInput } from "../shared/schema";
+import type { Invoice, InvoiceActionResult, InvoiceDetail, InvoiceFilter, InvoiceInput, InvoicePatch, IssueInput, PaymentInput } from "../shared/schema";
 
 /** Invoice data hooks. Query keys start with "invoices" so one invalidate refreshes the module. */
 export const invoiceKeys = {
@@ -45,10 +45,18 @@ function useRefresh() {
   };
 }
 
+/** The invoice changed since this page read it: show the current version behind the error. */
+function useShowNewerInvoice(id: string) {
+  const queryClient = useQueryClient();
+  return (error: unknown) => {
+    if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries({ queryKey: invoiceKeys.detail(id) });
+  };
+}
+
 export function useSaveInvoice(id?: string) {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: (input: InvoiceInput) => (id ? api.patch<InvoiceDetail>(`/api/invoices/${id}`, input) : api.post<InvoiceDetail>("/api/invoices", input)),
+    mutationFn: (input: InvoiceInput | InvoicePatch) => (id ? api.patch<InvoiceDetail>(`/api/invoices/${id}`, input) : api.post<InvoiceDetail>("/api/invoices", input)),
     onSuccess: (invoice) => refresh(invoice),
   });
 }
@@ -66,7 +74,7 @@ export function useDeleteInvoice() {
 
 export function useIssueInvoice(id: string) {
   const refresh = useRefresh();
-  return useMutation({ mutationFn: (input: IssueInput) => api.post<InvoiceActionResult>(`/api/invoices/${id}/issue`, input), onSuccess: (result) => refresh(result.invoice) });
+  return useMutation({ mutationFn: (input: IssueInput) => api.post<InvoiceActionResult>(`/api/invoices/${id}/issue`, input), onSuccess: (result) => refresh(result.invoice), onError: useShowNewerInvoice(id) });
 }
 
 export function useSendInvoice(id: string) {

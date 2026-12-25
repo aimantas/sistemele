@@ -80,6 +80,8 @@ export interface DevPage {
 export interface ClientModule {
   id: string;
   name: string;
+  /** All the module does is fill the website: it is off when `site.mode` is "internal". Same value as in server/index.ts. */
+  websiteOnly?: boolean;
   /** Sidebar entries. */
   nav: NavItem[];
   /** Routes under /app, with paths relative to it: { path: "crm/contacts", lazy: … }. */

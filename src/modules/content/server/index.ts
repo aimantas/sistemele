@@ -14,6 +14,7 @@ export const contentModule: ServerModule = {
   id: "content",
   name: "Content",
   description: "Website pages and blog posts: draft, schedule and publish.",
+  websiteOnly: true,
   api: contentApi,
   site: contentSite,
   siteMenu,

@@ -17,8 +17,7 @@ export const quotesModule: ServerModule = {
   description: "Priced offers customers open and accept online.",
   requires: ["crm"],
   api: quotesApi,
-  publicApi: quotesPublicApi,
-  site: quotesSite,
+  customerLinks: { pages: quotesSite, api: quotesPublicApi },
   tools: quotesTools,
 
   metrics: [

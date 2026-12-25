@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { SEARCH_MAX } from "@/shared/search";
 import { useFormat } from "@/app/lib/format";
+import { hasWebsite } from "@/shared/site";
 import { Badge, Button, EmptyState, ErrorState, Input, PageHeader, Spinner, Table, Td, Th, Tr } from "@/app/ui";
 import { useContacts } from "./api";
 import { ContactFormDialog } from "./ContactForm";
@@ -38,7 +39,7 @@ export default function ContactsPage() {
     <div>
       <PageHeader
         title="Contacts"
-        description="Customers, leads and suppliers. Website requests land here automatically."
+        description={`Customers, leads and suppliers.${hasWebsite ? " Website requests land here automatically." : ""}`}
         actions={
           <Button variant="default" icon={<Plus />} onClick={() => setCreating(true)}>
             New contact
@@ -64,7 +65,7 @@ export default function ContactsPage() {
         <EmptyState
           icon={<Users />}
           title={q || tag ? "No contacts match" : "No contacts yet"}
-          description={q || tag ? "Try another search." : "Add your first customer, or share your website's contact page."}
+          description={q || tag ? "Try another search." : hasWebsite ? "Add your first customer, or share your website's contact page." : "Add your first customer."}
           action={
             q || tag ? null : (
               <Button variant="default" icon={<Plus />} onClick={() => setCreating(true)}>

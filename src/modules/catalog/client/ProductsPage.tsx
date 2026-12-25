@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { SEARCH_MAX } from "@/shared/search";
 import { useFormat } from "@/app/lib/format";
+import { hasWebsite } from "@/shared/site";
 import { Badge, Button, EmptyState, ErrorState, Input, PageHeader, Select, Spinner, Table, Td, Th, Tr } from "@/app/ui";
 import { useProducts, type ProductListParams } from "./api";
 import { StockBadge } from "./parts";
@@ -86,7 +87,7 @@ export default function ProductsPage() {
         <EmptyState
           icon={<Package />}
           title={lowStock && !q ? "Nothing is low on stock" : filtered ? "No products match" : "No products yet"}
-          description={lowStock && !q ? "Every tracked product is above its reorder point." : filtered ? "Try another search or filter." : "Add what you sell. Products then appear on quotes, invoices and, if you choose, the website."}
+          description={lowStock && !q ? "Every tracked product is above its reorder point." : filtered ? "Try another search or filter." : `Add what you sell. Products then appear on ${hasWebsite ? "quotes, invoices and, if you choose, the website" : "quotes and invoices"}.`}
           action={
             filtered ? null : (
               <Button variant="default" icon={<Plus />} onClick={() => setCreating(true)}>
@@ -105,7 +106,7 @@ export default function ProductsPage() {
                 <Th>Name</Th>
                 <Th align="right">Price (net)</Th>
                 <Th>Stock</Th>
-                <Th className="hidden md:table-cell">Website</Th>
+                {hasWebsite ? <Th className="hidden md:table-cell">Website</Th> : null}
               </tr>
             </thead>
             <tbody>
@@ -129,16 +130,18 @@ export default function ProductsPage() {
                   <Td>
                     <StockBadge product={product} />
                   </Td>
-                  <Td className="hidden md:table-cell">
-                    {product.isPublic ? (
-                      <Badge tone="brand">
-                        <Globe className="mr-1 size-3" aria-hidden />
-                        Listed
-                      </Badge>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </Td>
+                  {hasWebsite ? (
+                    <Td className="hidden md:table-cell">
+                      {product.isPublic ? (
+                        <Badge tone="brand">
+                          <Globe className="mr-1 size-3" aria-hidden />
+                          Listed
+                        </Badge>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </Td>
+                  ) : null}
                 </Tr>
               ))}
             </tbody>

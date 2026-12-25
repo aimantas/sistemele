@@ -18,9 +18,10 @@ change, a new field or a new screen on an existing module.
 | History of changes | `ctx.audit({...})` on every write (it adds the person, token and channel); Settings → Audit log, `GET /api/audit`, `core_list_audit_log` |
 | People and companies | CRM contacts (`requires: ["crm"]`, `ContactPicker`) |
 | Incoming requests | CRM leads; `POST /api/public/crm/inquiries` |
+| A tool for staff only | `site.mode: "internal"` in `sistemele.config.ts` ([how](getting-started.md#use-it-as-an-internal-tool-only)) |
 | A sales process | CRM pipeline stages (Pipeline → Stages), not a new status column |
 | Prices, VAT, totals | `src/shared/money.ts`, `src/shared/lines.ts` |
-| Documents with numbers | `gapFreeNumberStatements` (`src/worker/lib/sequences.ts`) |
+| Documents with numbers | `gapFreeNumberStatements` (`src/worker/lib/sequences.ts`), with a prefix no other document uses |
 | Document lines with a product | `assertProducts` (`src/worker/lib/products.ts`): an unknown product is a 422 on its line |
 | Products, services, stock | Catalog module and its stock ledger |
 | Text pages, blog posts | Content module (no code: Website → Pages/Posts or the `content_*` tools) |

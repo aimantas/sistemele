@@ -54,6 +54,12 @@ ok.push(`${migrations.length} migrations`);
 // Modules
 const config = read("sistemele.config.ts");
 const enabled = [...(config.match(/modules:\s*\[([^\]]*)\]/u)?.[1] ?? "").matchAll(/"([a-z0-9]+)"/gu)].map((m) => m[1]);
+// The site block without comments and the blocks inside it. Without a mode the website is on.
+let site = config.replace(/\/\*[\s\S]*?\*\/|(?:^|\s)\/\/.*$/gmu, "").split(/\bsite:\s*\{/u)[1] ?? "";
+while (/\{[^{}]*\}/u.test(site)) site = site.replace(/\{[^{}]*\}/gu, "");
+const siteMode = site.split("}")[0].match(/\bmode:\s*["']?([^"',\s]*)/u)?.[1] ?? "public";
+if (siteMode === "internal") ok.push("Internal tool: no public website, only links sent to customers (site.mode)");
+else if (siteMode !== "public") problems.push('site.mode in sistemele.config.ts must be "public" or "internal"; with anything else the website is off');
 const serverRegistry = read("src/modules/server.ts");
 const clientRegistry = read("src/modules/client.ts");
 for (const id of enabled) {
@@ -64,12 +70,20 @@ for (const id of enabled) {
   if (!new RegExp(`\\b${id}:\\s*${id}Client\\b`, "u").test(clientRegistry)) problems.push(`${id}: not registered in src/modules/client.ts`);
   if (!existsSync(`${base}/README.md`)) warnings.push(`${id}: no README.md (agents rely on it)`);
   if (!existsSync(`tests/${id}.test.ts`)) warnings.push(`${id}: no tests/${id}.test.ts`);
-  const requires = read(`${base}/server/index.ts`).match(/requires:\s*\[([^\]]*)\]/u)?.[1];
+  const definition = read(`${base}/server/index.ts`);
+  if (siteMode === "internal" && /^\s*websiteOnly:\s*true/mu.test(definition)) warnings.push(`${id} only fills the website, which site.mode "internal" turns off; remove "${id}" from modules in sistemele.config.ts`);
+  // Not the contact form and the product pages of the kit, which every internal tool turns off.
+  else if (siteMode === "internal" && !["crm", "catalog"].includes(id) && /^\s*(?:site|publicApi)\s*[:,]/mu.test(definition) && !/^\s*customerLinks\b/mu.test(definition)) warnings.push(`${id}: its site and publicApi routes are off without a website (site.mode "internal"). Move those behind a link you send to a customer to customerLinks (docs/modules.md)`);
+  const requires = definition.match(/requires:\s*\[([^\]]*)\]/u)?.[1];
   for (const dep of [...(requires ?? "").matchAll(/"([a-z0-9]+)"/gu)].map((m) => m[1])) {
     if (!enabled.includes(dep)) problems.push(`${id} requires "${dep}", which is not enabled`);
   }
 }
 ok.push(`Modules enabled: ${enabled.join(", ") || "none"}`);
+
+// Numbers. Settings → Company refuses equal prefixes (src/shared/business.ts), but these are the defaults until someone saves there.
+const [invoicePrefix, quotePrefix] = ["invoicePrefix", "quotePrefix"].map((key) => config.match(new RegExp(`${key}:\\s*"([^"]*)"`, "u"))?.[1].normalize("NFKC").toLowerCase().replace(/\s+/gu, ""));
+if (invoicePrefix && invoicePrefix === quotePrefix) warnings.push("invoicePrefix and quotePrefix in sistemele.config.ts are the same: a quote and an invoice get the same number. Change quotePrefix");
 
 // Dashboard templates reference real widget types and metric keys
 const sources = enabled.map((id) => read(`src/modules/${id}/client/index.tsx`)).join("\n") + read("src/app/dashboard/core-widgets.tsx");

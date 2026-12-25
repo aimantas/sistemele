@@ -4,7 +4,7 @@ import { config } from "../../../sistemele.config";
 import type { DashboardLayout, SearchResponse } from "@/shared/api";
 import { ROLES, roleAtLeast, TOKEN_ACCESS, type ApiToken, type TokenAccess } from "@/shared/auth";
 import { brandingSchema } from "@/shared/branding";
-import { businessProfileSchema } from "@/shared/business";
+import { businessInputSchema } from "@/shared/business";
 import type { InviteResult } from "@/shared/email";
 import { newId } from "@/shared/ids";
 import { SEARCH_MAX } from "@/shared/search";
@@ -20,6 +20,7 @@ import { appOrigin, isDemo, type AppEnv } from "../env";
 import { randomToken, sha256Hex } from "../lib/crypto";
 import { AppError, badRequest, conflict, forbidden, notFound } from "../lib/errors";
 import { parseJsonColumn } from "../lib/db";
+import { assertNewPrefixes } from "../lib/sequences";
 import { getBranding, putSetting } from "../lib/settings";
 import { sanitizeSvg } from "../lib/svg";
 import { listTeam } from "../lib/team";
@@ -164,7 +165,8 @@ export function coreRoutes(modules: readonly ServerModule[]) {
       requireAccountManager(actor);
       // The public demo is shared by every visitor and shown on its public site: settings stay as seeded.
       if (isDemo(c.env)) throw forbidden("Settings are read-only in the demo. Run your own copy to change them.");
-      const business = await readJson(c, businessProfileSchema);
+      const business = await readJson(c, businessInputSchema);
+      await assertNewPrefixes(ctx.db, await ctx.business(), business);
       await putSetting(ctx.db, "business", business, actor.id);
       await ctx.audit({ action: "settings.updated", entityType: "settings", entityId: "business", summary: "Updated business details" });
       return c.json({ business });

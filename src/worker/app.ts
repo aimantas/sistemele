@@ -2,6 +2,7 @@ import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { config } from "../../sistemele.config";
 import type { Channel } from "@/shared/audit";
 import type { SessionUser } from "@/shared/auth";
+import { configuredMode, type SiteMode } from "@/shared/site";
 import type { ModuleContext, ServerModule } from "@/modules/types.server";
 import "@/shared/zod-messages"; // Every schema, MCP tools included, explains its errors in plain words.
 import { authRoutes } from "./auth/routes";
@@ -15,7 +16,7 @@ import { forbidden, handleError, unauthorized } from "./lib/errors";
 import { validateModules } from "./lib/validate-modules";
 import { mcpRoutes, mcpUnauthorized } from "./mcp/routes";
 import { brandRoutes } from "./site/brand";
-import { discoveryRoutes } from "./site/discovery";
+import { discoveryRoutes, serviceRoutes } from "./site/discovery";
 import { docsRoutes } from "./site/docs/routes";
 import { renderNotFound, sitePages } from "./site/pages";
 import { setSiteNavigation } from "./site/render";
@@ -50,7 +51,7 @@ function channelOf(c: Context<AppEnv>, user: SessionUser | null): Channel {
 }
 
 /** Resolves the user (API token first, then session cookie) and builds the module context. */
-function contextMiddleware(modules: readonly ServerModule[]): MiddlewareHandler<AppEnv> {
+function contextMiddleware(modules: readonly ServerModule[], siteMode: SiteMode): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     let user: SessionUser | null = null;
     if (isApi(c.req.path) || c.req.path === "/mcp") {
@@ -68,7 +69,7 @@ function contextMiddleware(modules: readonly ServerModule[]): MiddlewareHandler<
       }
     }
     c.set("user", user);
-    c.set("moduleContext", createModuleContext({ env: c.env, user, channel: channelOf(c, user), modules, waitUntil: waitUntilFor(c) }));
+    c.set("moduleContext", createModuleContext({ env: c.env, user, channel: channelOf(c, user), modules, siteMode, waitUntil: waitUntilFor(c) }));
     await next();
   };
 }
@@ -142,6 +143,12 @@ const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!isIndexable(c.env)) headers.set("X-Robots-Tag", "noindex, nofollow");
 };
 
+/** Keeps every answer of an internal tool out of search engines, in production and with ALLOW_INDEXING too. In both, robots.txt lets crawlers in, or they would never read this (./site/discovery.ts). */
+const neverIndexed: MiddlewareHandler<AppEnv> = async (c, next) => {
+  await next();
+  c.header("X-Robots-Tag", "noindex, nofollow");
+};
+
 /** The dashboard SPA shell for /app and /app/*. */
 async function serveApp(c: Context<AppEnv>): Promise<Response> {
   const response = await c.env.ASSETS.fetch(new Request(new URL("/", c.req.url)));
@@ -151,21 +158,39 @@ async function serveApp(c: Context<AppEnv>): Promise<Response> {
   return new Response(response.body, { status: response.status, headers });
 }
 
-export function createApp(modules: readonly ServerModule[]) {
-  validateModules(modules);
+/** The modules that run. Without a website, those that only fill it are off, in requests and in the cron (./index.ts). */
+export function activeModules(enabled: readonly ServerModule[], siteMode: SiteMode = configuredMode): readonly ServerModule[] {
+  return siteMode === "public" ? enabled : enabled.filter((module) => !module.websiteOnly);
+}
+
+/** The pages of the public website. Left out when `site.mode` is "internal". */
+function mountWebsite(app: Hono<AppEnv>, modules: readonly ServerModule[]): void {
   setSiteNavigation({
     start: [{ label: "Home", href: "/" }, ...(config.site.docs ? [{ label: "Docs", href: "/docs" }] : []), ...modules.flatMap((module) => module.siteLinks ?? [])],
     menus: modules.flatMap((module) => (module.siteMenu ? [(ctx: ModuleContext) => module.siteMenu!(ctx)] : [])),
     end: modules.some((m) => m.id === "crm") ? [{ label: "Contact", href: "/contact" }] : [],
   });
+  app.route("/", discoveryRoutes(modules));
+  app.route("/", sitePages(modules));
+  // Before module routes: the content module serves pages at /<slug>.
+  if (config.site.docs) app.route("/", docsRoutes(modules));
+  for (const module of modules) if (module.site) app.route("/", module.site);
+}
+
+/** `siteMode` comes from sistemele.config.ts; tests run both. */
+export function createApp(enabled: readonly ServerModule[], { siteMode = configuredMode }: { siteMode?: SiteMode } = {}) {
+  validateModules(enabled, siteMode);
+  const hasWebsite = siteMode === "public";
+  const modules = activeModules(enabled, siteMode);
 
   const app = new Hono<AppEnv>();
   app.onError(handleError);
   app.notFound((c) => (isApi(c.req.path) ? c.json({ error: { code: "not_found", message: "Unknown endpoint." } }, 404) : renderNotFound(c)));
 
+  if (!hasWebsite) app.use("*", neverIndexed);
   app.use("*", appUrlFallback);
   app.use("*", securityHeaders);
-  app.use("*", contextMiddleware(modules));
+  app.use("*", contextMiddleware(modules, siteMode));
   app.use("/api/*", csrfGuard);
   app.use("/mcp", csrfGuard);
   app.use("/api/*", requireSignedIn);
@@ -173,7 +198,10 @@ export function createApp(modules: readonly ServerModule[]) {
   for (const module of modules) for (const mount of ["/api", "/api/public"]) app.use(`${mount}/${module.id}/*`, enforceTokenModule(module));
 
   app.route("/api/auth", authRoutes);
-  for (const module of modules) if (module.publicApi) app.route(`/api/public/${module.id}`, module.publicApi);
+  for (const module of modules) {
+    if (module.customerLinks?.api) app.route(`/api/public/${module.id}`, module.customerLinks.api);
+    if (hasWebsite && module.publicApi) app.route(`/api/public/${module.id}`, module.publicApi);
+  }
   app.route("/api", coreRoutes(modules));
   for (const module of modules) if (module.api) app.route(`/api/${module.id}`, module.api);
   // After every API route and before the site, which would answer with a web page.
@@ -181,22 +209,21 @@ export function createApp(modules: readonly ServerModule[]) {
   app.route("/mcp", mcpRoutes(modules));
 
   app.route("/", brandRoutes);
-  app.route("/", discoveryRoutes(modules));
-  app.route("/", sitePages(modules));
-  // Before module routes: the content module serves pages at /<slug>.
-  if (config.site.docs) app.route("/", docsRoutes(modules));
-  for (const module of modules) if (module.site) app.route("/", module.site);
+  app.route("/", serviceRoutes);
+  for (const module of modules) if (module.customerLinks?.pages) app.route("/", module.customerLinks.pages);
+  if (hasWebsite) mountWebsite(app, modules);
+  else app.get("/", (c) => c.redirect("/app"));
 
   app.get("/app", serveApp);
   app.get("/app/*", serveApp);
 
-  // Static files from the build; anything else is a real 404 page.
+  // Static files from the build; anything else is a real 404.
   app.all("*", async (c) => {
     if (c.req.method === "GET" || c.req.method === "HEAD") {
       const asset = await c.env.ASSETS.fetch(c.req.raw);
       if (asset.status !== 404) return asset;
     }
-    return renderNotFound(c);
+    return c.notFound();
   });
 
   return app;

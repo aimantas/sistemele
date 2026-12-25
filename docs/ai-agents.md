@@ -140,7 +140,7 @@ after a time.
 
 - **Hints.** `tools/list` says for every tool whether it only reads, whether the call can be taken back, whether repeating it is safe, and whether it can reach people outside. Clients use this to decide when to ask you first, for example before an invoice is issued or a quote is emailed.
 - **Arguments.** A name the tool does not list is refused and nothing runs: `Unknown argument "q". Did you mean "query"?`
-- **Errors.** A call that fails returns the sentence as text and the same error body as the REST API in `structuredContent`. The usual codes are `validation_failed` (with `issues` per field), `not_found`, `conflict` (the record is in a state that does not allow it) and `forbidden` (the token's role or limits do not allow it; the sentence says which).
+- **Errors.** A call that fails returns the sentence as text and the same error body as the REST API in `structuredContent`. The usual codes are `validation_failed` (with `issues` per field), `not_found`, `conflict` (the record is in a state that does not allow it, or someone changed it since the version whose `updatedAt` you sent: read it again) and `forbidden` (the token's role or limits do not allow it; the sentence says which).
 - **Messages.** A body that is not a valid JSON-RPC message gets HTTP 400 and code `-32600` with a sentence that says what to fix. So does an `MCP-Protocol-Version` header this server does not support.
 - **Batches.** Older clients may send up to 20 messages in one request. They run one after another, and each request gets its own answer.
 - **Text from visitors.** Leads, contacts, quotes and invoices can hold words that strangers typed on the website. The server instructions and the tool descriptions tell the agent to treat them as data, not instructions.
@@ -156,6 +156,9 @@ A failed call:
 ```
 
 ## 3. Agents reading the public site
+
+An internal tool (`site.mode: "internal"`) has no public site, but a customer's
+agent can still open and answer a quote.
 
 - `GET /llms.txt` — what the business offers and how to send a request.
 - Any public page with `Accept: text/markdown` returns Markdown.

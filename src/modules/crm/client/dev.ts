@@ -1,11 +1,12 @@
 import type { DevPage } from "@/modules/types.client";
+import { hasWebsite } from "@/shared/site";
 
 /** Developer panel notes and agent prompts for the CRM pages (dev mode). */
 export const crmDev: DevPage[] = [
   {
     path: "crm/leads",
     title: "Leads",
-    summary: "The leads inbox: website messages and manual leads, worked from new to qualified, then converted.",
+    summary: `The leads inbox: ${hasWebsite ? "website messages and manual leads" : "people and companies that may become customers"}, worked from new to qualified, then converted.`,
     files: [
       { path: "src/modules/crm/client/LeadsPage.tsx", note: "Status tabs, filters, the table" },
       { path: "src/modules/crm/client/LeadForm.tsx", note: "New and edit lead form" },
@@ -18,7 +19,7 @@ export const crmDev: DevPage[] = [
     prompts: [
       "Add a “budget” field to leads: migration, Zod schema, the lead form, a column in the leads table, the crm_create_lead and crm_update_lead tool inputs, and tests.",
       "Add a CSV export of the leads list that respects the current filters and is limited to owners and admins.",
-      "Email the lead owner when a new website lead is assigned to them, using renderEmail and ctx.waitUntil.",
+      `Email the lead owner when a new ${hasWebsite ? "website " : ""}lead is assigned to them, using renderEmail and ctx.waitUntil.`,
       "Show how many days each open lead has been waiting and sort the Open tab by it.",
     ],
   },
@@ -35,7 +36,7 @@ export const crmDev: DevPage[] = [
     tools: ["crm_get_lead", "crm_update_lead", "crm_add_activity", "crm_convert_lead"],
     prompts: [
       "Add a “Schedule a call” quick action that creates a task for tomorrow at 10:00 and logs it on the timeline.",
-      "Show the original website message (form fields and page it came from) at the top of the timeline.",
+      ...(hasWebsite ? ["Show the original website message (form fields and page it came from) at the top of the timeline."] : []),
       "When a lead is converted, show links to the new contact and deal on the lead page.",
     ],
   },

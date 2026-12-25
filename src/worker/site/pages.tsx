@@ -163,6 +163,7 @@ export function sitePages(modules: readonly ServerModule[]) {
 }
 
 export async function renderNotFound(c: Parameters<typeof renderPage>[0]): Promise<Response> {
+  const hasWebsite = getContext(c).siteMode === "public";
   return renderPage(c, {
     status: 404,
     meta: { title: "Page not found", description: "This page does not exist.", path: new URL(c.req.url).pathname, noindex: true },
@@ -171,10 +172,16 @@ export async function renderNotFound(c: Parameters<typeof renderPage>[0]): Promi
       <section className="section">
         <div className="wrap narrow">
           <h1>Page not found</h1>
-          <p className="lead">The address may have changed. Start from the home page.</p>
-          <a className="button primary" href="/">
-            Go to the home page
-          </a>
+          {hasWebsite ? (
+            <>
+              <p className="lead">The address may have changed. Start from the home page.</p>
+              <a className="button primary" href="/">
+                Go to the home page
+              </a>
+            </>
+          ) : (
+            <p className="lead">Check the address. If someone sent you this link, ask them for a new one.</p>
+          )}
         </div>
       </section>
     ),

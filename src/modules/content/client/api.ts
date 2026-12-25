@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Page } from "@/shared/api";
-import { api, queryString } from "@/app/lib/api";
+import { api, ApiError, queryString } from "@/app/lib/api";
 import type { Entry, EntryInput, EntryListQuery, EntryPatch, EntrySummary, PublishInput } from "../shared/schema";
 
 /** Content data hooks. Query keys start with "content" so one invalidate refreshes the module. */
@@ -28,14 +28,17 @@ export function useCreateEntry() {
   return useMutation({ mutationFn: (input: EntryInput) => api.post<Entry>("/api/content/entries", input), onSuccess: invalidate });
 }
 
+/** Refused because someone changed, published or archived the entry since this screen loaded it, so load it again. */
+const outOfDate = (error: unknown) => error instanceof ApiError && [400, 403, 409].includes(error.status);
+
 export function useUpdateEntry(id: string) {
   const invalidate = useInvalidateContent();
-  return useMutation({ mutationFn: (patch: EntryPatch) => api.patch<Entry>(`/api/content/entries/${id}`, patch), onSuccess: invalidate });
+  return useMutation({ mutationFn: (patch: EntryPatch) => api.patch<Entry>(`/api/content/entries/${id}`, patch), onSuccess: invalidate, onError: (error) => (outOfDate(error) ? invalidate() : undefined) });
 }
 
 export type EntryAction = { action: "publish"; input?: PublishInput } | { action: "unpublish" | "archive" | "restore" };
 
 export function useEntryAction(id: string) {
   const invalidate = useInvalidateContent();
-  return useMutation({ mutationFn: (request: EntryAction) => api.post<Entry>(`/api/content/entries/${id}/${request.action}`, "input" in request ? (request.input ?? {}) : {}), onSuccess: invalidate });
+  return useMutation({ mutationFn: (request: EntryAction) => api.post<Entry>(`/api/content/entries/${id}/${request.action}`, "input" in request ? (request.input ?? {}) : {}), onSuccess: invalidate, onError: (error) => (outOfDate(error) ? invalidate() : undefined) });
 }

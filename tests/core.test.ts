@@ -171,6 +171,28 @@ describe("dashboard layout and settings", () => {
     expect(await issuesFor(95_000)).toEqual({ defaultVatRateBps: "VAT cannot exceed 100%." });
   });
 
+  it("refuses one prefix for quotes and invoices, and says which one to change", async () => {
+    const url = "/api/settings/business";
+    const stored = async () => (await json<{ business: Record<string, unknown> }>(await t.request(url, { cookie: owner }))).business;
+    const save = (fields: Record<string, unknown>) => t.request(url, { method: "PUT", cookie: owner, json: fields });
+    const issues = { quotePrefix: "Invoices use this prefix too. Choose another one for quotes." };
+    const before = await stored();
+    for (const quotePrefix of ["INV", "inv", " I N V "]) {
+      const response = await save({ ...before, invoicePrefix: "INV", quotePrefix });
+      expect(response.status, quotePrefix).toBe(422);
+      expect((await json<{ error: { issues: Record<string, string> } }>(response)).error.issues).toEqual(issues);
+    }
+    expect(await stored()).toEqual(before);
+
+    // Saved before this rule: the details stay in use, and the next save says what to change.
+    await t.db.prepare("UPDATE settings SET value = json_set(value, '$.quotePrefix', 'INV') WHERE key = 'business'").run();
+    const old = await stored();
+    expect(old).toEqual({ ...before, quotePrefix: "INV" });
+    expect((await json<{ error: { issues: Record<string, string> } }>(await save({ ...old, phone: "+370 600 00000" }))).error.issues).toEqual(issues);
+    expect((await save({ ...old, phone: "+370 600 00000", quotePrefix: "Q" })).status).toBe(200);
+    expect(await stored()).toEqual({ ...before, phone: "+370 600 00000", quotePrefix: "Q" });
+  });
+
   it("computes module metrics", async () => {
     const metrics = await json<{ items: Array<{ key: string; value: number }> }>(await t.request("/api/metrics", { cookie: owner }));
     expect(metrics.items.map((m) => m.key)).toContain("crm.open_pipeline_value");

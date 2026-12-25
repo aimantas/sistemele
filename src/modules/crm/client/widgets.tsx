@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { WidgetFallback } from "@/app/dashboard/WidgetFallback";
 import { useFormat } from "@/app/lib/format";
+import { hasWebsite } from "@/shared/site";
 import { useContacts, useLeads, useOpenTasks, useStages } from "./api";
 import { isDue, LeadStatusBadge } from "./parts";
 import { OPEN_TASKS_LIMIT, TaskList } from "./TaskList";
@@ -40,7 +41,7 @@ export function LeadsWidget() {
   const format = useFormat();
   const leads = useLeads({ status: "open", limit: 20 });
   if (!leads.data) return <WidgetFallback query={leads} />;
-  if (leads.data.items.length === 0) return <p className="text-sm text-muted-foreground">No open leads. Website requests land here.</p>;
+  if (leads.data.items.length === 0) return <p className="text-sm text-muted-foreground">No open leads.{hasWebsite ? " Website requests land here." : null}</p>;
   const items = [...leads.data.items].sort((a, b) => Number(isDue(b.followUpOn)) - Number(isDue(a.followUpOn))).slice(0, 8);
   return (
     <ul className="grid grid-cols-1 gap-1">

@@ -87,6 +87,8 @@ Modules are switched on in `sistemele.config.ts` and talk through typed
 events: a converted lead opens a deal, an accepted quote wins it, an issued
 invoice deducts stock, a payment lands on the customer's timeline.
 
+**No public website?** Set `site.mode` to `"internal"` in `sistemele.config.ts`: the dashboard, the API and the quote and invoice links you send stay, the rest is off ([how](docs/getting-started.md#use-it-as-an-internal-tool-only)).
+
 ## Deploy on Cloudflare Workers
 
 One click: [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/aimantas/sistemele). Or from a terminal (agents ask a

@@ -3,7 +3,7 @@ import { newId } from "@/shared/ids";
 import { formatMoney } from "@/shared/money";
 import type { StockLine } from "@/modules/events";
 import type { ModuleContext } from "@/modules/types.server";
-import { placeholders, type SqlValue } from "@/worker/lib/db";
+import type { SqlValue } from "@/worker/lib/db";
 import { roleAtLeast } from "@/shared/auth";
 import { badRequest, conflict, forbidden, notFound } from "@/worker/lib/errors";
 import { searchEdit, searchText, textSearch } from "@/worker/lib/search";
@@ -54,10 +54,11 @@ const toProduct = (row: ProductRow): Product => ({ ...row, trackStock: row.track
 const signed = (value: number) => (value > 0 ? `+${value}` : String(value));
 
 /** Recomputes the cached stock from the ledger. Always batch it with the ledger write. */
-function refreshStockStatement(ctx: ModuleContext, productId: string): D1PreparedStatement {
+function refreshStockStatement(ctx: ModuleContext, productIds: string[]): D1PreparedStatement {
   return ctx.db.prepare(
-    `UPDATE products SET stock_on_hand = (SELECT ROUND(COALESCE(SUM(quantity), 0), 3) FROM stock_movements WHERE product_id = ?), updated_at = ${NOW} WHERE id = ?`,
-    [productId, productId],
+    `UPDATE products SET stock_on_hand = (SELECT ROUND(COALESCE(SUM(m.quantity), 0), 3) FROM stock_movements m WHERE m.product_id = products.id), updated_at = ${NOW}
+     WHERE id IN (SELECT value FROM json_each(?))`,
+    [JSON.stringify(productIds)],
   );
 }
 
@@ -205,7 +206,8 @@ export async function updateProduct(ctx: ModuleContext, id: string, raw: Product
     changed.push(field);
   }
   if (!sets.length) return before;
-  const shownPublicly = before.isPublic || (changed.includes("isPublic") && patch.isPublic === true);
+  // Without a website (site.mode "internal") nobody sees a listed product, so any member may edit it. Listing one still takes a publisher.
+  const shownPublicly = (before.isPublic && ctx.siteMode === "public") || (changed.includes("isPublic") && patch.isPublic === true);
   if (shownPublicly && changed.some((field) => PUBLIC_FIELDS.has(field))) requirePublisher(ctx);
   const edit: ProductPatch = Object.fromEntries(Object.entries(patch).filter(([field]) => changed.includes(field)));
   const search = searchEdit(before, edit, ["name", "sku"], PRODUCT_FIELD_COLUMNS, (product) => searchText(product.name, product.sku));
@@ -271,7 +273,7 @@ export async function recordMovement(ctx: ModuleContext, productId: string, raw:
       : ctx.db.prepare("INSERT INTO stock_movements (id, product_id, quantity, reason, note, created_by) VALUES (?, ?, ?, ?, ?, ?)", [
           id, productId, roundQuantity(input.quantity), input.reason, input.note, user.id,
         ]);
-  await ctx.db.batch([insert, refreshStockStatement(ctx, productId)]);
+  await ctx.db.batch([insert, refreshStockStatement(ctx, [productId])]);
 
   const [product, movement] = await Promise.all([getProduct(ctx, productId), getMovement(ctx, id)]);
   const summary =
@@ -295,14 +297,17 @@ export async function listLowStock(ctx: ModuleContext, limit = 50): Promise<Prod
 }
 
 // Invoice events
+//
+// An invoice can have 200 products and D1 binds at most 100 parameters per
+// statement, so each statement below takes all of them as one JSON parameter.
 
 type StockSnapshot = Pick<Product, "id" | "sku" | "trackStock" | "stockOnHand" | "reorderPoint">;
 
 async function stockSnapshots(ctx: ModuleContext, ids: string[]): Promise<Map<string, StockSnapshot>> {
   if (!ids.length) return new Map();
   const rows = await ctx.db.all<Omit<StockSnapshot, "trackStock"> & { trackStock: number }>(
-    `SELECT id, sku, track_stock AS trackStock, stock_on_hand AS stockOnHand, reorder_point AS reorderPoint FROM products WHERE id IN (${placeholders(ids.length)})`,
-    ids,
+    `SELECT id, sku, track_stock AS trackStock, stock_on_hand AS stockOnHand, reorder_point AS reorderPoint FROM products WHERE id IN (SELECT value FROM json_each(?))`,
+    [JSON.stringify(ids)],
   );
   return new Map(rows.map((row) => [row.id, { ...row, trackStock: row.trackStock === 1 }]));
 }
@@ -336,17 +341,16 @@ export async function deductInvoiceStock(ctx: ModuleContext, payload: { invoiceI
   const tracked = [...snapshots.values()].filter((product) => product.trackStock);
   if (!tracked.length) return 0;
 
-  const results = await ctx.db.batch(
-    tracked.flatMap((product) => [
-      ctx.db.prepare(
-        `INSERT OR IGNORE INTO stock_movements (id, product_id, quantity, reason, reference_type, reference_id, note, created_by)
-         VALUES (?, ?, ?, 'sale', 'invoice', ?, ?, ?)`,
-        [newId("mv"), product.id, -roundQuantity(totals.get(product.id) ?? 0), payload.invoiceId, `Invoice ${payload.number}`, ctx.user?.id ?? null],
-      ),
-      refreshStockStatement(ctx, product.id),
-    ]),
-  );
-  const inserted = results.filter((_, index) => index % 2 === 0).reduce((sum, result) => sum + (result.meta.changes ?? 0), 0);
+  const sales = tracked.map((product) => ({ id: newId("mv"), productId: product.id, quantity: -roundQuantity(totals.get(product.id) ?? 0) }));
+  const [insert] = await ctx.db.batch([
+    ctx.db.prepare(
+      `INSERT OR IGNORE INTO stock_movements (id, product_id, quantity, reason, reference_type, reference_id, note, created_by)
+       SELECT value ->> 'id', value ->> 'productId', value ->> 'quantity', 'sale', 'invoice', ?, ?, ? FROM json_each(?)`,
+      [payload.invoiceId, `Invoice ${payload.number}`, ctx.user?.id ?? null, JSON.stringify(sales)],
+    ),
+    refreshStockStatement(ctx, sales.map((sale) => sale.productId)),
+  ]);
+  const inserted = insert.meta.changes ?? 0;
   if (inserted === 0) return 0;
   await ctx.audit({ action: "stock.sale", entityType: "invoice", entityId: payload.invoiceId, summary: `Invoice ${payload.number}: stock deducted for ${inserted} product${inserted === 1 ? "" : "s"}` });
   await emitLowAfter(ctx, new Map(tracked.map((product) => [product.id, product])));
@@ -363,18 +367,17 @@ export async function reverseInvoiceStock(ctx: ModuleContext, payload: { invoice
     [payload.invoiceId],
   );
   if (!sales.length) return 0;
-  const results = await ctx.db.batch(
-    sales.flatMap((sale) => [
-      ctx.db.prepare(
-        `INSERT INTO stock_movements (id, product_id, quantity, reason, reference_type, reference_id, note, created_by)
-         SELECT ?, ?, ?, 'return', 'invoice_void', ?, ?, ?
-         WHERE NOT EXISTS (SELECT 1 FROM stock_movements WHERE product_id = ? AND reference_type = 'invoice_void' AND reference_id = ?)`,
-        [newId("mv"), sale.productId, -sale.quantity, payload.invoiceId, `Invoice ${payload.number} voided`, ctx.user?.id ?? null, sale.productId, payload.invoiceId],
-      ),
-      refreshStockStatement(ctx, sale.productId),
-    ]),
-  );
-  const inserted = results.filter((_, index) => index % 2 === 0).reduce((sum, result) => sum + (result.meta.changes ?? 0), 0);
+  const returns = sales.map((sale) => ({ id: newId("mv"), productId: sale.productId, quantity: -sale.quantity }));
+  const [insert] = await ctx.db.batch([
+    ctx.db.prepare(
+      `INSERT INTO stock_movements (id, product_id, quantity, reason, reference_type, reference_id, note, created_by)
+       SELECT value ->> 'id', value ->> 'productId', value ->> 'quantity', 'return', 'invoice_void', ?, ?, ? FROM json_each(?)
+       WHERE NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.product_id = value ->> 'productId' AND m.reference_type = 'invoice_void' AND m.reference_id = ?)`,
+      [payload.invoiceId, `Invoice ${payload.number} voided`, ctx.user?.id ?? null, JSON.stringify(returns), payload.invoiceId],
+    ),
+    refreshStockStatement(ctx, returns.map((entry) => entry.productId)),
+  ]);
+  const inserted = insert.meta.changes ?? 0;
   if (inserted > 0) {
     await ctx.audit({ action: "stock.return", entityType: "invoice", entityId: payload.invoiceId, summary: `Invoice ${payload.number} voided: stock returned for ${inserted} product${inserted === 1 ? "" : "s"}` });
   }

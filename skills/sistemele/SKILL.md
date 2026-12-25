@@ -19,8 +19,9 @@ npx degit aimantas/sistemele <folder> && cd <folder>
 npm install && npm run setup && npm run dev   # http://localhost:5173/app, sign in as owner@example.com
 ```
 
-Then adapt `sistemele.config.ts` (modules, locale, currency, business defaults)
-and `src/worker/site/content.ts`, and continue as below.
+Then adapt `sistemele.config.ts` (modules, locale, currency, business defaults,
+and `site.mode: "internal"` for a tool without a public website) and
+`src/worker/site/content.ts`, and continue as below.
 
 **Change the code.** In a folder with `sistemele.config.ts`, `AGENTS.md` holds
 the rules, the commands and a table that says which guide in `docs/` fits the

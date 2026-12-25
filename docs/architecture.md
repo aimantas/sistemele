@@ -10,17 +10,23 @@ request ─► securityHeaders ─► contextMiddleware ─► csrfGuard ─► 
                                        a bad token ends here with 401
 
 routes:   /api/auth/*          sign-in link, verify, logout, session          (public)
-          /api/public/<mod>/*  module publicApi (forms, quote accept)         (public, rate-limited)
+          /api/public/<mod>/*  module publicApi (forms), customerLinks.api    (public, rate-limited)
           /api/*               core API + module api                          (signed in)
           /mcp                 MCP JSON-RPC                                    (Bearer token)
-          /sitemap.xml /robots.txt /llms.txt /health
-          /, /contact, /privacy + module site routes (/products, /q/:t, /i/:t) (SSR, no JS)
+          /robots.txt /health
+          /q/:t, /i/:t         module customerLinks.pages                     (SSR, no JS, noindex)
+          /sitemap.xml /llms.txt
+          /, /contact, /privacy, /docs + module site routes (/products, /blog) (SSR, no JS)
           /app, /app/*         SPA shell from static assets                    (noindex)
           anything else        static asset or SSR 404; under /api a JSON 404
 ```
 
 Static build files under `/assets/*` skip the Worker entirely
 (`run_worker_first` in `wrangler.jsonc`).
+
+With `site.mode: "internal"` the website is not mounted: no core pages, no
+`/sitemap.xml` or `/llms.txt`, no module `site` or `publicApi`. `/` redirects to
+`/app` and every answer of the Worker is `noindex`. See [modules.md](modules.md#without-a-website).
 
 ## ModuleContext
 
@@ -32,6 +38,7 @@ route, the MCP tool, event handlers and tests:
 | --- | --- |
 | `db` | `Db` wrapper over D1: `all`, `first`, `value`, `run`, `batch`, `prepare`. |
 | `user` | `SessionUser` or `null` on public routes. |
+| `siteMode` | `"public"`, or `"internal"` without a website. |
 | `requireRole(min)` | Throws 401/403; returns the user. |
 | `audit(entry)` | Appends to `audit_log`, with the person, the API token and the channel of the request. |
 | `auditStatement(entry, onlyIf?)` | The same entry as a statement for `db.batch`, so the change and its audit row are saved together or not at all. `onlyIf` is a condition that holds only when the change took effect. |
@@ -122,6 +129,7 @@ agent with `core_list_event_deliveries` and `core_retry_event_delivery`).
 - Amounts use exact decimals, never floats (`src/shared/money.ts`). A line is its quantity (at most 4 decimals) times the unit price, less the discount, rounded once to whole cents. Half a cent rounds up. VAT is rounded once per rate, on the sum of the lines with that rate.
 - Quotes and invoices are priced when their lines are saved. After that every view shows the stored amounts, so the amounts of a sent quote or an issued invoice never change. VAT per rate comes from the stored line amounts (`vatByRate`).
 - Multi-statement writes use `db.batch([...])`, which D1 runs as a transaction.
+- D1 binds at most 100 parameters per statement and a document can have 200 lines. A list that comes from data goes in as one JSON parameter: `WHERE id IN (SELECT value FROM json_each(?))`.
 - Derived values (stock on hand, paid amount) are recomputed from their ledger in the same batch rather than incremented.
 
 ## Dashboard SPA
@@ -130,6 +138,28 @@ React 19 + React Router (lazy routes per module) + TanStack Query. The shell
 builds navigation from enabled modules; the dashboard grid (dnd-kit) renders
 widgets from the widget registry and saves layouts to `dashboard_layouts`.
 See [dashboard.md](dashboard.md).
+
+### When a screen breaks
+
+A screen that crashes, or whose code does not load, shows an error in its own
+place (`BrokenScreen` in `src/app/router.tsx`). The menu keeps working, **Try
+again** reloads the page, and opening another screen clears the error. In
+Settings the tabs stay too. The shell, the sign-in page and `/app/design` show
+it on the whole page. People read what happened in plain words; the error itself
+is in the browser console. The screens of a new module get this without any code.
+
+A deploy removes the files of the version before it, so a tab that was open can
+ask for a screen that is gone. Then the page reloads by itself, to the screen
+the person wanted (`src/app/lib/new-version.ts`), but only when:
+
+- **A screen was being opened.** The one before it is closed by then, so the reload closes no form. A dashboard card that does not load never reloads the page: it says so and offers Try again.
+- **The server has another version than the tab.** Without a connection, or when the file is really broken, the error screen shows.
+- **Nothing is being saved.** The page waits for a change that the screen before was still sending. If that fails, or is not done within five seconds, the error screen says so instead.
+- **The tab has not reloaded from this version before.** `sessionStorage` remembers it, so the page cannot reload in a loop.
+
+If a part of a screen loads its own code with `React.lazy`, such as a dialog, put
+an error boundary around it, as the dashboard does around every card. Without
+one, a failed load takes the place of the whole screen and of what was typed there.
 
 ## Public site
 

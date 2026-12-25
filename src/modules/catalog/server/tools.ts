@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { searchQuerySchema } from "@/shared/search";
+import { hasWebsite } from "@/shared/site";
 import { defineTool } from "@/modules/types.server";
 import { MANUAL_MOVEMENT_REASONS, PRODUCT_KINDS, PRODUCT_STATUSES, productInputSchema, productPatchSchema } from "../shared/schema";
 import * as catalog from "./service";
@@ -34,7 +35,7 @@ export const catalogTools = [
   defineTool({
     name: "catalog_create_product",
     title: "Create product",
-    description: `Creates a product or service. Search first with catalog_list_products to avoid duplicates; SKUs must be unique. \`priceCents\` is the net selling price per unit (null = price on request); \`costCents\` is the purchase cost. VAT defaults to the business rate. Stock tracking defaults to on for products and off for services; stock starts at 0 — record a receipt with catalog_adjust_stock. Set \`isPublic\` to list it on the public website. ${UNITS_NOTE}`,
+    description: `Creates a product or service. Search first with catalog_list_products to avoid duplicates; SKUs must be unique. \`priceCents\` is the net selling price per unit (null = price on request); \`costCents\` is the purchase cost. VAT defaults to the business rate. Stock tracking defaults to on for products and off for services; stock starts at 0 — record a receipt with catalog_adjust_stock.${hasWebsite ? " Set `isPublic` to list it on the public website." : ""} ${UNITS_NOTE}`,
     input: productInputSchema,
     destructive: false,
     openWorld: true,
@@ -43,7 +44,7 @@ export const catalogTools = [
   defineTool({
     name: "catalog_update_product",
     title: "Update product",
-    description: `Changes only the given fields of a product (by id or SKU). Stock cannot be set here; use catalog_adjust_stock. The public URL (slug) stays the same after a rename. ${UNITS_NOTE}`,
+    description: `Changes only the given fields of a product (by id or SKU). Stock cannot be set here; use catalog_adjust_stock.${hasWebsite ? " The public URL (slug) stays the same after a rename." : ""} ${UNITS_NOTE}`,
     input: z.object({ productId: z.string().min(1).describe("Product id (prd_…) or SKU"), changes: productPatchSchema }),
     destructive: false,
     idempotent: true,

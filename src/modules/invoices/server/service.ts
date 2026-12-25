@@ -45,6 +45,8 @@ import {
  */
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+/** `updated_at` of a draft is its version, so each edit gets a later one, also within a millisecond or when the clock went back. */
+const NEXT_VERSION = `max(${NOW}, strftime('%Y-%m-%dT%H:%M:%fZ', updated_at, '+0.001 seconds'))`;
 
 const INVOICE_COLUMNS = `i.id, i.number, i.contact_id AS contactId, c.name AS contactName, i.quote_id AS quoteId, i.status,
   i.issue_date AS issueDate, i.due_date AS dueDate, i.currency, i.subtotal_cents AS subtotalCents, i.vat_cents AS vatCents,
@@ -84,6 +86,7 @@ export class InvoiceExistsError extends AppError {
 }
 
 const unprocessable = (message: string, issues?: Record<string, string>) => new AppError(422, "validation_failed", message, issues);
+const changedMeanwhile = () => conflict("This invoice changed in the meantime. Check the current version, then try again.");
 
 export function today(ctx: ModuleContext): string {
   return todayDate(ctx.timezone);
@@ -140,12 +143,8 @@ function parseSeller(value: string | null, fallback: SellerSnapshot): SellerSnap
 
 // Reads
 
-async function findRecord(ctx: ModuleContext, id: string): Promise<InvoiceRecord | null> {
-  return ctx.db.first<InvoiceRecord>(`SELECT ${INVOICE_COLUMNS}, i.seller, i.buyer, i.public_token_hash AS publicTokenHash ${INVOICE_FROM} WHERE i.id = ?`, [id]);
-}
-
 async function loadRecord(ctx: ModuleContext, id: string): Promise<InvoiceRecord> {
-  const record = await findRecord(ctx, id);
+  const record = await ctx.db.first<InvoiceRecord>(`SELECT ${INVOICE_COLUMNS}, i.seller, i.buyer, i.public_token_hash AS publicTokenHash ${INVOICE_FROM} WHERE i.id = ?`, [id]);
   if (!record) throw notFound("Invoice");
   return record;
 }
@@ -228,13 +227,18 @@ async function assertContact(ctx: ModuleContext, contactId: string): Promise<Con
   return contact;
 }
 
-/** Line inserts that only run while the invoice is still a draft. */
-function lineStatements(ctx: ModuleContext, invoiceId: string, lines: ReturnType<typeof priceLines>["lines"]): D1PreparedStatement[] {
+/**
+ * True while the invoice is still the draft that was read. Params: its id and
+ * the `updated_at` that was read (null for an invoice inserted in the same batch).
+ */
+const SAME_DRAFT = "EXISTS (SELECT 1 FROM invoices WHERE id = ? AND status = 'draft' AND updated_at = COALESCE(?, updated_at))";
+
+function lineStatements(ctx: ModuleContext, invoiceId: string, lines: ReturnType<typeof priceLines>["lines"], updatedAt: string | null): D1PreparedStatement[] {
   return lines.map((line) =>
     ctx.db.prepare(
       `INSERT INTO invoice_lines (id, invoice_id, position, product_id, description, quantity, unit, unit_price_cents, vat_rate_bps, discount_bps, subtotal_cents)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM invoices WHERE id = ? AND status = 'draft')`,
-      [newId("il"), invoiceId, line.position, line.productId, line.description, line.quantity, line.unit, line.unitPriceCents, line.vatRateBps, line.discountBps, line.subtotalCents, invoiceId],
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${SAME_DRAFT}`,
+      [newId("il"), invoiceId, line.position, line.productId, line.description, line.quantity, line.unit, line.unitPriceCents, line.vatRateBps, line.discountBps, line.subtotalCents, invoiceId, updatedAt],
     ),
   );
 }
@@ -262,7 +266,7 @@ export async function createDraft(ctx: ModuleContext, raw: InvoiceInput): Promis
        VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)`,
       [id, input.contactId, input.dueDate || null, business.currency, totals.subtotalCents, totals.vatCents, totals.totalCents, input.notes, user.id],
     ),
-    ...lineStatements(ctx, id, lines),
+    ...lineStatements(ctx, id, lines, null),
   ]);
   await ctx.audit({ action: "invoice.created", entityType: "invoice", entityId: id, summary: `Created a draft invoice (${formatMoney(totals.totalCents, business.currency, ctx.locale)})` });
   return getInvoice(ctx, id);
@@ -272,15 +276,18 @@ export async function updateDraft(ctx: ModuleContext, id: string, raw: InvoicePa
   ctx.requireRole("member");
   const record = await loadRecord(ctx, id);
   assertDraft(record, "changed");
-  const patch = invoicePatchSchema.parse(raw);
+  const { updatedAt: read, ...patch } = invoicePatchSchema.parse(raw);
+  if (read && read !== record.updatedAt) throw changedMeanwhile();
   if (patch.contactId) await assertContact(ctx, patch.contactId);
   if (patch.lines) await assertProducts(ctx.db, patch.lines);
   const priced = patch.lines ? priceLines(patch.lines) : null;
   const results = await ctx.db.batch([
+    ...(priced ? [ctx.db.prepare(`DELETE FROM invoice_lines WHERE invoice_id = ? AND ${SAME_DRAFT}`, [id, id, record.updatedAt]), ...lineStatements(ctx, id, priced.lines, record.updatedAt)] : []),
+    // Last, because it changes the updated_at that the line statements check.
     ctx.db.prepare(
       `UPDATE invoices SET contact_id = COALESCE(?, contact_id), due_date = CASE WHEN ? THEN ? ELSE due_date END, notes = COALESCE(?, notes),
-         subtotal_cents = COALESCE(?, subtotal_cents), vat_cents = COALESCE(?, vat_cents), total_cents = COALESCE(?, total_cents), updated_at = ${NOW}
-       WHERE id = ? AND status = 'draft'`,
+         subtotal_cents = COALESCE(?, subtotal_cents), vat_cents = COALESCE(?, vat_cents), total_cents = COALESCE(?, total_cents), updated_at = ${NEXT_VERSION}
+       WHERE id = ? AND status = 'draft' AND updated_at = ?`,
       [
         patch.contactId ?? null,
         patch.dueDate !== undefined ? 1 : 0,
@@ -290,14 +297,15 @@ export async function updateDraft(ctx: ModuleContext, id: string, raw: InvoicePa
         priced?.totals.vatCents ?? null,
         priced?.totals.totalCents ?? null,
         id,
+        record.updatedAt,
       ],
     ),
-    ...(priced
-      ? [ctx.db.prepare("DELETE FROM invoice_lines WHERE invoice_id = ? AND EXISTS (SELECT 1 FROM invoices WHERE id = ? AND status = 'draft')", [id, id]), ...lineStatements(ctx, id, priced.lines)]
-      : []),
   ]);
-  if (!results[0]?.meta.changes) assertDraft(await loadRecord(ctx, id), "changed");
-  const fields = Object.keys(patch).filter((key) => patch[key as keyof InvoicePatch] !== undefined);
+  if (!results.at(-1)?.meta.changes) {
+    assertDraft(await loadRecord(ctx, id), "changed");
+    throw changedMeanwhile();
+  }
+  const fields = Object.keys(patch).filter((key) => patch[key as keyof typeof patch] !== undefined);
   await ctx.audit({ action: "invoice.updated", entityType: "invoice", entityId: id, summary: `Updated draft invoice: ${fields.join(", ") || "no changes"}` });
   return getInvoice(ctx, id);
 }
@@ -352,7 +360,7 @@ export async function createFromQuote(ctx: ModuleContext, quoteId: string): Prom
          VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?)`,
         [id, quote.contactId, quote.id, quote.currency, quote.subtotalCents, quote.vatCents, quote.totalCents, quote.notes, user.id],
       ),
-      ...lineStatements(ctx, id, lines),
+      ...lineStatements(ctx, id, lines, null),
     ]);
   } catch (error) {
     // Two requests at once: the partial unique index on quote_id lets one win.
@@ -365,11 +373,25 @@ export async function createFromQuote(ctx: ModuleContext, quoteId: string): Prom
 
 // Issue and send
 
+/** Invoices issued with a later date in the same year. Params: the issue date, twice. */
+const LATER_ISSUED = "FROM invoices WHERE status <> 'draft' AND issue_date > ? AND substr(issue_date, 1, 4) = substr(?, 1, 4)";
+
+async function assertDateOrder(ctx: ModuleContext, issueDate: string): Promise<void> {
+  const lastIssued = await ctx.db.value<string>(`SELECT MAX(issue_date) ${LATER_ISSUED}`, [issueDate, issueDate]);
+  if (lastIssued) throw unprocessable(`The issue date cannot be before ${lastIssued}, the date of the last issued invoice, so numbers stay in date order.`, { issueDate: `Use ${lastIssued} or later.` });
+}
+
+/**
+ * Issues the lines, dates, notes and contact that were read and checked here, or
+ * nothing: see the guard in the batch. The buyer's and seller's own details are
+ * not guarded. They are taken as they are now, which is what an invoice must show.
+ */
 export async function issueInvoice(ctx: ModuleContext, id: string, raw: IssueInput = {}): Promise<InvoiceActionResult> {
   ctx.requireRole("member");
   const input = issueInputSchema.parse(raw ?? {});
   const record = await loadRecord(ctx, id);
   if (record.status !== "draft") throw conflict(`${describe(record)} is already ${statusLabel(record.status).toLowerCase()}.`);
+  if (input.updatedAt && input.updatedAt !== record.updatedAt) throw changedMeanwhile();
   const contact = await assertContact(ctx, record.contactId);
   if (input.send && !contact.email) throw unprocessable(`Add an email address to ${contact.name} before sending, or issue without sending.`, { send: "The contact has no email address." });
   const lines = await loadLines(ctx, id);
@@ -384,13 +406,12 @@ export async function issueInvoice(ctx: ModuleContext, id: string, raw: IssueInp
   const now = today(ctx);
   if (issueDate > now) throw unprocessable("The issue date cannot be in the future.", { issueDate: "Use today or an earlier date." });
   if (issueDate < addDays(now, -31)) throw unprocessable("The issue date can be at most 31 days ago.", { issueDate: "Use a date within the last 31 days." });
-  const lastIssued = await ctx.db.value<string | null>("SELECT MAX(issue_date) FROM invoices WHERE status <> 'draft' AND issue_date IS NOT NULL AND substr(issue_date, 1, 4) = ?", [issueDate.slice(0, 4)]);
-  if (lastIssued && issueDate < lastIssued) throw unprocessable(`The issue date cannot be before ${lastIssued}, the date of the last issued invoice, so numbers stay in date order.`, { issueDate: `Use ${lastIssued} or later.` });
+  await assertDateOrder(ctx, issueDate);
 
   const statements = [
-    // Aborts the whole batch (NOT NULL violation) unless the invoice is still a
-    // draft, so a repeated or concurrent issue never consumes or rewrites a number.
-    ctx.db.prepare("INSERT INTO sequences (name, value) SELECT 'invoice-issue-guard', NULL WHERE NOT EXISTS (SELECT 1 FROM invoices WHERE id = ? AND status = 'draft')", [id]),
+    // Aborts the whole batch (NOT NULL violation) unless the invoice is still the
+    // draft that was read and its date still comes last, so no number is used.
+    ctx.db.prepare(`INSERT INTO sequences (name, value) SELECT 'invoice-issue-guard', NULL WHERE NOT ${SAME_DRAFT} OR EXISTS (SELECT 1 ${LATER_ISSUED})`, [id, record.updatedAt, issueDate, issueDate]),
     ...gapFreeNumberStatements(ctx.db, "invoices", id, business.invoicePrefix, Number(issueDate.slice(0, 4))),
     // SQL made the number, so only its prefix is folded here; the rest is digits.
     ctx.db.prepare(
@@ -400,15 +421,14 @@ export async function issueInvoice(ctx: ModuleContext, id: string, raw: IssueInp
       [issueDate, dueDate, JSON.stringify(sellerSnapshot(business)), JSON.stringify(buyerSnapshot(contact)), foldText(business.invoicePrefix), [...business.invoicePrefix].length + 1, foldText(contact.name), id],
     ),
   ];
-  const changed = await ctx.db.batch(statements).then(
-    (results) => results.at(-1)?.meta.changes ?? 0,
-    async (error: unknown) => {
-      const fresh = await findRecord(ctx, id);
-      if (fresh && fresh.status !== "draft") throw conflict(`${describe(fresh)} is already ${statusLabel(fresh.status).toLowerCase()}.`);
-      throw error;
-    },
-  );
-  if (!changed) throw conflict("The invoice changed while it was being issued. Reload and try again.");
+  await ctx.db.batch(statements).catch(async (error: unknown) => {
+    // Nothing was issued. Say why, if it was the guard.
+    const fresh = await loadRecord(ctx, id);
+    if (fresh.status !== "draft") throw conflict(`${describe(fresh)} is already ${statusLabel(fresh.status).toLowerCase()}.`);
+    if (fresh.updatedAt !== record.updatedAt) throw changedMeanwhile();
+    await assertDateOrder(ctx, issueDate);
+    throw error;
+  });
 
   const issued = await loadRecord(ctx, id);
   const number = issued.number ?? "";

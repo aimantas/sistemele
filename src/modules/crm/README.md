@@ -8,7 +8,7 @@ messages arrive as leads. The reference implementation for every other module.
 | --- | --- |
 | Tables | `leads`, `contacts`, `deals`, `pipeline_stages`, `activities` (`migrations/0002_crm.sql`, `0007_crm_leads_stages.sql`, `0011_search_text.sql`) |
 | Requires | — |
-| Public | `POST /api/public/crm/inquiries`: the form on `/contact`, or JSON (see Contact form) |
+| Public | `POST /api/public/crm/inquiries`: the form on `/contact`, or JSON (see Contact form). Off without a website (`site.mode: "internal"`) |
 | Server files | `server/leads.ts` (leads, inquiries), `server/service.ts` (contacts, deals, timeline), `server/stages.ts` (pipeline stages) |
 
 ## Contact form
@@ -26,6 +26,15 @@ are `inquirySchema` in `shared/schema.ts`.
 1. A lead arrives (`new`): the contact form, `crm_create_lead`, or New lead in the dashboard. Leads have a source, an owner, an estimated value and a follow-up date.
 2. Work it: logging a call, email or meeting on a new lead marks it `contacted`; set `qualified` when it fits.
 3. Close it: **convert** (reuses the contact with the same email or creates one, opens a deal in the first open stage unless told otherwise, moves the lead's timeline to them) or **disqualify** with a reason. Disqualified leads can be reopened; converted leads are read-only.
+
+A lead converts once, completely or not at all. `convertLead` checks everything
+first and saves the contact, the deal, the timeline, the audit entries and the
+lead in one batch; `contact.created` and `lead.converted` follow only when that
+is saved. If the lead, the contact with its email or the stage changes in
+between, it starts again from the new state: it uses the edited lead and the new
+contact, or answers `409` (already converted, disqualified) or `422` (the stage
+is gone). A note or call logged on the lead at that moment goes along to the
+contact and deal. To save something more with a conversion, add its statement to that batch.
 
 ## Pipeline stages
 

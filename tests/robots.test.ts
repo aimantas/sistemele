@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestApp, json, type TestApp } from "./helpers";
 
@@ -59,5 +60,38 @@ describe("robots.txt of a site that search engines may index", () => {
     const paths = [...xml.matchAll(/<loc>([^<]+)<\/loc>/gu)].map(([, loc]) => new URL(loc!).pathname);
     expect(paths).toEqual(expect.arrayContaining(["/", "/appointments", "/api-guide", "/blog/app"]));
     expect(paths.filter((path) => !allows(robots, path))).toEqual([]);
+  });
+});
+
+describe("robots.txt of an internal tool", () => {
+  it("lets crawlers see that the pages are gone, and closes only what skips the Worker", async () => {
+    // What a search engine knows from when the site was public. It drops a page once it may read the 404 or noindex.
+    const website = await createTestApp({ env: { ALLOW_INDEXING: "1" } });
+    const xml = await (await website.request("/sitemap.xml")).text();
+    await website.dispose();
+    const known = [...xml.matchAll(/<loc>([^<]+)<\/loc>/gu)].map(([, loc]) => new URL(loc!).pathname);
+    expect(known).toEqual(expect.arrayContaining(["/", "/contact", "/privacy"]));
+
+    const t = await createTestApp({ env: { ALLOW_INDEXING: "1" }, siteMode: "internal" });
+    const robots = await (await t.request("/robots.txt")).text();
+    for (const path of [...known, "/app", "/app/login", "/q/token", "/i/token", "/api/me"]) {
+      expect([path, allows(robots, path), (await t.request(path)).headers.get("x-robots-tag")]).toEqual([path, true, "noindex, nofollow"]);
+    }
+    await t.dispose();
+    expect(robots).not.toContain("Sitemap");
+
+    // Static files that never reach the Worker cannot carry the header.
+    const [, first] = /"run_worker_first": (\[[^\]]*\])/u.exec(readFileSync("wrangler.jsonc", "utf8"))!;
+    const skipped = (JSON.parse(first!) as string[]).flatMap((rule) => (rule.startsWith("!") ? [rule.slice(1).replace("*", "x")] : []));
+    expect(skipped).toContain("/assets/x");
+    expect(skipped.filter((path) => allows(robots, path))).toEqual([]);
+  });
+
+  it("closes a copy that is not in production, as with a website", async () => {
+    for (const siteMode of ["public", "internal"] as const) {
+      const t = await createTestApp({ siteMode });
+      expect(await (await t.request("/robots.txt")).text()).toBe("User-agent: *\nDisallow: /\n");
+      await t.dispose();
+    }
   });
 });

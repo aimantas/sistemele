@@ -1,6 +1,7 @@
+import type { z } from "zod";
 import type { Page } from "@/shared/api";
 import { newId } from "@/shared/ids";
-import type { ModuleContext } from "@/modules/types.server";
+import type { AuditEntry, ModuleContext } from "@/modules/types.server";
 import { parseJsonColumn, type SqlValue } from "@/worker/lib/db";
 import { notFound } from "@/worker/lib/errors";
 import { phoneDigits, searchEdit, searchText, textSearch, titleIn } from "@/worker/lib/search";
@@ -104,21 +105,28 @@ export async function getContactDetail(ctx: ModuleContext, id: string): Promise<
 
 export async function createContact(ctx: ModuleContext, raw: ContactInput): Promise<Contact> {
   ctx.requireRole("member");
-  return insertContact(ctx, raw, "manual");
+  const { id, insert, audit, source } = prepareContact(ctx, raw, "manual");
+  await ctx.db.batch([insert]);
+  await ctx.audit(audit);
+  await ctx.emit("contact.created", { contactId: id, source });
+  return getContactUnchecked(ctx, id);
 }
 
-/** No role check: also used by lead conversion. `source` records where the contact came from. */
-export async function insertContact(ctx: ModuleContext, raw: ContactInput, source: string): Promise<Contact> {
+/**
+ * A checked contact that is not saved yet. The caller checks the role, runs
+ * `insert`, writes `audit` and emits `contact.created`: createContact, and lead
+ * conversion in one batch with the deal. `source` records where the contact came from.
+ */
+export function prepareContact(ctx: ModuleContext, raw: ContactInput, source: string) {
   const input = contactInputSchema.parse(raw);
   const id = newId("ct");
-  await ctx.db.run(
+  const insert = ctx.db.prepare(
     `INSERT INTO contacts (id, kind, name, email, phone, company_name, company_code, vat_code, address, city, postal_code, country, website, tags, notes, source, owner_id, search_text)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, input.kind, input.name, input.email, input.phone, input.companyName, input.companyCode, input.vatCode, input.address, input.city, input.postalCode, input.country.toUpperCase(), input.website, JSON.stringify(input.tags), input.notes, source, ctx.user?.id ?? null, contactSearchText(input)],
   );
-  await ctx.audit({ action: "contact.created", entityType: "contact", entityId: id, summary: `Created contact ${input.name}` });
-  await ctx.emit("contact.created", { contactId: id, source });
-  return getContactUnchecked(ctx, id);
+  const audit: AuditEntry = { action: "contact.created", entityType: "contact", entityId: id, summary: `Created contact ${input.name}` };
+  return { id, name: input.name, source, insert, audit };
 }
 
 async function getContactUnchecked(ctx: ModuleContext, id: string): Promise<Contact> {
@@ -127,10 +135,13 @@ async function getContactUnchecked(ctx: ModuleContext, id: string): Promise<Cont
   return toContact(row);
 }
 
-/** The oldest active contact with this email, if any (case-insensitive). */
+/** The id of the oldest active contact with an email (case-insensitive). */
+export const CONTACT_BY_EMAIL = "SELECT id FROM contacts WHERE email = ? AND archived_at IS NULL ORDER BY created_at LIMIT 1";
+
+/** That contact, if any. */
 export async function findContactByEmail(ctx: ModuleContext, email: string): Promise<{ id: string; name: string } | null> {
   if (!email) return null;
-  return ctx.db.first<{ id: string; name: string }>("SELECT id, name FROM contacts WHERE email = ? AND archived_at IS NULL ORDER BY created_at LIMIT 1", [email.trim().toLowerCase()]);
+  return ctx.db.first<{ id: string; name: string }>(`SELECT id, name FROM contacts WHERE id = (${CONTACT_BY_EMAIL})`, [email.trim().toLowerCase()]);
 }
 
 const CONTACT_FIELD_COLUMNS: Record<string, string> = {
@@ -209,21 +220,30 @@ export async function getDeal(ctx: ModuleContext, id: string): Promise<Deal> {
 
 /** Opens a deal. Without `stage` it starts in the first open stage; without `ownerId` the creator owns it. */
 export async function createDeal(ctx: ModuleContext, raw: DealInput): Promise<Deal> {
-  const user = ctx.requireRole("member");
+  ctx.requireRole("member");
   const input = dealInputSchema.parse(raw);
   await getContact(ctx, input.contactId);
+  const { id, insert, audit } = await prepareDeal(ctx, input);
+  await ctx.db.batch([insert]);
+  await ctx.audit(audit);
+  return getDeal(ctx, id);
+}
+
+/** A deal with its stage and owner checked that is not saved yet. The caller checks the contact, runs `insert` and writes `audit`. */
+export async function prepareDeal(ctx: ModuleContext, input: z.output<typeof dealInputSchema>) {
+  const user = ctx.requireRole("member");
   const stage = input.stage ? await requireStage(ctx, input.stage) : await firstStageOfKind(ctx, "open");
   const ownerId = input.ownerId === undefined ? user.id : input.ownerId;
   await assertTeamMember(ctx.db, ownerId);
   const id = newId("dl");
   const position = (await ctx.db.value<number>("SELECT COALESCE(MAX(position), 0) + 1 FROM deals WHERE stage = ?", [stage.id])) ?? 1;
-  await ctx.db.run(
+  const insert = ctx.db.prepare(
     `INSERT INTO deals (id, contact_id, title, value_cents, stage, position, expected_close_date, owner_id, lost_reason, closed_at, search_text)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'open' THEN NULL ELSE ${NOW} END, ?)`,
     [id, input.contactId, input.title, input.valueCents, stage.id, position, input.expectedCloseDate || null, ownerId, stage.kind === "lost" ? input.lostReason : "", stage.kind, searchText(input.title)],
   );
-  await ctx.audit({ action: "deal.created", entityType: "deal", entityId: id, summary: `Created deal ${input.title} in ${stage.label}` });
-  return getDeal(ctx, id);
+  const audit: AuditEntry = { action: "deal.created", entityType: "deal", entityId: id, summary: `Created deal ${input.title} in ${stage.label}` };
+  return { id, title: input.title, stageId: stage.id, insert, audit };
 }
 
 const DEAL_FIELD_COLUMNS: Record<string, string> = { title: "title", valueCents: "value_cents", expectedCloseDate: "expected_close_date", ownerId: "owner_id", lostReason: "lost_reason" };
@@ -338,25 +358,47 @@ export async function addActivity(ctx: ModuleContext, raw: ActivityInput): Promi
   if (dealId) contactId ??= (await getDeal(ctx, dealId)).contactId;
   if (contactId) await getContact(ctx, contactId);
   const activity = await insertActivity(ctx, { contactId, dealId, leadId: lead?.id ?? null, kind: input.kind, body: input.body, dueAt: input.dueAt || null });
-  await ctx.audit({ action: "activity.added", entityType: "activity", entityId: activity.id, summary: `Logged a ${input.kind}`, data: { contactId, dealId, leadId: lead?.id ?? null } });
+  await ctx.audit({ action: "activity.added", entityType: "activity", entityId: activity.id, summary: `Logged a ${input.kind}`, data: { contactId: activity.contactId, dealId: activity.dealId, leadId: activity.leadId } });
   if (lead?.status === "new" && (CONTACT_ACTIVITY_KINDS as readonly string[]).includes(input.kind)) {
-    await ctx.db.run(`UPDATE leads SET status = 'contacted', updated_at = ${NOW} WHERE id = ? AND status = 'new'`, [lead.id]);
+    const { meta } = await ctx.db.run(`UPDATE leads SET status = 'contacted', updated_at = ${NOW} WHERE id = ? AND status = 'new'`, [lead.id]);
+    // Another call, or a conversion, came first.
+    if (!meta.changes) return activity;
     await insertActivity(ctx, { contactId: null, dealId: null, leadId: lead.id, kind: "system", body: "Status: New → Contacted." });
     await ctx.audit({ action: "lead.status_changed", entityType: "lead", entityId: lead.id, summary: `Marked contacted after a ${input.kind}` });
   }
   return activity;
 }
 
-/** No role check: callers check. Touches the contact and lead so lists sort by latest activity. */
-export async function insertActivity(ctx: ModuleContext, activity: { contactId: string | null; dealId: string | null; leadId?: string | null; kind: Activity["kind"]; body: string; dueAt?: string | null }): Promise<Activity> {
-  const id = newId("act");
-  await ctx.db.batch([
-    ctx.db.prepare("INSERT INTO activities (id, contact_id, deal_id, lead_id, kind, body, due_at, author_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
-      id, activity.contactId, activity.dealId, activity.leadId ?? null, activity.kind, activity.body, activity.dueAt ?? null, activity.kind === "system" ? null : (ctx.user?.id ?? null),
-    ]),
-    ...(activity.contactId ? [ctx.db.prepare(`UPDATE contacts SET updated_at = ${NOW} WHERE id = ?`, [activity.contactId])] : []),
+interface NewActivity {
+  contactId: string | null;
+  dealId: string | null;
+  leadId?: string | null;
+  kind: Activity["kind"];
+  body: string;
+  dueAt?: string | null;
+}
+
+/**
+ * Statements that add an activity, on a converted lead also to the contact and
+ * deal it became. They touch the contact and lead so lists sort by latest activity.
+ */
+export function activityStatements(ctx: ModuleContext, activity: NewActivity, id = newId("act")): D1PreparedStatement[] {
+  return [
+    // Read here, not before: the lead may be converted meanwhile.
+    ctx.db.prepare(
+      `INSERT INTO activities (id, contact_id, deal_id, lead_id, kind, body, due_at, author_id)
+       VALUES (?1, COALESCE(?2, (SELECT contact_id FROM leads WHERE id = ?4)), COALESCE(?3, (SELECT deal_id FROM leads WHERE id = ?4)), ?4, ?5, ?6, ?7, ?8)`,
+      [id, activity.contactId, activity.dealId, activity.leadId ?? null, activity.kind, activity.body, activity.dueAt ?? null, activity.kind === "system" ? null : (ctx.user?.id ?? null)],
+    ),
+    ctx.db.prepare(`UPDATE contacts SET updated_at = ${NOW} WHERE id = (SELECT contact_id FROM activities WHERE id = ?)`, [id]),
     ...(activity.leadId ? [ctx.db.prepare(`UPDATE leads SET updated_at = ${NOW} WHERE id = ?`, [activity.leadId])] : []),
-  ]);
+  ];
+}
+
+/** No role check: callers check. */
+export async function insertActivity(ctx: ModuleContext, activity: NewActivity): Promise<Activity> {
+  const id = newId("act");
+  await ctx.db.batch(activityStatements(ctx, activity, id));
   const row = await ctx.db.first<Activity>(`${ACTIVITY_SELECT} WHERE a.id = ?`, [id]);
   if (!row) throw notFound("Activity");
   return row;

@@ -1,4 +1,5 @@
 import { config } from "../../sistemele.config";
+import { hasWebsite } from "@/shared/site";
 import { catalogClient } from "./catalog/client";
 import { crmClient } from "./crm/client";
 import { invoicesClient } from "./invoices/client";
@@ -15,8 +16,11 @@ const available: Record<string, ClientModule> = {
   content: contentClient,
 };
 
-export const clientModules: ClientModule[] = config.modules.map((id) => {
-  const module = available[id];
-  if (!module) throw new Error(`Unknown module "${id}" in sistemele.config.ts`);
-  return module;
-});
+export const clientModules: ClientModule[] = config.modules
+  .map((id) => {
+    const module = available[id];
+    if (!module) throw new Error(`Unknown module "${id}" in sistemele.config.ts`);
+    return module;
+  })
+  // activeModules (src/worker/app.ts) leaves out the same ones.
+  .filter((module) => hasWebsite || !module.websiteOnly);

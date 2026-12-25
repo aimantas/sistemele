@@ -1,12 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { config } from "../sistemele.config";
-import { addUser, createTestApp, json, type TestApp } from "./helpers";
+import { addUser, createTestApp, json, raceBeforeWrite, type TestApp } from "./helpers";
 import type { Contact, ContactDetail } from "@/modules/crm/shared/schema";
 import type { SistemeleEvents } from "@/modules/events";
 import type { Invoice, InvoiceActionResult, InvoiceDetail } from "@/modules/invoices/shared/schema";
-import { issueInvoice } from "@/modules/invoices/server/service";
+import { issueInvoice, updateDraft } from "@/modules/invoices/server/service";
 import { serverModules } from "@/modules/server";
-import type { ServerModule } from "@/modules/types.server";
+import type { ModuleContext, ServerModule } from "@/modules/types.server";
 import type { SessionUser } from "@/shared/auth";
 import { addDays, todayDate } from "@/shared/dates";
 import { createModuleContext } from "@/worker/context";
@@ -53,6 +53,16 @@ async function issued(body: Record<string, unknown> = {}): Promise<InvoiceDetail
   const response = await issue(draft.id, body);
   expect(response.status).toBe(200);
   return (await json<InvoiceActionResult>(response)).invoice;
+}
+
+const getInvoice = async (id: string) => json<InvoiceDetail>(await t.request(`/api/invoices/${id}`, { cookie: owner }));
+const patch = (id: string, changes: Record<string, unknown>) => t.request(`/api/invoices/${id}`, { method: "PATCH", cookie: owner, json: changes });
+const errorOf = async (response: Response) => (await json<{ error: { message: string; issues?: Record<string, string> } }>(response)).error;
+
+/** The signed-in owner, for calling a service directly. */
+async function ownerContext(): Promise<ModuleContext> {
+  const user = await t.db.prepare("SELECT id, email, name, role FROM users WHERE email = 'owner@example.com'").first<SessionUser>();
+  return createModuleContext({ env: t.env, user: { ...user!, via: "session" }, modules: serverModules });
 }
 
 beforeAll(async () => {
@@ -212,6 +222,115 @@ describe("drafts", () => {
     expect(patch.status).toBe(409);
     expect((await t.request(`/api/invoices/${invoice.id}`, { method: "DELETE", cookie: owner })).status).toBe(409);
     expect((await json<InvoiceDetail>(await t.request(`/api/invoices/${invoice.id}`, { cookie: owner }))).notes).toBe("");
+  });
+});
+
+describe("a draft that changes while it is issued or edited", () => {
+  const CHANGED = "This invoice changed in the meantime. Check the current version, then try again.";
+  const priced = (unitPriceCents: number) => [{ description: "Gate", quantity: 1, unitPriceCents, vatRateBps: 2100 }];
+  const counter = async (of = year) => (await t.db.prepare("SELECT value FROM sequences WHERE name = ?").bind(`INV-${of}`).first<{ value: number }>())?.value ?? 0;
+  const issuedEvents = (id: string) => events.filter((event) => event.name === "invoice.issued" && (event.payload as SistemeleEvents["invoice.issued"]).invoiceId === id);
+  afterEach(() => vi.useRealTimers());
+
+  it("issues nothing when other lines are saved meanwhile", async () => {
+    const draft = await createDraft({ lines: priced(10_000) });
+    expect(draft.totalCents).toBe(12_100);
+    const before = await counter();
+    const ctx = raceBeforeWrite(await ownerContext(), () => patch(draft.id, { lines: priced(99_900) }));
+    await expect(issueInvoice(ctx, draft.id)).rejects.toMatchObject({ status: 409, message: CHANGED });
+
+    expect(await getInvoice(draft.id)).toMatchObject({ status: "draft", number: null, issueDate: null, totalCents: 120_879 });
+    expect(await counter()).toBe(before);
+    expect(issuedEvents(draft.id)).toEqual([]);
+
+    // The next try reads the new lines, so the number, the total and the event belong together.
+    const { invoice } = await issueInvoice(createModuleContext({ env: t.env, user: ctx.user, modules: [...serverModules, spy] }), draft.id);
+    expect(invoice).toMatchObject({ number: `INV-${year}-${String(before + 1).padStart(4, "0")}`, totalCents: 120_879 });
+    expect(issuedEvents(draft.id)).toHaveLength(1);
+  });
+
+  it("says so when the draft is deleted meanwhile", async () => {
+    const draft = await createDraft();
+    const before = await counter();
+    const ctx = raceBeforeWrite(await ownerContext(), () => t.request(`/api/invoices/${draft.id}`, { method: "DELETE", cookie: owner }));
+    await expect(issueInvoice(ctx, draft.id)).rejects.toMatchObject({ status: 404 });
+    expect(await counter()).toBe(before);
+  });
+
+  it("keeps numbers in date order when a later date is issued meanwhile", async () => {
+    // A year of its own: the other tests issue invoices dated today.
+    const [earlier, later] = [await createDraft(), await createDraft()];
+    const ctx = await ownerContext();
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2031-06-15T12:00:00Z") });
+    const race = raceBeforeWrite(ctx, () => issueInvoice(ctx, later.id, { issueDate: "2031-06-15" }));
+    await expect(issueInvoice(race, earlier.id, { issueDate: "2031-06-10" })).rejects.toMatchObject({ status: 422, issues: { issueDate: "Use 2031-06-15 or later." } });
+    expect(await counter("2031")).toBe(1);
+
+    // The same day is in order.
+    expect((await issueInvoice(ctx, earlier.id, { issueDate: "2031-06-15" })).invoice.number).toBe("INV-2031-0002");
+    vi.useRealTimers();
+    expect((await getInvoice(later.id)).number).toBe("INV-2031-0001");
+  });
+
+  it("issues only the version the person has on screen", async () => {
+    const draft = await createDraft({ lines: priced(10_000) });
+    const current = await json<InvoiceDetail>(await patch(draft.id, { lines: priced(99_900) }));
+    const before = await counter();
+    const stale = await issue(draft.id, { updatedAt: draft.updatedAt });
+    expect(stale.status).toBe(409);
+    expect((await errorOf(stale)).message).toBe(CHANGED);
+    expect(await counter()).toBe(before);
+    expect((await issue(draft.id, { updatedAt: current.updatedAt })).status).toBe(200);
+    expect((await getInvoice(draft.id)).totalCents).toBe(120_879);
+  });
+
+  it("takes the buyer's details as they are when it is issued: they are not part of the version", async () => {
+    const buyer = await json<Contact>(await t.request("/api/crm/contacts", { method: "POST", cookie: owner, json: { name: "Old UAB" } }));
+    const draft = await createDraft({ contactId: buyer.id });
+    expect(draft.buyer.name).toBe("Old UAB");
+    await t.request(`/api/crm/contacts/${buyer.id}`, { method: "PATCH", cookie: owner, json: { name: "New UAB" } });
+    const response = await issue(draft.id, { updatedAt: draft.updatedAt });
+    expect(response.status).toBe(200);
+    expect((await json<InvoiceActionResult>(response)).invoice.buyer.name).toBe("New UAB");
+  });
+
+  it("gives every edit a new updatedAt, also two in one millisecond or when the clock is behind", async () => {
+    const draft = await createDraft();
+    // Saved "just now" by a clock that is ahead: for the next edit no time has passed.
+    for (const [saved, next] of [
+      ["2999-01-01T00:00:00.000Z", "2999-01-01T00:00:00.001Z"],
+      ["2999-01-01T10:20:32.345Z", "2999-01-01T10:20:32.346Z"],
+      ["2999-12-31T23:59:59.999Z", "3000-01-01T00:00:00.000Z"],
+    ]) {
+      await t.db.prepare("UPDATE invoices SET updated_at = ? WHERE id = ?").bind(saved, draft.id).run();
+      expect((await json<InvoiceDetail>(await patch(draft.id, { notes: "Again" }))).updatedAt).toBe(next);
+    }
+    await t.request(`/api/invoices/${draft.id}`, { method: "DELETE", cookie: owner });
+  });
+
+  it("keeps the first of two edits whole and refuses the second", async () => {
+    const draft = await createDraft();
+    const ctx = raceBeforeWrite(await ownerContext(), () => patch(draft.id, { lines: priced(99_900) }));
+    await expect(updateDraft(ctx, draft.id, { notes: "Second", lines: [...priced(100), ...priced(200)] })).rejects.toMatchObject({ status: 409, message: CHANGED });
+    const stored = await getInvoice(draft.id);
+    expect(stored).toMatchObject({ notes: "", totalCents: 120_879 });
+    expect(stored.lines.map((line) => line.unitPriceCents)).toEqual([99_900]);
+
+    // The same for an editor that was opened before the change.
+    const stale = await patch(draft.id, { notes: "Old page", updatedAt: draft.updatedAt });
+    expect(stale.status).toBe(409);
+    expect((await errorOf(stale)).message).toBe(CHANGED);
+    expect(await getInvoice(draft.id)).toEqual(stored);
+    expect((await patch(draft.id, { notes: "New page", updatedAt: stored.updatedAt })).status).toBe(200);
+  });
+
+  it("leaves an invoice alone that was issued while an edit was being saved", async () => {
+    const draft = await createDraft({ lines: priced(10_000) });
+    const ctx = raceBeforeWrite(await ownerContext(), () => issue(draft.id));
+    await expect(updateDraft(ctx, draft.id, { lines: priced(99_900) })).rejects.toMatchObject({ status: 409, message: expect.stringContaining("can no longer be changed") });
+    const stored = await getInvoice(draft.id);
+    expect(stored).toMatchObject({ status: "issued", totalCents: 12_100 });
+    expect(stored.lines).toEqual(draft.lines);
   });
 });
 
@@ -418,5 +537,18 @@ describe("MCP", () => {
     expect(created.result.structuredContent).toMatchObject({ status: "draft", totalCents: 30_734 });
     const listed = await json<{ result: { structuredContent: { total: number } } }>(await call("invoices_list", { status: "draft" }));
     expect(listed.result.structuredContent.total).toBeGreaterThan(0);
+  });
+
+  it("issues the version the agent read, and refuses an older one", async () => {
+    const token = await t.createToken(owner, "member");
+    const draft = await createDraft();
+    const current = await json<InvoiceDetail>(await patch(draft.id, { notes: "Changed by a colleague" }));
+    const issueWith = async (updatedAt: string) =>
+      (await json<{ result: { isError?: boolean; content: Array<{ text: string }> } }>(await t.request("/mcp", { method: "POST", token, json: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "invoices_issue", arguments: { invoiceId: draft.id, updatedAt } } } }))).result;
+    const stale = await issueWith(draft.updatedAt);
+    expect(stale.isError).toBe(true);
+    expect(stale.content[0].text).toContain("This invoice changed in the meantime.");
+    expect((await issueWith(current.updatedAt)).isError).toBeFalsy();
+    expect((await getInvoice(draft.id)).status).toBe("issued");
   });
 });

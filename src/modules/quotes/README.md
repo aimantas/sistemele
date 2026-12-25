@@ -34,8 +34,10 @@ visible everywhere while the row stays `sent`.
 
 ## Numbers and money
 
-- Number: `nextDocumentNumber(db, business.quotePrefix, year of issue date)`,
-  e.g. `Q-2026-0007`. Gaps after a failed write are acceptable for quotes.
+- Number: `nextDocumentNumber(db, "quotes", business.quotePrefix, year of issue date)`,
+  e.g. `Q-2026-0007`. Gaps after a failed write are acceptable for quotes. Quotes
+  count in a row of their own (`Q-2026:quotes` in `sequences`), so they never use
+  up an invoice number.
 - Defaults: issue date = today in `config.timezone`, valid until = issue date
   + 30 days, currency = business currency, line VAT = business
   `defaultVatRateBps` when `vatRateBps` is left out.
@@ -117,6 +119,9 @@ not go out. "Send again" makes a new one and ends the old one, so the card also
 goes away when the quote was sent again elsewhere.
 
 ## Customer side (no sign-in)
+
+Both are `customerLinks`: they also work without a website
+(`site.mode: "internal"`), where the page has no menu.
 
 - `GET /q/:token`: the quote rendered with `DocumentView` (seller from the
   business profile, buyer from the contact), `noindex` and `no-store`. Sent and

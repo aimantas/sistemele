@@ -23,7 +23,8 @@ export interface LayoutProps {
   logoMark?: boolean;
   /** "Edit this page" notice (demo and local development only). */
   edit?: EditHint;
-  links: SiteLink[];
+  /** Header and footer links. null when there is no website (`site.mode` "internal"): the page stands alone under the business's name. */
+  links: SiteLink[] | null;
   currentPath: string;
   /** Public demo: a bar above the header says the data is sample data. */
   demo?: boolean;
@@ -52,7 +53,8 @@ function fitPhoneRow(links: SiteLink[]): boolean {
 export function Layout({ meta, origin, siteName, language, business, themeCss, logoUrl, logoMark, edit, links, currentPath, demo, children }: LayoutProps) {
   const canonical = `${origin}${meta.path}`;
   const fullTitle = meta.title === siteName ? siteName : `${meta.title} | ${siteName}`;
-  const phoneMenu = !fitPhoneRow(links);
+  const phoneMenu = links !== null && !fitPhoneRow(links);
+  const brand = <BrandLockup name={business.name} logoUrl={logoUrl} logoMark={logoMark} />;
   return (
     <html lang={language}>
       <head>
@@ -94,32 +96,38 @@ export function Layout({ meta, origin, siteName, language, business, themeCss, l
         ) : null}
         <header className="site-header">
           <div className={phoneMenu ? "wrap header-row has-menu" : "wrap header-row"}>
-            <a className="brand" href="/">
-              <BrandLockup name={business.name} logoUrl={logoUrl} logoMark={logoMark} />
-            </a>
-            <nav aria-label="Main">
-              {phoneMenu ? (
-                // Up to 640px wide: opens the list after it (styles.css). From 641px the list is always there.
-                <details className="menu">
-                  <summary className="button">
-                    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                      <path className="menu-bars" d="M4 6h16M4 12h16M4 18h16" />
-                      <path className="menu-x" d="M6 6l12 12M18 6 6 18" />
-                    </svg>
-                    Menu
-                  </summary>
-                </details>
-              ) : null}
-              <ul>
-                {links.map((link) => (
-                  <li key={link.href}>
-                    <a href={link.href} aria-current={currentPath === link.href ? "page" : undefined}>
-                      {link.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </nav>
+            {links ? (
+              <>
+                <a className="brand" href="/">
+                  {brand}
+                </a>
+                <nav aria-label="Main">
+                  {phoneMenu ? (
+                    // Up to 640px wide: opens the list after it (styles.css). From 641px the list is always there.
+                    <details className="menu">
+                      <summary className="button">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                          <path className="menu-bars" d="M4 6h16M4 12h16M4 18h16" />
+                          <path className="menu-x" d="M6 6l12 12M18 6 6 18" />
+                        </svg>
+                        Menu
+                      </summary>
+                    </details>
+                  ) : null}
+                  <ul>
+                    {links.map((link) => (
+                      <li key={link.href}>
+                        <a href={link.href} aria-current={currentPath === link.href ? "page" : undefined}>
+                          {link.label}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </nav>
+              </>
+            ) : (
+              <span className="brand">{brand}</span>
+            )}
           </div>
         </header>
         <main id="main" tabIndex={-1}>
@@ -139,18 +147,20 @@ export function Layout({ meta, origin, siteName, language, business, themeCss, l
                 {business.phone ? <a href={`tel:${business.phone.replace(/\s/gu, "")}`}>{business.phone}</a> : null}
               </address>
             </div>
-            <nav aria-label="Footer">
-              <ul className="footer-links">
-                {links.map((link) => (
-                  <li key={link.href}>
-                    <a href={link.href}>{link.label}</a>
+            {links ? (
+              <nav aria-label="Footer">
+                <ul className="footer-links">
+                  {links.map((link) => (
+                    <li key={link.href}>
+                      <a href={link.href}>{link.label}</a>
+                    </li>
+                  ))}
+                  <li>
+                    <a href="/privacy">Privacy policy</a>
                   </li>
-                ))}
-                <li>
-                  <a href="/privacy">Privacy policy</a>
-                </li>
-              </ul>
-            </nav>
+                </ul>
+              </nav>
+            ) : null}
           </div>
           <div className="wrap footer-bar">
             <p>

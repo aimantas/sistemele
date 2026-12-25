@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { RouterProvider, type createMemoryRouter, type RouteObject } from "react-router";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/shared/auth";
+import { hasWebsite } from "@/shared/site";
 import { createTestApp, json, type TestApp } from "./helpers";
 
 // There is no browser here. A screen renders to text, which runs no effects, so the tests watch
@@ -159,7 +160,7 @@ describe("a record", () => {
       [`/app/invoices/${draft.id}`, "Invoice", "Draft invoice"],
       [`/app/invoices/${draft.id}/edit`, "Invoice editor", "Edit draft invoice"],
       [`/app/invoices/${id}`, "Invoice", invoice.number],
-      [`/app/content/${entry.id}`, "Page or post editor", "About us"],
+      ...(hasWebsite ? ([[`/app/content/${entry.id}`, "Page or post editor", "About us"]] as const) : []),
     ] as const) {
       const screen = await open(address);
       expect(await screen.title(), address).toBe(`${loading} · Acme`);

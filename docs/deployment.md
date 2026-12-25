@@ -60,7 +60,7 @@ npx wrangler login
 
 4. **Deploy**: `npm run deploy` (builds the client and Worker, applies D1 migrations, then `wrangler deploy`).
 5. **Sign in** at `<your Worker URL>/app/login` with an `ADMIN_EMAILS` address, then follow the **Getting started** card: company and invoice details, email from your own domain, first records, an agent's first call. No sign-in email? `npx wrangler tail` shows the reason in one line when you ask again (`[email:auth.sign_in_link] not sent: …`).
-6. **Check** the deployed URL: `/health` answers without a `missing` list, `/`, `/sitemap.xml` and `/robots.txt` answer, and Settings → Email says Ready and **Send a test email to me** arrives.
+6. **Check** the deployed URL: `/health` answers without a `missing` list, `/`, `/sitemap.xml` and `/robots.txt` answer, and Settings → Email says Ready and **Send a test email to me** arrives. An [internal tool](getting-started.md#use-it-as-an-internal-tool-only) opens the dashboard at `/` and answers 404 at `/sitemap.xml`.
 
 ## Anti-spam check on the contact form
 
@@ -95,6 +95,14 @@ npm run deploy   # applies new migrations, then deploys the code that needs them
 ```
 
 Migrations are append-only. Never edit a migration that production has applied.
+
+Going back to a version from before December 2026, when quotes and invoices
+still shared a count: new quotes fail there until a person runs this on the
+database. With one prefix for both, it raises the next invoice number too.
+
+```bash
+npx wrangler d1 execute DB --remote --command "INSERT INTO sequences (name, value) SELECT substr(name, 1, length(name) - 7), value FROM sequences WHERE name LIKE '%:quotes' ON CONFLICT(name) DO UPDATE SET value = max(sequences.value, excluded.value)"
+```
 
 ## Previews and environments
 
@@ -143,8 +151,11 @@ Safeguards: demo mode needs both `DEMO_MODE=1` and `APP_ENV=demo`, and the reset
 
 Option A — **Cloudflare Workers Builds**: connect the GitHub repository in the
 dashboard (Worker → Settings → Builds). Build command `npm run build`, deploy
-command `npx wrangler deploy`. Pushes to `main` deploy; other branches can get
-preview URLs.
+command `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy`, so
+a new version never starts on an old database. The API token that Cloudflare
+makes for builds cannot change D1: add the D1 Edit permission to it first.
+Pushes to `main` deploy. Other branches get previews once you configure
+[their own bindings](https://developers.cloudflare.com/workers/previews/configuration/).
 
 Option B — **GitHub Actions**: add a workflow that runs `npm ci` and
 `npm run check` on `pull_request` (never `pull_request_target`, which exposes
@@ -165,6 +176,8 @@ npx wrangler d1 export sistemele --remote --output backup.sql   # store it somew
 ```
 
 ## Checklist before going live
+
+An internal tool (`site.mode: "internal"`) skips the privacy page, `/contact` and the sitemap.
 
 - [ ] `APP_ENV=production` and `EMAIL_FROM` set; `APP_URL` empty or your domain; secrets `ADMIN_EMAILS` and `RESEND_API_KEY` set.
 - [ ] Resend domain verified (SPF, DKIM); Settings → Email says Ready and **Send a test email to me** arrives.

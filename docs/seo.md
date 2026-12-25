@@ -6,6 +6,9 @@ their CSS, and are cached at the edge for 5 minutes with
 stale-while-revalidate. One exception: `/contact` loads Cloudflare's Turnstile
 script while the anti-spam check is on (both keys set, see `deployment.md`).
 
+An internal tool (`site.mode: "internal"`) has none of this: every answer of the
+Worker is `noindex` ([more](getting-started.md#use-it-as-an-internal-tool-only)).
+
 ## "Edit this page"
 
 Pass `edit` to `renderPage` to say where a page comes from: a one-line
@@ -30,7 +33,7 @@ GitHub; a live site never shows it. Every core and module page sets one.
 | --- | --- |
 | `/sitemap.xml` | Core pages + every module's `sitemap()` (e.g. public products, live pages and posts with `lastmod`). |
 | `/blog/feed.xml` | RSS for the latest 20 posts (content module). |
-| `/robots.txt` | Production, or any environment with `ALLOW_INDEXING=1` (e.g. a public demo): allow all, disallow the dashboard (`/app$`, `/app/`, `/app?`), `/api/`, `/q/` and `/i/`, link to sitemap. A rule matches every path that starts with it, so a plain `/app` would also hide a page such as `/appointments`. Otherwise: disallow all, and every response carries `X-Robots-Tag: noindex, nofollow`. |
+| `/robots.txt` | Production, or any environment with `ALLOW_INDEXING=1` (e.g. a public demo): allow all, disallow the dashboard (`/app$`, `/app/`, `/app?`), `/api/`, `/q/` and `/i/`, link to sitemap. A rule matches every path that starts with it, so a plain `/app` would also hide a page such as `/appointments`. An internal tool: allow all but the static files that skip the Worker, so crawlers can read `noindex`. Any other environment: disallow all, and every response carries `X-Robots-Tag: noindex, nofollow`. |
 | `/llms.txt` | Business summary, public pages, how to send a request, MCP tool list. |
 
 ## Add a page
@@ -58,7 +61,7 @@ A public page is a `site` Hono route that returns `renderPage`:
 1. One clear purpose and one `h1`.
 2. Title under ~60 characters, description 120–160, both unique and written for the searcher.
 3. Structured data only for facts visible on the page. Product `Offer` only with a real price; `availability` only when stock is tracked. No ratings or reviews unless they are real and shown.
-4. Private or transactional pages (`/q/:token`, `/i/:token`, anything per customer): `noindex: true`.
+4. Private or transactional pages (`/q/:token`, `/i/:token`, anything per customer): `noindex: true`, in the module's `customerLinks.pages` instead of `site`.
 5. Add indexable pages to the module's `sitemap()`.
 6. Link the page from somewhere useful (header via `siteLinks`, home page, related pages).
 7. Images: explicit width/height, meaningful `alt`, modern formats, lazy below the fold.

@@ -1,12 +1,13 @@
-import { Archive, ArchiveRestore, ArrowLeft, ExternalLink } from "lucide-react";
-import { useState } from "react";
+import { AlertCircle, Archive, ArchiveRestore, ArrowLeft, ExternalLink } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { fieldError } from "@/app/lib/api";
+import { changedFields } from "@/app/lib/changed-fields";
 import { useFormat } from "@/app/lib/format";
-import { useCan } from "@/app/lib/session";
-import { Button, buttonVariants, Card, CardHeader, CheckboxField, ConfirmDialog, ErrorState, Field, FormError, Input, PageHeader, Spinner, Textarea, useToast } from "@/app/ui";
+import { useCan, useUser } from "@/app/lib/session";
+import { Alert, AlertDescription, AlertTitle, Button, buttonVariants, Card, CardHeader, CheckboxField, ConfirmDialog, ErrorState, Field, FormError, Input, PageHeader, Spinner, Textarea, useToast } from "@/app/ui";
 import { excerpt, Markdown, markdownText } from "../shared/markdown";
-import { ENTRY_TYPE_LABELS, HOME_SLUG, entryPath, type Entry, type EntryPatch } from "../shared/schema";
+import { ENTRY_TYPE_LABELS, HOME_SLUG, entryPath, newerVersion, type Entry, type EntryPatch } from "../shared/schema";
 import { useEntry, useEntryAction, useUpdateEntry, type EntryAction } from "./api";
 import { StateBadge, StateDate } from "./parts";
 
@@ -14,7 +15,8 @@ export default function EntryEditorPage() {
   const { id = "" } = useParams();
   const entry = useEntry(id);
   if (entry.isLoading) return <Spinner />;
-  if (entry.error || !entry.data) return <ErrorState error={entry.error} retry={() => entry.refetch()} />;
+  // A reload that fails in the background leaves the form, and what was typed in it, where it is.
+  if (!entry.data) return <ErrorState error={entry.error} retry={() => entry.refetch()} />;
   // Keyed by id: switching entries starts a fresh form.
   return <Editor key={entry.data.id} entry={entry.data} />;
 }
@@ -43,6 +45,8 @@ function toForm(entry: Entry): FormState {
   };
 }
 
+const same = (a: FormState, b: FormState) => JSON.stringify(a) === JSON.stringify(b);
+
 function toPatch(form: FormState, entry: Entry): { patch: EntryPatch; errors: null } | { patch: null; errors: Record<string, string> } {
   const patch: EntryPatch = { title: form.title, summary: form.summary, body: form.body, imageUrl: form.imageUrl, imageAlt: form.imageAlt };
   if (form.slug !== entry.slug) patch.slug = form.slug;
@@ -69,30 +73,40 @@ function Editor({ entry }: { entry: Entry }) {
   const toast = useToast();
   const update = useUpdateEntry(entry.id);
   const action = useEntryAction(entry.id);
-  const [saved, setSaved] = useState<FormState>(() => toForm(entry));
-  const [form, setForm] = useState<FormState>(saved);
+  // The version the form was filled from. `entry` moves on whenever it is loaded again; this follows only together with the form.
+  const [copy, setCopy] = useState(entry);
+  const [form, setForm] = useState<FormState>(() => toForm(entry));
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   const [confirm, setConfirm] = useState<"unpublish" | "archive" | null>(null);
   const set = (patch: Partial<FormState>) => setForm((current) => ({ ...current, ...patch }));
   const errors = (field: string) => localErrors[field] ?? fieldError(update.error, field) ?? fieldError(action.error, field);
-  const dirty = JSON.stringify(form) !== JSON.stringify(saved);
+  const saved = toForm(copy);
+  const dirty = !same(form, saved);
+  const fill = (version: Entry) => (setCopy(version), setForm(toForm(version)));
+  const newer = entry.updatedAt > copy.updatedAt;
+  // Nothing typed here is missing from the newer version, so show that one. Not during a save: its answer decides what the form holds.
+  if (newer && !update.isPending && (!dirty || same(form, toForm(entry)))) fill(entry);
   const kind = ENTRY_TYPE_LABELS[entry.type].one;
   const listPath = entry.type === "page" ? "/app/content/pages" : "/app/content/posts";
   const archived = entry.status === "archived";
   const live = entry.status === "published";
   const canEdit = entry.status === "draft" || (live && isAdmin);
 
-  /** Saves the form; resolves with the saved entry, or null when nothing needed saving or it failed. */
-  const save = async (): Promise<Entry | null> => {
-    const result = toPatch(form, entry);
+  /**
+   * Saves the form; resolves with the entry as it is on screen then, or null when that failed.
+   * `over` is a newer version to replace on purpose: with only the fields changed here, so the rest of it stays.
+   */
+  const save = async (over?: Entry): Promise<Entry | null> => {
+    const result = toPatch(form, copy);
     setLocalErrors(result.errors ?? {});
     if (!result.patch) return null;
-    if (!dirty) return entry;
+    if (!dirty) return copy;
+    const patch = over ? changedFields(toPatch(saved, copy).patch ?? {}, result.patch) : result.patch;
     try {
-      const next = await update.mutateAsync(result.patch);
-      const fresh = toForm(next);
-      setSaved(fresh);
-      setForm(fresh);
+      const next = await update.mutateAsync({ ...patch, updatedAt: (over ?? copy).updatedAt });
+      setCopy(next);
+      // Only what was typed while the answer was on its way stays, not saved yet. The rest of `form` can be older than `next`.
+      setForm((current) => ({ ...toForm(next), ...changedFields(form, current) }));
       return next;
     } catch {
       return null;
@@ -100,9 +114,25 @@ function Editor({ entry }: { entry: Entry }) {
   };
 
   const run = async (request: EntryAction, message: string) => {
-    if (request.action === "publish" && !(await save())) return;
-    action.mutate(request, { onSuccess: () => (setConfirm(null), toast(message)) });
+    if (request.action === "publish") {
+      const seen = await save();
+      if (!seen) return;
+      request = { ...request, input: { ...request.input, updatedAt: seen.updatedAt } };
+    }
+    action.mutate(request, {
+      onSuccess: (next) => {
+        // One's own new status on the same text is not someone else's change.
+        setCopy((current) => (next.updatedAt > current.updatedAt && same(toForm(next), toForm(current)) ? next : current));
+        setConfirm(null);
+        toast(message);
+      },
+    });
   };
+  const saveAndSay = async (over?: Entry) => {
+    if (dirty && (await save(over))) toast(live ? "Changes saved." : "Draft saved.");
+  };
+  const conflict = newer && dirty && !update.isPending && !action.isPending;
+  const refused = fieldError(update.error, "updatedAt") !== undefined;
 
   return (
     <div>
@@ -148,40 +178,43 @@ function Editor({ entry }: { entry: Entry }) {
 
       <form
         className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]"
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
-          if (dirty && (await save())) toast(live ? "Changes saved." : "Draft saved.");
+          void saveAndSay();
         }}
       >
-        <fieldset disabled={!canEdit} className="grid min-w-0 content-start gap-6">
-          <Card>
-            <CardHeader title="Text" />
-            <div className="grid gap-4 p-5">
-              <Field label="Title" error={errors("title")}>
-                {(props) => <Input {...props} required value={form.title} onChange={(event) => set({ title: event.target.value })} />}
-              </Field>
-              <BodyField value={form.body} onChange={(body) => set({ body })} error={errors("body")} />
-              <Field
-                label="Summary"
-                hint={`${entry.type === "page" && form.slug === HOME_SLUG ? "Shown under the headline on the home page and in search results." : "Shown in post lists, link previews and search results."} ${form.summary.length}/300`}
-                error={errors("summary")}
-              >
-                {(props) => <Textarea {...props} rows={2} maxLength={300} value={form.summary} onChange={(event) => set({ summary: event.target.value })} />}
-              </Field>
-              <FormError error={update.error} />
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" variant={live || !isAdmin ? "default" : "outline"} loading={update.isPending} disabled={!dirty}>
-                  {live ? "Save changes" : "Save draft"}
-                </Button>
-                {dirty ? (
-                  <Button variant="ghost" onClick={() => (setForm(saved), setLocalErrors({}), update.reset())}>
-                    Discard
+        <div className="grid min-w-0 content-start gap-6">
+          <fieldset disabled={!canEdit} className="grid min-w-0 content-start gap-6">
+            <Card>
+              <CardHeader title="Text" />
+              <div className="grid gap-4 p-5">
+                <Field label="Title" error={errors("title")}>
+                  {(props) => <Input {...props} required value={form.title} onChange={(event) => set({ title: event.target.value })} />}
+                </Field>
+                <BodyField value={form.body} onChange={(body) => set({ body })} error={errors("body")} />
+                <Field
+                  label="Summary"
+                  hint={`${entry.type === "page" && form.slug === HOME_SLUG ? "Shown under the headline on the home page and in search results." : "Shown in post lists, link previews and search results."} ${form.summary.length}/300`}
+                  error={errors("summary")}
+                >
+                  {(props) => <Textarea {...props} rows={2} maxLength={300} value={form.summary} onChange={(event) => set({ summary: event.target.value })} />}
+                </Field>
+                <FormError error={conflict && refused ? null : update.error} />
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button type="submit" variant={live || !isAdmin ? "default" : "outline"} loading={update.isPending} disabled={!dirty}>
+                    {live ? "Save changes" : "Save draft"}
                   </Button>
-                ) : null}
+                  {dirty ? (
+                    <Button variant="ghost" onClick={() => (setForm(saved), setLocalErrors({}), update.reset())}>
+                      Discard
+                    </Button>
+                  ) : null}
+                </div>
               </div>
-            </div>
-          </Card>
-        </fieldset>
+            </Card>
+          </fieldset>
+          {conflict ? <NewerVersion entry={entry} refused={refused} onLoad={() => (fill(entry), setLocalErrors({}), update.reset(), action.reset())} onSaveOver={canEdit ? () => saveAndSay(entry) : undefined} /> : null}
+        </div>
 
         <div className="grid content-start gap-6">
           {!archived ? <PublishCard entry={entry} isAdmin={isAdmin} dirty={dirty} busy={action.isPending || update.isPending} error={action.error} onRun={run} onUnpublish={() => setConfirm("unpublish")} /> : null}
@@ -261,6 +294,45 @@ function Editor({ entry }: { entry: Entry }) {
 }
 
 const capitalise = (value: string) => value[0].toUpperCase() + value.slice(1);
+
+/** There is a newer version and unsaved changes here. The person decides which one stays; until then nothing is lost. */
+function NewerVersion({ entry, refused, onLoad, onSaveOver }: { entry: Entry; refused: boolean; onLoad: () => void; onSaveOver?: () => void }) {
+  const user = useUser();
+  const box = useRef<HTMLDivElement>(null);
+  // Only after a press on Save or Publish: the page must not move under someone who is typing.
+  useEffect(() => {
+    if (refused) box.current?.scrollIntoView({ block: "nearest" });
+  }, [refused]);
+  return (
+    <Alert ref={box} variant="destructive">
+      <AlertCircle />
+      <AlertTitle className="line-clamp-none">{newerVersion(entry, user, "while you were editing")}</AlertTitle>
+      <AlertDescription>
+        <p>
+          Your changes are still here, but not saved. To compare,{" "}
+          <a href={`/app/content/${entry.id}`} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-4">
+            open the latest version in a new tab
+          </a>
+          .
+        </p>
+        <p>
+          Loading the latest version here deletes your unsaved changes, so copy what you want to keep first.
+          {onSaveOver ? " Saving yours over it replaces only the fields you changed." : null}
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button variant="outline" onClick={onLoad}>
+            Load the latest version
+          </Button>
+          {onSaveOver ? (
+            <Button variant="outline" onClick={onSaveOver}>
+              Save mine over it
+            </Button>
+          ) : null}
+        </div>
+      </AlertDescription>
+    </Alert>
+  );
+}
 
 /** Markdown textarea with a Write / Preview switch. */
 function BodyField({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) {

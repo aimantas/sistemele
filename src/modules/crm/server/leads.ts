@@ -8,6 +8,7 @@ import { AppError, conflict, notFound } from "@/worker/lib/errors";
 import { phoneDigits, searchEdit, searchText, textSearch } from "@/worker/lib/search";
 import { assertTeamMember } from "@/worker/lib/team";
 import {
+  dealInputSchema,
   LEAD_STATUSES,
   leadConvertSchema,
   leadInputSchema,
@@ -23,7 +24,7 @@ import {
   type LeadInput,
   type LeadPatch,
 } from "../shared/schema";
-import { createDeal, findContactByEmail, getContact, insertActivity, insertContact, LEAD_SELECT, listActivities } from "./service";
+import { activityStatements, CONTACT_BY_EMAIL, findContactByEmail, getContact, getDeal, insertActivity, LEAD_SELECT, listActivities, prepareContact, prepareDeal } from "./service";
 
 /**
  * Leads: people who asked or might buy, before there is a deal. Website
@@ -170,7 +171,8 @@ export async function updateLead(ctx: ModuleContext, id: string, raw: LeadPatch)
   }
   if (!sets.length) return lead;
   const search = searchEdit(lead, patch, ["name", "email", "company", "phone"], LEAD_FIELD_COLUMNS, leadSearchText);
-  const { meta } = await ctx.db.run(`UPDATE leads SET ${sets.join(", ")}${search.set}, updated_at = ${NOW} WHERE id = ?${search.where}`, [...params, ...search.setParams, id, ...search.whereParams]);
+  const { meta } = await ctx.db.run(`UPDATE leads SET ${sets.join(", ")}${search.set}, updated_at = ${NOW} WHERE id = ? AND status <> 'converted'${search.where}`, [...params, ...search.setParams, id, ...search.whereParams]);
+  // Someone edited or converted it meanwhile: look again.
   if (!meta.changes) return updateLead(ctx, id, raw);
 
   if (patch.status && patch.status !== lead.status) {
@@ -186,7 +188,8 @@ export async function updateLead(ctx: ModuleContext, id: string, raw: LeadPatch)
 /**
  * Turns a lead into a customer: reuses the contact given (or one with the same
  * email) or creates one, optionally opens a deal, moves the lead's timeline to
- * them and marks the lead converted.
+ * them and marks the lead converted. Everything is checked first and saved in
+ * one batch, so a lead converts once, completely or not at all.
  */
 export async function convertLead(ctx: ModuleContext, id: string, raw: LeadConvertInput = {}): Promise<{ lead: Lead; contact: Contact; deal: Deal | null }> {
   ctx.requireRole("member");
@@ -195,10 +198,11 @@ export async function convertLead(ctx: ModuleContext, id: string, raw: LeadConve
   if (lead.status === "converted") throw conflict("This lead is already converted.");
   if (lead.status === "disqualified") throw conflict("Reopen the lead before converting it.");
 
-  const existing = input.contactId ? await getContact(ctx, input.contactId) : await findContactByEmail(ctx, lead.email);
-  const contact = existing
-    ? await getContact(ctx, existing.id)
-    : await insertContact(
+  const email = input.contactId ? "" : lead.email.trim().toLowerCase();
+  const existing = input.contactId ? await getContact(ctx, input.contactId) : await findContactByEmail(ctx, email);
+  const created = existing
+    ? null
+    : prepareContact(
         ctx,
         {
           kind: lead.company ? "company" : "person",
@@ -210,26 +214,56 @@ export async function convertLead(ctx: ModuleContext, id: string, raw: LeadConve
         },
         lead.source,
       );
-
+  const contact = (existing ?? created)!;
   const deal = input.createDeal
-    ? await createDeal(ctx, {
-        contactId: contact.id,
-        title: input.dealTitle || lead.company || lead.name,
-        valueCents: input.valueCents ?? lead.valueCents,
-        stage: input.stage,
-        ownerId: lead.ownerId ?? ctx.user?.id ?? null,
-      })
+    ? await prepareDeal(
+        ctx,
+        dealInputSchema.parse({
+          contactId: contact.id,
+          title: input.dealTitle || lead.company || lead.name,
+          valueCents: input.valueCents ?? lead.valueCents,
+          stage: input.stage,
+          ownerId: lead.ownerId ?? ctx.user?.id ?? null,
+        }),
+      )
     : null;
+  const dealId = deal?.id ?? null;
+  const activityId = newId("act");
 
-  const results = await ctx.db.batch([
-    ctx.db.prepare(`UPDATE leads SET status = 'converted', contact_id = ?, deal_id = ?, converted_at = ${NOW}, updated_at = ${NOW} WHERE id = ? AND status NOT IN ('converted', 'disqualified')`, [contact.id, deal?.id ?? null, id]),
-    ctx.db.prepare("UPDATE activities SET contact_id = COALESCE(contact_id, ?), deal_id = COALESCE(deal_id, ?) WHERE lead_id = ?", [contact.id, deal?.id ?? null, id]),
-  ]);
-  if (!results[0]?.meta.changes) throw conflict("This lead changed while converting. Reload it.");
-  await insertActivity(ctx, { contactId: contact.id, dealId: deal?.id ?? null, leadId: id, kind: "system", body: `Converted from lead ${lead.name}${deal ? ` into deal ${deal.title}` : ""}.` });
-  await ctx.audit({ action: "lead.converted", entityType: "lead", entityId: id, summary: `Converted ${lead.name} → contact ${contact.name}${deal ? `, deal ${deal.title}` : ""}` });
-  await ctx.emit("lead.converted", { leadId: id, contactId: contact.id, dealId: deal?.id ?? null });
-  return { lead: await getLead(ctx, id), contact, deal };
+  // What was read above and decides what is written: the open lead, the contact its email finds and the deal's stage.
+  const same = { sql: `EXISTS (SELECT 1 FROM leads l WHERE l.id = ? AND l.updated_at = ? AND ${OPEN_SQL})`, params: [id, lead.updatedAt] as SqlValue[] };
+  if (email) {
+    same.sql += ` AND (${CONTACT_BY_EMAIL}) IS ?`;
+    same.params.push(email, existing?.id ?? null);
+  }
+  if (deal) {
+    same.sql += " AND EXISTS (SELECT 1 FROM pipeline_stages WHERE id = ?)";
+    same.params.push(deal.stageId);
+  }
+
+  try {
+    await ctx.db.batch([
+      // Aborts the whole batch (NOT NULL violation) when any of that changed.
+      ctx.db.prepare(`INSERT INTO sequences (name, value) SELECT 'lead-convert-guard', NULL WHERE NOT (${same.sql})`, same.params),
+      ...(created ? [created.insert, ctx.auditStatement(created.audit)] : []),
+      ...(deal ? [deal.insert, ctx.auditStatement(deal.audit)] : []),
+      ctx.db.prepare(`UPDATE leads SET status = 'converted', contact_id = ?, deal_id = ?, converted_at = ${NOW}, updated_at = ${NOW} WHERE id = ?`, [contact.id, dealId, id]),
+      ctx.db.prepare("UPDATE activities SET contact_id = COALESCE(contact_id, ?), deal_id = COALESCE(deal_id, ?) WHERE lead_id = ?", [contact.id, dealId, id]),
+      ...activityStatements(ctx, { contactId: contact.id, dealId, leadId: id, kind: "system", body: `Converted from lead ${lead.name}${deal ? ` into deal ${deal.title}` : ""}.` }, activityId),
+      ctx.auditStatement({ action: "lead.converted", entityType: "lead", entityId: id, summary: `Converted ${lead.name} → contact ${contact.name}${deal ? `, deal ${deal.title}` : ""}` }),
+    ]);
+  } catch (error) {
+    // Only the answer was lost when this call's own timeline entry is there. Otherwise nothing was saved: if something
+    // changed meanwhile, start again from how it is now, which converts the lead or says why not.
+    if (!(await ctx.db.value<string>("SELECT id FROM activities WHERE id = ?", [activityId]))) {
+      if (await ctx.db.value<number>(`SELECT ${same.sql}`, same.params)) throw error;
+      return convertLead(ctx, id, raw);
+    }
+  }
+
+  if (created) await ctx.emit("contact.created", { contactId: created.id, source: created.source });
+  await ctx.emit("lead.converted", { leadId: id, contactId: contact.id, dealId });
+  return { lead: await getLead(ctx, id), contact: await getContact(ctx, contact.id), deal: deal && (await getDeal(ctx, deal.id)) };
 }
 
 // Public inquiries

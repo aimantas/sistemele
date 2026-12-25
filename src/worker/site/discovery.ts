@@ -17,7 +17,31 @@ const xmlEscape = (value: string) => value.replace(/[<>&'"]/gu, (char) => `&#${c
  */
 const PRIVATE_PATHS = ["/app$", "/app/", "/app?", "/api/", "/q/", "/i/"];
 
-/** sitemap.xml, robots.txt and llms.txt, generated from enabled modules. */
+/** Static files that skip the Worker (`run_worker_first` in wrangler.jsonc), so they cannot say noindex. */
+const STATIC_PATHS = ["/assets/", "/screenshots/", "/logos/", "/fonts/", "/favicon.svg"];
+
+/** Rules that let crawlers in everywhere else. */
+const allowAllBut = (paths: string[]) => `User-agent: *\nAllow: /\n${paths.map((path) => `Disallow: ${path}\n`).join("")}`;
+
+/** robots.txt and the health check: served with and without a website. */
+export const serviceRoutes = new Hono<AppEnv>()
+  .get("/robots.txt", (c) => {
+    let body: string;
+    // Preview and development deployments are never indexed, unless ALLOW_INDEXING is set (a public demo).
+    if (!isIndexable(c.env)) body = "User-agent: *\nDisallow: /\n";
+    else if (getContext(c).siteMode === "public") body = `${allowAllBut(PRIVATE_PATHS)}\nSitemap: ${appOrigin(c.env)}/sitemap.xml\n`;
+    // An internal tool: a crawler drops the pages of an earlier website only if it may read their 404 and noindex.
+    else body = allowAllBut(STATIC_PATHS);
+    return c.body(body, 200, { "Content-Type": "text/plain; charset=utf-8" });
+  })
+
+  // `missing` names the variables the first sign-in still needs. The database is only asked while one is missing.
+  .get("/health", async (c) => {
+    const unfinished = missingVariables(c.env).length ? await firstRun(c.env, getContext(c).db) : undefined;
+    return c.json({ ok: true, app: c.env.APP_NAME, environment: c.env.APP_ENV, missing: unfinished?.missing });
+  });
+
+/** The website's sitemap.xml and llms.txt, generated from enabled modules. */
 export function discoveryRoutes(modules: readonly ServerModule[]) {
   const hasCrm = modules.some((module) => module.id === "crm");
 
@@ -34,15 +58,6 @@ export function discoveryRoutes(modules: readonly ServerModule[]) {
         )
         .join("\n")}\n</urlset>\n`;
       return c.body(body, 200, { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" });
-    })
-
-    .get("/robots.txt", (c) => {
-      const origin = appOrigin(c.env);
-      // Preview and development deployments are never indexed, unless ALLOW_INDEXING is set (a public demo).
-      const body = isIndexable(c.env)
-        ? `User-agent: *\nAllow: /\n${PRIVATE_PATHS.map((path) => `Disallow: ${path}\n`).join("")}\nSitemap: ${origin}/sitemap.xml\n`
-        : "User-agent: *\nDisallow: /\n";
-      return c.body(body, 200, { "Content-Type": "text/plain; charset=utf-8" });
     })
 
     .get("/llms.txt", async (c) => {
@@ -72,11 +87,5 @@ export function discoveryRoutes(modules: readonly ServerModule[]) {
         "",
       ].join("\n");
       return c.body(body, 200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=3600" });
-    })
-
-    // `missing` names the variables the first sign-in still needs. The database is only asked while one is missing.
-    .get("/health", async (c) => {
-      const unfinished = missingVariables(c.env).length ? await firstRun(c.env, getContext(c).db) : undefined;
-      return c.json({ ok: true, app: c.env.APP_NAME, environment: c.env.APP_ENV, missing: unfinished?.missing });
     });
 }

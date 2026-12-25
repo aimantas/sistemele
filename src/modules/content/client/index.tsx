@@ -7,6 +7,7 @@ import { contentDev } from "./dev";
 export const contentClient: ClientModule = {
   id: "content",
   name: "Website",
+  websiteOnly: true,
   nav: [
     { to: "/app/content/pages", label: "Pages", icon: FileText },
     { to: "/app/content/posts", label: "Posts", icon: Newspaper },

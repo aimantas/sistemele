@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { publishEntry, updateEntry } from "@/modules/content/server/service";
 import type { Entry, EntrySummary } from "@/modules/content/shared/schema";
+import { serverModules } from "@/modules/server";
 import { defaultBusinessProfile } from "@/shared/business";
 import type { MetricValue, SearchResult } from "@/shared/api";
-import { addUser, createTestApp, json, type TestApp } from "./helpers";
+import { createModuleContext } from "@/worker/context";
+import { addUser, createTestApp, json, raceBeforeWrite, type TestApp } from "./helpers";
 
 let t: TestApp;
 let owner: string;
@@ -94,6 +97,118 @@ describe("roles", () => {
 
   it("requires sign-in", async () => {
     expect((await t.request("/api/content/entries")).status).toBe(401);
+  });
+});
+
+describe("two people with the same page open", () => {
+  const read = async (id: string) => json<Entry>(await t.request(`/api/content/entries/${id}`, { cookie: owner }));
+  const refusal = async (response: Response) => {
+    expect(response.status).toBe(409);
+    return (await json<ErrorBody>(response)).error;
+  };
+  const adminContext = () => createModuleContext({ env: t.env, user: { id: "usr_admin@content.test", email: "admin@content.test", name: "admin", role: "admin", via: "session" }, modules: serverModules });
+  const saves = async (id: string) => (await t.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE entity_id = ? AND action <> 'content.created'").bind(id).first<{ n: number }>())!.n;
+
+  it("keeps the first text and tells the second who changed it and what to do", async () => {
+    const opened = await draft({ type: "page", title: "Shared page", body: "Old" });
+    const first = await json<Entry>(await patch(opened.id, { body: "The member's text", updatedAt: opened.updatedAt }, member));
+    const error = await refusal(await patch(opened.id, { body: "The admin's text", updatedAt: opened.updatedAt }, admin));
+    expect(error).toMatchObject({ code: "conflict", message: "member changed this page after you opened it, so nothing was saved. Check the latest version, then try again." });
+    // What tells it from the other conflict, a taken address.
+    expect(Object.keys(error.issues ?? {})).toEqual(["updatedAt"]);
+    expect(await read(opened.id)).toEqual(first);
+    expect(await saves(opened.id)).toBe(1);
+
+    const second = await json<Entry>(await patch(opened.id, { body: "Both texts", updatedAt: first.updatedAt }, admin));
+    expect(second.body).toBe("Both texts");
+  });
+
+  it("names nobody when the last write was one's own, because someone else's may be under it", async () => {
+    const opened = await draft({ type: "post", title: "Two tabs", body: "Old" });
+    await patch(opened.id, { body: "The member's text" }, member);
+    await publish(opened.id);
+    const { message } = await refusal(await patch(opened.id, { body: "Second tab", updatedAt: opened.updatedAt }));
+    expect(message).toBe("There is a newer version of this post, so nothing was saved. Check the latest version, then try again.");
+  });
+
+  it("publishes only the version that was on screen", async () => {
+    const opened = await draft({ type: "page", title: "Seen page", body: "Seen" });
+    const newer = await json<Entry>(await patch(opened.id, { body: "Not seen" }, member));
+    expect((await refusal(await act(opened.id, "publish", { updatedAt: opened.updatedAt }))).message).toBe("member changed this page after you opened it, so it was not published. Check the latest version, then try again.");
+    expect(await read(opened.id)).toEqual(newer);
+    expect((await t.request("/seen-page")).status).toBe(404);
+
+    const live = await publish(opened.id, { updatedAt: newer.updatedAt });
+    expect(live).toMatchObject({ state: "published", body: "Not seen" });
+    // Publishing makes a new version too: a draft left open does not change the live page.
+    await refusal(await patch(opened.id, { body: "From the old draft", updatedAt: newer.updatedAt }));
+  });
+
+  it("checks again in the write itself", async () => {
+    const opened = await draft({ type: "page", title: "Same moment", body: "Old" });
+    const meanwhile = (body: string) => raceBeforeWrite(adminContext(), () => patch(opened.id, { body }, member));
+    await expect(updateEntry(meanwhile("First"), opened.id, { body: "Second", updatedAt: opened.updatedAt })).rejects.toMatchObject({ status: 409, message: expect.stringContaining("member changed this page") });
+    expect((await read(opened.id)).body).toBe("First");
+
+    // Without `updatedAt` too: nobody has seen what would go live.
+    await expect(publishEntry(meanwhile("Third"), opened.id)).rejects.toMatchObject({ status: 409 });
+    expect(await read(opened.id)).toMatchObject({ body: "Third", status: "draft" });
+    expect(await saves(opened.id)).toBe(2);
+  });
+
+  it("does not let a member's edit reach a page that is published in the same moment", async () => {
+    const opened = await draft({ type: "page", title: "Late edit", body: "Checked" }, member);
+    const ctx = createModuleContext({ env: t.env, user: { id: "usr_member@content.test", email: "member@content.test", name: "member", role: "member", via: "session" }, modules: serverModules });
+    await expect(updateEntry(raceBeforeWrite(ctx, () => publish(opened.id)), opened.id, { body: "Not checked" })).rejects.toMatchObject({ status: 403 });
+    expect(await read(opened.id)).toMatchObject({ body: "Checked", state: "published" });
+  });
+
+  it("tells versions apart that were saved in the same millisecond", async () => {
+    const { id } = await draft({ type: "page", title: "Fast page", body: "Old" });
+    // The clock has not moved on since the last save.
+    await t.db.prepare("UPDATE content_entries SET updated_at = '2999-12-31T23:59:59.999Z' WHERE id = ?").bind(id).run();
+    const opened = await read(id);
+    const first = await json<Entry>(await patch(id, { body: "First", updatedAt: opened.updatedAt }));
+    expect(first.updatedAt).toBe("3000-01-01T00:00:00.000Z");
+    await refusal(await patch(id, { body: "Second", updatedAt: opened.updatedAt }));
+    const versions = [first.updatedAt];
+    for (const action of ["publish", "unpublish", "archive", "restore"]) versions.push((await json<Entry>(await act(id, action))).updatedAt);
+    expect(versions).toEqual([...new Set(versions)].sort());
+  });
+
+  it("takes a repeat for what it is, and works without `updatedAt` as before", async () => {
+    const opened = await draft({ type: "page", title: "Lost answer", body: "Old" });
+    const save = { body: "New", updatedAt: opened.updatedAt };
+    const saved = await json<Entry>(await patch(opened.id, save));
+    expect(await json<Entry>(await patch(opened.id, save))).toEqual(saved);
+    expect(await saves(opened.id)).toBe(1);
+
+    expect(await json<Entry>(await patch(opened.id, { body: "From a script" }))).toMatchObject({ body: "From a script" });
+    expect((await patch(opened.id, { updatedAt: 5 })).status).toBe(422);
+    // An empty one is a mistake, not a way to leave it out.
+    await refusal(await patch(opened.id, { body: "Which version?", updatedAt: "" }));
+  });
+
+  it("holds for agents, whose tools ask for the version they read", async () => {
+    const token = await t.createToken(owner, "owner");
+    const rpc = async <T>(method: string, params: object) => (await json<{ result: T }>(await t.request("/mcp", { method: "POST", token, json: { jsonrpc: "2.0", id: 1, method, params } }))).result;
+    const call = (name: string, args: object) => rpc<{ isError?: boolean; content: Array<{ text: string }>; structuredContent: Entry & { error: ErrorBody["error"] } }>("tools/call", { name, arguments: args });
+
+    const { tools } = await rpc<{ tools: Array<{ name: string; description: string }> }>("tools/list", {});
+    for (const name of ["content_update_entry", "content_publish_entry"]) expect(tools.find((tool) => tool.name === name)?.description, name).toContain("updatedAt");
+
+    const opened = (await call("content_create_entry", { type: "page", title: "Agent and Ana", body: "Old" })).structuredContent;
+    const newer = await json<Entry>(await patch(opened.id, { body: "Ana's text" }, admin));
+    for (const refused of [
+      await call("content_update_entry", { entry: opened.id, changes: { body: "The agent's text", updatedAt: opened.updatedAt } }),
+      await call("content_publish_entry", { entry: opened.path, updatedAt: opened.updatedAt }),
+    ]) {
+      expect(refused.isError).toBe(true);
+      expect(refused.structuredContent.error.code).toBe("conflict");
+      expect(refused.content[0].text).toContain("admin changed this page after you opened it");
+    }
+    expect(await read(opened.id)).toEqual(newer);
+    expect((await call("content_publish_entry", { entry: opened.path, updatedAt: newer.updatedAt })).structuredContent.state).toBe("published");
   });
 });
 

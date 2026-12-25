@@ -1,5 +1,6 @@
 import type { SearchResult } from "@/shared/api";
 import { formatMoney } from "@/shared/money";
+import { hasWebsite } from "@/shared/site";
 import type { ServerModule } from "@/modules/types.server";
 import { textSearch } from "@/worker/lib/search";
 import { QUOTE_SENT_STAGE_ID } from "../shared/schema";
@@ -14,7 +15,7 @@ import { crmTools } from "./tools";
 export const crmModule: ServerModule = {
   id: "crm",
   name: "CRM",
-  description: "Leads inbox, contacts, deals on a drag-and-drop pipeline with your own stages, notes, tasks and website requests.",
+  description: `Leads inbox, contacts, deals on a drag-and-drop pipeline with your own stages, notes${hasWebsite ? ", tasks and website requests" : " and tasks"}.`,
   api: crmApi,
   publicApi: crmPublicApi,
   tools: crmTools,
@@ -61,7 +62,7 @@ export const crmModule: ServerModule = {
         const row = await ctx.db.first<{ total: number; web: number }>(
           "SELECT COUNT(*) AS total, COALESCE(SUM(source = 'website'), 0) AS web FROM leads WHERE created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')",
         );
-        return { value: row?.total ?? 0, hint: `${row?.web ?? 0} from the website` };
+        return { value: row?.total ?? 0, hint: ctx.siteMode === "public" ? `${row?.web ?? 0} from the website` : undefined };
       },
     },
     {
@@ -85,7 +86,7 @@ export const crmModule: ServerModule = {
       async compute(ctx) {
         const value = await ctx.db.value<number>("SELECT COUNT(*) FROM contacts WHERE archived_at IS NULL AND created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')");
         const web = await ctx.db.value<number>("SELECT COUNT(*) FROM contacts WHERE source = 'website' AND created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')");
-        return { value: value ?? 0, hint: `${web ?? 0} from the website` };
+        return { value: value ?? 0, hint: ctx.siteMode === "public" ? `${web ?? 0} from the website` : undefined };
       },
     },
     {
